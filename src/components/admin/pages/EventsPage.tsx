@@ -258,6 +258,7 @@ function EventsList() {
           organizerBio: "",
           organizerImage: "",
           organizerId: auth.currentUser?.uid || "admin",
+          status: "completed",
         });
         added++;
       } catch (err) {

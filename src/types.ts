@@ -498,12 +498,24 @@ const MONTH_INDEX: Record<string, number> = {
 export function getEventTimestamp(event: EventItem): number | null {
   // Multi-date tours stay upcoming until their last show.
   const ends = (event.endsOn || event.shows?.[event.shows.length - 1]?.when || '').trim();
-  if (!ends) return null;
-  const [datePart, timePart] = ends.split(' ');
-  const [day, month] = datePart.split('-').map((s) => s.replace(/^0/, ''));
-  const year = event.year || new Date().getFullYear();
-  const d = new Date(Date.UTC(Number(year), MONTH_INDEX[month.toLowerCase()] || 0, Number(day), 0, 0, 0));
-  return d.getTime() + (timePart ? 60 * 60 * 1000 : 0);
+  if (ends) {
+    const iso = ends.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 23, 59, 59).getTime();
+  }
+
+  const dateText = `${event.fullDate || ''} ${event.date || ''} ${event.year || ''}`;
+  const monthMatch = dateText.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i);
+  const dayMatch = dateText.match(/\b(\d{1,2})\b/);
+  const yearMatch = dateText.match(/\b(20\d{2})\b/);
+  if (!monthMatch || !dayMatch) return null;
+
+  const monthNames = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const month = monthNames.findIndex((name) => monthMatch[1].toLowerCase().startsWith(name));
+  if (month < 0) return null;
+  const day = Number(dayMatch[1]);
+  const year = yearMatch ? Number(yearMatch[1]) : event.year ? Number(event.year) : new Date().getFullYear();
+  if (!Number.isFinite(day) || !Number.isFinite(year)) return null;
+  return new Date(year, month, day, 23, 59, 59).getTime();
 }
 
 /** Past or still upcoming? An event with no date is always upcoming. */

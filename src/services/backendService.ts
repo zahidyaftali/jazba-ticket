@@ -877,8 +877,22 @@ export async function markNotificationRead(id: string): Promise<void> {
 function normalizeEvent(raw: any): EventItem & Record<string, any> {
   const location = raw.location || [raw.venue, raw.city].filter(Boolean).join(', ') || 'Venue TBA';
   const time = raw.time || (raw.startTime && raw.endTime ? `${raw.startTime} to ${raw.endTime}` : (raw.startTime || 'Time TBA'));
+  const dateText = `${raw.fullDate || ''} ${raw.date || ''} ${raw.year || ''}`;
+  const monthMatch = dateText.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b/i);
+  const dayMatch = dateText.match(/\b(\d{1,2})\b/);
+  const yearMatch = dateText.match(/\b(20\d{2})\b/);
+  let isPast = false;
+  if (monthMatch && dayMatch) {
+    const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+    const month = months.findIndex((m) => monthMatch[1].toLowerCase().startsWith(m));
+    const day = Number(dayMatch[1]);
+    const year = yearMatch ? Number(yearMatch[1]) : raw.year ? Number(raw.year) : new Date().getFullYear();
+    if (month >= 0) isPast = new Date(year, month, day, 23, 59, 59).getTime() < Date.now();
+  }
+  const status = raw.status === 'published' && isPast ? 'completed' : raw.status;
   return {
     ...raw,
+    status,
     location,
     time,
     image: raw.image || raw.bannerImage || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=800&auto=crop',
