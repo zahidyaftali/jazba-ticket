@@ -1,5 +1,6 @@
 // The .js extension is required: Vercel runs these as native ESM.
 import { FALLBACK_IMAGE, fetchWordPressEventBySlug } from './wordpressEvents.js';
+import { SEED_EVENT_PREVIEWS } from './seedEvents.js';
 
 // ── Link previews for event pages ──────────────────────────────────────────
 // This site is a single-page app: every URL is answered with the same
@@ -110,11 +111,18 @@ async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, '
   return null;
 }
 
+/** A code-backed seed event, matched by slug. No network call. */
+function fetchSeedEventPreview(slug: string): Omit<SharePreview, 'url'> | null {
+  const event = SEED_EVENT_PREVIEWS.find((e) => e.slug === slug);
+  if (!event) return null;
+  return { title: event.title, description: event.description, image: shareImage(event.image) };
+}
+
 /** The event at /events/<slug>, or null if there is none. Throws when a
  *  source couldn't be read and the event wasn't found in the other. */
 async function fetchSharePreview(slug: string): Promise<SharePreview | null> {
   const url = `${SITE_URL}/events/${encodeURIComponent(slug)}`;
-  // WordPress events come first in the site's event list, so they own a slug.
+  // WordPress and Firestore events take priority (admin edits win over seed).
   const [wp, fs] = await Promise.allSettled([fetchWordPressEventBySlug(slug), fetchFirestorePreview(slug)]);
   if (wp.status === 'fulfilled' && wp.value) {
     const event = wp.value;
@@ -126,6 +134,9 @@ async function fetchSharePreview(slug: string): Promise<SharePreview | null> {
     };
   }
   if (fs.status === 'fulfilled' && fs.value) return { ...fs.value, url };
+  // Fall back to seed events (no Firestore document required).
+  const seed = fetchSeedEventPreview(slug);
+  if (seed) return { ...seed, url };
   const failed = [wp, fs].find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) throw failed.reason;
   return null;

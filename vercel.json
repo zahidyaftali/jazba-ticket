@@ -25,6 +25,17 @@
       "destination": "/api/event-share?slug=:slug"
     },
     {
+      "source": "/tyotkarachi",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon).*"
+        }
+      ],
+      "destination": "/api/event-share?slug=tyotkarachi"
+    },
+    {
       "source": "/api/:route(admin-media|admin-payments|admin-security-rules|admin-users|availability|door-staff|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check)",
       "destination": "/api/portal?route=:route"
     },
