@@ -48,6 +48,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
       { question: 'Where can I buy tickets?', answer: 'Tickets are sold exclusively on Jazba Tickets.' },
       { question: 'What time do doors open?', answer: 'Doors open at 6:30 PM. The show starts at 7:30 PM.' },
     ],
+    type: 'top',
     organizerName: 'Jazba Entertainment',
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
     ticketOptions: [

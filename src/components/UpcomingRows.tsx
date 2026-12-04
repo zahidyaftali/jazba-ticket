@@ -14,7 +14,7 @@ interface UpcomingRowsProps {
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
 
 export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }: UpcomingRowsProps) {
-  const displayEvents = events.filter((e) => e.type === 'upcoming');
+  const displayEvents = events.filter((e) => e.type === 'upcoming' || e.type === 'top');
   const { formatFrom } = useLocalCurrency();
 
   return (
