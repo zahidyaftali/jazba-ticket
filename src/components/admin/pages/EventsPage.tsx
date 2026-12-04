@@ -594,8 +594,8 @@ function EventsList() {
 // ── Editor ─────────────────────────────────────────────────────────────────
 
 function EventEditor({ eventId }: { eventId?: string }) {
-  const { data, loading, navigate, notify, fail, reload } = useAdmin();
-  const editing = data.events.find((e) => e.id === eventId);
+  const { data, allEvents, loading, navigate, notify, fail, reload } = useAdmin();
+  const editing = allEvents.find((e) => e.source === "site" && e.id === eventId);
   const [eventForm, setEventForm] = useState<EventForm>(BLANK_EVENT_FORM);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [lineupArtistPick, setLineupArtistPick] = useState("");
@@ -754,11 +754,16 @@ function EventEditor({ eventId }: { eventId?: string }) {
       },
     };
 
+    // Preserve ticketOptions defined on the event (not editable via this form).
+    const ticketOptionsPatch = Array.isArray((editing as any)?.ticketOptions) && (editing as any).ticketOptions.length > 0
+      ? { ticketOptions: (editing as any).ticketOptions }
+      : {};
+
     setSaving(true);
     try {
       if (eventId) {
         const publishing = payload.status === "published";
-        await updateEvent(eventId, { ...payload, ...(publishing ? { everPublished: true } : {}) });
+        await updateEvent(eventId, { ...payload, ...ticketOptionsPatch, ...(publishing ? { everPublished: true } : {}) });
         // An organiser's event approved from the editor: tell them it's live.
         if (publishing && editing?.status === "pending") notifyOrganizerEmail("event-decision", { eventId });
         notify("Event updated successfully.");

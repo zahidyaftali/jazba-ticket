@@ -21,6 +21,7 @@ import { migrateOrganizerPrivacy } from "../../services/organizerService";
 import { fetchAuthUsers, AuthUserInfo } from "../../services/adminUsersService";
 import { fetchCardPayments, CardPayment } from "../../services/adminPaymentsService";
 import { EventItem, getEventTimestamp, isPastEvent, passPeople, peoplePerPass, tierDisplayName, ticketSeat, withEventSlugs } from "../../types";
+import { SEED_LIVE_EVENTS } from "../../seedLiveEvents";
 import { auth, accountEmail } from "../../firebase";
 import { printWhenReady, type TicketPrintData } from "../TicketPrintSheet";
 import { convertMoney, money } from "./ui";
@@ -420,10 +421,13 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
   }, []);
 
   // ---- lookups
-  const allEvents = useMemo(
-    () => withEventSlugs([...data.wpEvents, ...data.events]) as AdminEvent[],
-    [data.wpEvents, data.events],
-  );
+  const allEvents = useMemo(() => {
+    const firestoreIds = new Set(data.events.map((e) => e.id));
+    const seedSiteEvents = SEED_LIVE_EVENTS
+      .filter((e) => !firestoreIds.has(e.id))
+      .map((e) => ({ ...e, source: "site" as const })) as AdminEvent[];
+    return withEventSlugs([...data.wpEvents, ...seedSiteEvents, ...data.events]) as AdminEvent[];
+  }, [data.wpEvents, data.events]);
   const eventMap = useMemo(() => new Map(allEvents.map((e) => [e.id, e])), [allEvents]);
   const userMap = useMemo(() => new Map(data.users.map((u) => [u.uid, u])), [data.users]);
   const bookingMap = useMemo(() => new Map(data.bookings.map((b) => [b.id || "", b])), [data.bookings]);

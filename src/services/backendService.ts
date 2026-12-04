@@ -951,7 +951,14 @@ export async function createEvent(event: any): Promise<any> {
 export async function updateEvent(id: string, update: any): Promise<void> {
   const path = `events/${id}`;
   try {
-    await updateDoc(doc(db, 'events', id), update);
+    const docRef = doc(db, 'events', id);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      await updateDoc(docRef, update);
+    } else {
+      // Seed event being saved to Firestore for the first time.
+      await setDoc(docRef, { ...update, id });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
     throw error;
