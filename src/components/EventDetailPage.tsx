@@ -812,7 +812,7 @@ export default function EventDetailPage({
               {/* Tier rows — only the packages this event offers */}
               <div className="px-6 border-b border-[#f2f2f2]">
                 {availableTiers.map((option) => {
-                  const { tier, name, price, groupSize } = option;
+                  const { tier, name, note, price, groupSize } = option;
                   const st = stateOf(option);
                   const label = st.ended ? 'Sales ended' : st.soldOut ? 'Sold out' : st.left !== null && st.left <= 10 ? `Only ${st.left} left` : '';
                   const endsSoon = !st.ended && option.salesEnd ? salesEndLabel(option.salesEnd) : '';
@@ -836,7 +836,7 @@ export default function EventDetailPage({
                       </span>
                       <div className="min-w-0">
                         <span className="font-bold text-sm block">{name}</span>
-                        {!!groupSize && <span className="text-xs text-[#666] block">Number of people: {groupSize}</span>}
+                        {note && <span className="text-xs text-[#666] block">{note}</span>}
                         {endsSoon && <span className="text-xs text-[#666] block">{endsSoon}</span>}
                       </div>
                     </div>
