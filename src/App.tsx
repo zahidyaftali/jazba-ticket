@@ -666,6 +666,7 @@ function AppShell() {
         <Route path="/" element={<HomeView events={events} eventsLoaded={eventsLoaded} />} />
         <Route path="/events" element={<ExplorerView events={events} eventsLoaded={eventsLoaded} />} />
         <Route path="/events/:slug" element={<EventDetailView events={events} eventsLoaded={eventsLoaded} />} />
+        <Route path="/tyotkarachi" element={<Navigate to="/events/tyotkarachi" replace />} />
         <Route
           path="/checkout"
           element={<CheckoutView events={events} eventsLoaded={eventsLoaded} currentUser={currentUser} authChecked={authChecked} />}

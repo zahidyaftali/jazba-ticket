@@ -7,6 +7,7 @@ import { EventItem } from './types';
 export const SEED_LIVE_EVENTS: EventItem[] = [
   {
     id: 'tyot-ten-years-of-toshi-karachi-2026',
+    slug: 'tyotkarachi',
     title: 'TYOT – Ten Years of Toshi.',
     subtitle: 'Chapter Karachi',
     image:
