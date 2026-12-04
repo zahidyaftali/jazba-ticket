@@ -766,7 +766,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
         await createEvent({ ...payload, organizerId: auth.currentUser?.uid || "admin" });
         notify("Event created successfully.");
       }
-      reload();
+      await reload();
       navigate("/admin/events");
     } catch {
       setFormError("Failed to save event.");

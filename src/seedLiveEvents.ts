@@ -51,11 +51,11 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     organizerName: 'Jazba Entertainment',
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
     ticketOptions: [
-      { id: 'standard-girls', name: 'Standard (Girls)', note: '', price: 2999 / 280 },
-      { id: 'duo-couple', name: 'Duo / Couple Pass', note: '2 girls, or 1 male + 1 female', price: 4999 / 280, groupSize: 2 },
-      { id: 'group-of-3', name: 'Group of 3', note: 'Minimum 1 female', price: 9999 / 280, groupSize: 3 },
-      { id: 'vip-girl-balcony', name: 'VIP Girl Pass (Balcony)', note: 'Single VIP girl pass', price: 6999 / 280 },
-      { id: 'vip-duo-balcony', name: 'VIP Duo Balcony Pass', note: '2 girls, or a couple', price: 14999 / 280, groupSize: 2 },
+      { id: 'standard-girls', name: 'STANDARD (GIRLS)', note: '', price: 2999 / 280 },
+      { id: 'duo-couple', name: 'DUO / COUPLE PASS', note: '2 girls, or 1 male + 1 female', price: 4999 / 280, groupSize: 2 },
+      { id: 'group-of-3', name: 'GROUP OF 3', note: 'Minimum 1 female', price: 9999 / 280, groupSize: 3 },
+      { id: 'vip-girl-balcony', name: 'VIP GIRL PASS (BALCONY)', note: 'Single VIP girl pass', price: 6999 / 280 },
+      { id: 'vip-duo-balcony', name: 'VIP DUO BALCONY PASS', note: '2 girls, or a couple', price: 14999 / 280, groupSize: 2 },
     ],
     tierPrices: {
       general: 2999 / 280,
