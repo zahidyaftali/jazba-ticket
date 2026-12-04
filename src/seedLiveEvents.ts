@@ -7,8 +7,10 @@ import { EventItem } from './types';
 export const SEED_LIVE_EVENTS: EventItem[] = [
   {
     id: 'tyot-ten-years-of-toshi-karachi-2026',
-    title: 'Jazba Entertainment presents TYOT – Ten Years of Toshi: Chapter Karachi',
-    image: 'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/event-banner-TyGnn6yZdm8hmlq6PEJY8LAgFrUxHt.webp',
+    title: 'TYOT – Ten Years of Toshi.',
+    subtitle: 'Chapter Karachi',
+    image:
+      'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/event-banner-TyGnn6yZdm8hmlq6PEJY8LAgFrUxHt.webp',
     category: 'music',
     date: '18 Dec',
     year: '2026',
@@ -16,7 +18,8 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     location: 'Padel X, Block 2, Clifton, Karachi',
     time: '6:30 PM to 11:00 PM',
     price: 2999 / 280,
-    description: 'Ten years of Toshi, live in Karachi. Join Toshi for a special night celebrating a decade of music, with opening acts to set the stage. This is the Karachi chapter of the TYOT concert series, presented by Jazba Entertainment.',
+    description:
+      'Ten years of Toshi, live in Karachi. Join Toshi for a special night celebrating a decade of music, with opening acts to set the stage. This is the Karachi chapter of the TYOT concert series, presented by Jazba Entertainment.',
     highlights: [
       'Doors open at 6:30 PM',
       'Show starts at 7:30 PM',
@@ -48,7 +51,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     organizerName: 'Jazba Entertainment',
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
     ticketOptions: [
-      { id: 'standard-girls', name: 'Standard (Girls)', note: 'Standard girls pass', price: 2999 / 280 },
+      { id: 'standard-girls', name: 'Standard (Girls)', note: '', price: 2999 / 280 },
       { id: 'duo-couple', name: 'Duo / Couple Pass', note: '2 girls, or 1 male + 1 female', price: 4999 / 280, groupSize: 2 },
       { id: 'group-of-3', name: 'Group of 3', note: 'Minimum 1 female', price: 9999 / 280, groupSize: 3 },
       { id: 'vip-girl-balcony', name: 'VIP Girl Pass (Balcony)', note: 'Single VIP girl pass', price: 6999 / 280 },

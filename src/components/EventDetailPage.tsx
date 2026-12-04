@@ -424,6 +424,7 @@ export default function EventDetailPage({
           <h1 className="font-display font-bold text-4xl sm:text-5xl md:text-[56px] leading-[0.95] tracking-tight mt-5 max-w-3xl">
             {event.title}
           </h1>
+          <span className="font-display font-bold text-2xl leading-[0.95] block mt-2">{event.subTitle}</span>
           {artistsList.length > 0 && (
             <p className="text-white/70 text-base sm:text-lg mt-5 max-w-2xl leading-relaxed">
               {shows.length > 1 ? `${shows.length} cities, one tour` : 'One night, one stage'} — featuring {artistsList.slice(0, 3).map((a) => a.name).join(', ')}.

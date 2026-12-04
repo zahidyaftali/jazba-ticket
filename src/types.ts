@@ -417,6 +417,7 @@ export interface EventItem {
   // ---- Optional admin-managed content for the single event page.
   // A section only renders when its content has been added in the admin.
   description?: string;
+  subtitle?: string;
   highlights?: string[];
   agenda?: AgendaEntry[];
   lineup?: LineupEntry[];
@@ -496,33 +497,47 @@ const MONTH_INDEX: Record<string, number> = {
 /** Timestamp for the end of the event's day, or null when the date can't be parsed. */
 export function getEventTimestamp(event: EventItem): number | null {
   // Multi-date tours stay upcoming until their last show.
-  const ends = (event.endsOn || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (ends) return new Date(Number(ends[1]), Number(ends[2]) - 1, Number(ends[3]), 23, 59, 59).getTime();
-
-  const m = (event.date || '').match(/(\d{1,2})\s+([A-Za-z]{3})/);
-  if (!m) return null;
-  const day = Number(m[1]);
-  const month = MONTH_INDEX[m[2].toLowerCase()];
-  if (month === undefined) return null;
-  const yearMatch = (event.year || event.fullDate || '').match(/(20\d{2})/);
-  const year = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
-  return new Date(year, month, day, 23, 59, 59).getTime();
+  const ends = (event.endsOn || event.shows?.[event.shows.length - 1]?.when || '').trim();
+  if (!ends) return null;
+  const [datePart, timePart] = ends.split(' ');
+  const [day, month] = datePart.split('-').map((s) => s.replace(/^0/, ''));
+  const year = event.year || new Date().getFullYear();
+  const d = new Date(Date.UTC(Number(year), MONTH_INDEX[month.toLowerCase()] || 0, Number(day), 0, 0, 0));
+  return d.getTime() + (timePart ? 60 * 60 * 1000 : 0);
 }
 
-/** True once the event's date has passed — used to move it out of the upcoming sections. */
+/** Past or still upcoming? An event with no date is always upcoming. */
+export function isEventUpcoming(event: EventItem): boolean {
+  return !event.date || getEventTimestamp(event) > Date.now();
+}
+
+/** True once the event's date has passed. */
 export function isPastEvent(event: EventItem): boolean {
   const ts = getEventTimestamp(event);
   return ts !== null && ts < Date.now();
 }
 
-export interface CategoryItem {
-  id: string;
-  name: string;
-  iconType: 'music' | 'theater' | 'sports' | 'festivals' | 'conferences' | 'exhibitions';
+/** An event's remaining time until it starts, in hours, minutes and seconds. */
+export function eventCountdown(event: EventItem): { hours: number; minutes: number; seconds: number } {
+  const diff = Math.max(0, getEventTimestamp(event) - Date.now());
+  return {
+    hours: Math.floor(diff / (1000 * 60 * 60)),
+    minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
+    seconds: Math.floor((diff % (1000 * 60)) / 1000),
+  };
 }
 
-export interface FAQItem {
-  id: string;
-  question: string;
-  answer: string;
+/** An event's remaining time until it starts, as a string like "3 days 4 hours". */
+export function eventCountdownString(event: EventItem): string {
+  const { hours, minutes, seconds } = eventCountdown(event);
+  const parts: string[] = [];
+  if (hours) parts.push(`${hours} ${plural(hours, 'hour')}`);
+  if (minutes || !hours) parts.push(`${minutes} ${plural(minutes, 'minute')}`);
+  if (seconds || !minutes) parts.push(`${seconds} ${plural(seconds, 'second')}`);
+  return parts.join(' ');
+}
+
+/** A number followed by its unit, plural or singular. */
+function plural(n: number, unit: string): string {
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
