@@ -48,6 +48,7 @@ import { EventGridSkeleton, DetailPageSkeleton } from './components/Skeletons';
 import HowItWorks from './components/HowItWorks';
 import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
+import { SEED_LIVE_EVENTS } from './seedLiveEvents';
 import { EventItem, TicketTier, eventPath, getAvailableTiers, isPastEvent, withEventSlugs } from './types';
 import { getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
@@ -575,9 +576,17 @@ function AppShell() {
   // other one showing.
   useEffect(() => {
     Promise.allSettled([getWordPressEvents(), getPublishedEvents()])
-      .then((results) =>
-        setEvents(withEventSlugs(results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])))),
-      )
+      .then((results) => {
+        const live = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+        const combined = [...SEED_LIVE_EVENTS, ...live];
+        const unique = combined.filter((event, index, all) =>
+          all.findIndex((candidate) =>
+            candidate.id === event.id
+            || candidate.title.trim().toLowerCase() === event.title.trim().toLowerCase()
+          ) === index,
+        );
+        setEvents(withEventSlugs(unique));
+      })
       .finally(() => setEventsLoaded(true));
   }, []);
 
