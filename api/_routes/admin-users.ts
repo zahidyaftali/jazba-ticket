@@ -2,7 +2,7 @@
 // Vercel compiles each TS file separately, so Node needs the exact path.
 import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, type AdminPermission } from '../_lib/adminAuth.js';
 import { createAuthUser, deleteAuthUser, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
-import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAdmin.js';
+import { createDocuments, deleteDocument, getDocument, patchDocument, queryDocuments } from '../_lib/firestoreAdmin.js';
 
 // Vercel serverless function: POST /api/admin-users. Full admins only.
 // Body: { idToken }                                   → list sign-in accounts
@@ -140,6 +140,70 @@ export default async function handler(req: any, res: any) {
       }
       console.log(`Organiser ${companyName} (${email}) created with a login by ${admin.email}.`);
       res.status(200).json({ ok: true, uid, organizerId: uid, email, companyName });
+      return;
+    }
+
+    if (body.action === 'organizer-add-login') {
+      // An organiser profile an admin added without a login gets one: a new
+      // email + password account, and the profile moves to that account's id
+      // (organizers/<uid>), which is how the organiser portal finds it.
+      const admin = await verifyAdmin(idToken, 'Only full admins can create organiser logins.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so logins can’t be created.', 500);
+
+      const oldId = String(body.organizerId || '');
+      if (!UID_RE.test(oldId)) throw new HttpError('Unknown organiser.');
+      const org = await getDocument(sa, `organizers/${oldId}`);
+      if (!org) throw new HttpError('That organiser profile no longer exists.', 404);
+      if (org.userId === oldId) throw new HttpError('This organiser already has a login. Use “Change login email or password”.', 409);
+
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!EMAIL_RE.test(email) || email.length > 128) throw new HttpError('Enter a valid email address.');
+      if (password.length < 8) throw new HttpError('The password needs at least 8 characters.');
+      if (password.length > 128) throw new HttpError('That password is too long.');
+      const companyName = String(org.companyName || '').slice(0, 120);
+      const contactName = String(org.contactName || '').slice(0, 120);
+
+      let uid: string;
+      try {
+        uid = await createAuthUser(sa, email, password, contactName || companyName);
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 409) {
+          throw new HttpError('This email already has a Jazba account. Use a different email for the organiser login.', 409);
+        }
+        throw err;
+      }
+      const now = new Date().toISOString();
+      const { id: _id, ...profile } = org;
+      try {
+        await createDocuments(sa, [
+          {
+            path: `users/${uid}`,
+            data: { uid, email, name: (contactName || companyName).slice(0, 80), phone: String(org.phone || ''), role: 'organizer', status: 'active', createdAt: now },
+          },
+          {
+            path: `organizers/${uid}`,
+            data: { ...profile, id: uid, userId: uid, email: String(org.email || '') || email, status: 'approved', updatedAt: now, reviewedAt: String(org.reviewedAt || now) },
+          },
+        ]);
+      } catch (err) {
+        await deleteAuthUser(sa, uid).catch(() => undefined);
+        console.error('admin-users: organiser login not saved:', (err as Error)?.message || err);
+        throw new HttpError('Could not save the organiser login. Try again.', 502);
+      }
+      // Private details (fee, payout) and any events owned by the old id move too.
+      const priv = await getDocument(sa, `organizerPrivate/${oldId}`).catch(() => null);
+      if (priv) {
+        const { id: _pid, ...rest } = priv;
+        await createDocuments(sa, [{ path: `organizerPrivate/${uid}`, data: rest }]).catch(() => undefined);
+        await deleteDocument(sa, `organizerPrivate/${oldId}`).catch(() => undefined);
+      }
+      const owned = await queryDocuments(sa, 'events', [{ field: 'organizerId', op: 'EQUAL', value: oldId }]).catch(() => []);
+      for (const e of owned) await patchDocument(sa, `events/${e.id}`, { organizerId: uid, updatedAt: now }).catch(() => undefined);
+      await deleteDocument(sa, `organizers/${oldId}`);
+      console.log(`Organiser ${companyName} given a login (${email}) by ${admin.email}; profile ${oldId} → ${uid}.`);
+      res.status(200).json({ ok: true, organizerId: uid, email, companyName });
       return;
     }
 

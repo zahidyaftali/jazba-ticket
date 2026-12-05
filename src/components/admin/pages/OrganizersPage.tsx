@@ -6,8 +6,8 @@ import { useAdmin } from "../AdminContext";
 import { EditorHeader, EditorPanel, Field, Switch, btnOutline, btnPrimary, inputCls } from "../ui";
 import { ImageUrlField } from "../media/ImageField";
 import { OrganizerDetail, OrganizersList } from "./OrganizerReview";
-import { SOCIAL_KEYS, SOCIAL_LABELS, isSelfRegistered } from "../../../services/organizerService";
-import { OrganizerLoginEditor } from "./OrganizerLoginPanel";
+import { SOCIAL_KEYS, SOCIAL_LABELS } from "../../../services/organizerService";
+import { OrganizerSignInPanel } from "./OrganizerLoginPanel";
 
 const BLANK_ORGANIZER_FORM = {
   companyName: "",
@@ -50,11 +50,8 @@ export default function OrganizersPage() {
 }
 
 function OrganizerEditor({ organizerId }: { organizerId?: string }) {
-  const { data, loading, navigate, notify, fail, reload, access, authUserFor } = useAdmin();
+  const { data, loading, navigate, notify, fail, reload } = useAdmin();
   const editing = data.organizers.find((o) => o.id === organizerId);
-  // Organisers with their own login: full admins can change it here.
-  const loginAccount = editing && isSelfRegistered(editing) ? data.users.find((u) => u.uid === editing.userId) : undefined;
-  const loginEmail = loginAccount ? authUserFor(loginAccount.uid)?.email || loginAccount.email || "" : "";
   const [organizerForm, setOrganizerForm] = useState<OrganizerForm>(BLANK_ORGANIZER_FORM);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -162,6 +159,7 @@ function OrganizerEditor({ organizerId }: { organizerId?: string }) {
 
       <form id="admin-organizer-form" onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start text-sm">
         <div className="xl:col-span-2 space-y-6">
+          {organizerId && editing && <OrganizerSignInPanel org={editing} />}
           <EditorPanel title="Organiser profile" sub="Contact details and branding shown on the organiser page.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Organiser / company name">
@@ -229,27 +227,6 @@ function OrganizerEditor({ organizerId }: { organizerId?: string }) {
               <Switch checked={organizerForm.featured} onChange={() => set("featured", !organizerForm.featured)} label="Featured organiser" />
             </label>
           </EditorPanel>
-          {organizerId && editing && (
-            <EditorPanel title="Sign-in account" sub="The login they use at jazbatickets.com/organizer.">
-              {!isSelfRegistered(editing) ? (
-                <p className="text-sm text-[#666]">This profile has no organiser login. Use “Add organiser with login” on the Organisers page to make one.</p>
-              ) : !loginAccount ? (
-                <p className="text-sm text-[#8a8a8a]">Account details not found.</p>
-              ) : (
-                <>
-                  <p className="text-sm">
-                    <span className="text-[#8a8a8a]">Login email: </span>
-                    <span className="font-bold break-all">{loginEmail}</span>
-                  </p>
-                  {access?.full ? (
-                    <OrganizerLoginEditor organizerId={editing.id!} companyName={editing.companyName} currentEmail={loginEmail} onChanged={reload} />
-                  ) : (
-                    <p className="text-xs text-[#8a8a8a]">Only full admins can change logins.</p>
-                  )}
-                </>
-              )}
-            </EditorPanel>
-          )}
           <button type="submit" disabled={saving} className={`${btnPrimary} w-full py-3.5 text-sm`}>
             {saving ? "Saving…" : organizerId ? "Save changes" : "Create organiser"}
           </button>

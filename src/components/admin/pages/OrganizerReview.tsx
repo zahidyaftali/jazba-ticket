@@ -623,7 +623,12 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                 <p className="text-sm text-[#8a8a8a]">Account details not found.</p>
               )
             ) : (
-              <p className="text-sm text-[#666]">Added by an admin — this profile has no organiser login. Their events are matched by organiser name.</p>
+              <div className="space-y-3">
+                <p className="text-sm text-[#666]">This profile has no organiser login yet, so they can't sign in. Their events are matched by organiser name.</p>
+                <button type="button" className={`${btnOutline} w-full`} onClick={() => navigate(`/admin/organizers/edit/${encodeURIComponent(org.id!)}`)}>
+                  Create a login for them
+                </button>
+              </div>
             )}
           </Panel>
           <Panel title="Danger zone">

@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Check, Copy, KeyRound, Loader2, UserPlus, Wand2 } from "lucide-react";
-import { createOrganizerLogin, suggestAccountPassword, updateOrganizerLogin } from "../../../services/adminUsersService";
+import { addOrganizerLogin, createOrganizerLogin, suggestAccountPassword, updateOrganizerLogin } from "../../../services/adminUsersService";
+import { isSelfRegistered } from "../../../services/organizerService";
+import type { OrganizerProfile } from "../../../services/backendService";
 import { useAdmin } from "../AdminContext";
 import { Field, Panel, btnOutline, btnPrimary, inputCls } from "../ui";
 
@@ -250,5 +252,126 @@ export function OrganizerLoginEditor({
         <KeyRound className="w-4 h-4" /> Change login email or password
       </button>
     </div>
+  );
+}
+
+/**
+ * "Sign-in account" on an organiser's edit page: the login they use at
+ * /organizer. With a login: its email, and (full admins) change the email or
+ * password. Without one: create a login for this profile.
+ */
+export function OrganizerSignInPanel({ org }: { org: OrganizerProfile }) {
+  const { data, access, authUserFor, reload, notify, fail, navigate } = useAdmin();
+  const hasLogin = isSelfRegistered(org);
+  const account = hasLogin ? data.users.find((u) => u.uid === org.userId) : undefined;
+  const loginEmail = account ? authUserFor(account.uid)?.email || account.email || "" : "";
+
+  const [email, setEmail] = useState(org.email || "");
+  const [password, setPassword] = useState(() => suggestAccountPassword());
+  const [saving, setSaving] = useState(false);
+  const [made, setMade] = useState<{ organizerId: string; email: string; password: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const signInUrl = `${window.location.origin}/organizer`;
+
+  const create = async () => {
+    if (!window.confirm(`Create a login for ${org.companyName} with ${email.trim() || "this email"}? They can then sign in at ${signInUrl}.`)) return;
+    setSaving(true);
+    try {
+      const r = await addOrganizerLogin({ organizerId: org.id!, email: email.trim(), password });
+      setMade({ organizerId: r.organizerId, email: r.email, password });
+      notify(`Login created for ${org.companyName}.`);
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const copy = async () => {
+    if (!made) return;
+    try {
+      await navigator.clipboard.writeText(`${org.companyName}: Jazba Tickets organiser login\nSign in at: ${signInUrl}\nEmail: ${made.email}\nPassword: ${made.password}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      fail("Couldn't copy. Select the details and copy them by hand.");
+    }
+  };
+
+  return (
+    <Panel title="Sign-in account" sub={`The login they use at ${signInUrl.replace(/^https?:\/\//, "")}. Their username is their login email.`}>
+      {made ? (
+        <div className="space-y-3 text-sm">
+          <p className="font-bold">Login created. Send these details to them privately — the password isn't shown again.</p>
+          <dl className="grid grid-cols-[100px_1fr] gap-y-1.5">
+            <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
+            <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{made.email}</dd>
+            <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{made.password}</dd>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} onClick={copy}>
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? "Copied" : "Copy login details"}
+            </button>
+            <button
+              type="button"
+              className={btnOutline}
+              onClick={async () => {
+                await reload();
+                navigate(`/admin/organizers/edit/${encodeURIComponent(made.organizerId)}`);
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : hasLogin ? (
+        account ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              <span className="text-[#8a8a8a]">Login email (username): </span>
+              <span className="font-bold break-all">{loginEmail || "—"}</span>
+            </p>
+            {access?.full ? (
+              <OrganizerLoginEditor organizerId={org.id!} companyName={org.companyName} currentEmail={loginEmail} onChanged={reload} />
+            ) : (
+              <p className="text-xs text-[#8a8a8a]">Only full admins can change logins.</p>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-[#8a8a8a]">Loading their account…</p>
+        )
+      ) : !access?.full ? (
+        <p className="text-sm text-[#666]">This profile has no login yet. A full admin can create one here.</p>
+      ) : (
+        <div
+          className="space-y-3"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+              e.preventDefault();
+              void create();
+            }
+          }}
+        >
+          <p className="text-sm text-[#666]">
+            This profile has <span className="font-bold text-black">no login yet</span>. Create one so they can sign in, edit their profile and see their events and ticket sales.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Login email (username)" hint="Nothing is emailed to it.">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={128} placeholder="team@company.com" className={inputCls} />
+            </Field>
+            <Field label="Password" hint="At least 8 characters.">
+              <div className="flex gap-2">
+                <input value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} className={`${inputCls} font-mono`} />
+                <button type="button" className={btnOutline} onClick={() => setPassword(suggestAccountPassword())} title="Suggest a password">
+                  <Wand2 className="w-4 h-4" />
+                </button>
+              </div>
+            </Field>
+          </div>
+          <button type="button" className={btnPrimary} disabled={saving} onClick={create}>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Create login
+          </button>
+        </div>
+      )}
+    </Panel>
   );
 }
