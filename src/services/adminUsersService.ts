@@ -39,3 +39,36 @@ export async function fetchAuthUsers(): Promise<AuthUsersResult> {
     return { status: 'error', error: 'Could not reach the server.' };
   }
 }
+
+/** Admin: create an email + password account with the Admin or Customer
+ *  role. Throws with a message to show when it can't. */
+export async function createAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  role: 'admin' | 'user';
+}): Promise<{ uid: string; email: string; name: string; role: string }> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, action: 'create', idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not create the account. Please try again.');
+  return data;
+}
+
+/** A random password that's easy to read out, e.g. "jazba-7K3M-9QX2-H4PD". */
+export function suggestAccountPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  return `jazba-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
+}

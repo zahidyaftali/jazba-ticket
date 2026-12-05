@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { Download, Eye, Send, Trash2, UserCheck, UserMinus, Mail, Phone, UserRound } from "lucide-react";
+import { Check, Copy, Download, Eye, Loader2, Send, Trash2, UserCheck, UserMinus, UserPlus, Mail, Phone, UserRound, Wand2 } from "lucide-react";
 import { deleteUserAccount, updateUserRoleAndStatus, UserProfile } from "../../../services/backendService";
+import { createAccount, suggestAccountPassword } from "../../../services/adminUsersService";
 import { useAdmin, Client, byNewest } from "../AdminContext";
 import {
   Avatar,
@@ -8,8 +9,11 @@ import {
   DataTable,
   Drawer,
   EmptyRow,
+  Field,
   FilterTabs,
   IconButton,
+  inputCls,
+  Panel,
   PageHeader,
   PAYMENT_STATUS,
   SearchInput,
@@ -309,12 +313,114 @@ function EmailStatusBanner({
 }
 
 
+/** "Add user": makes an email + password account (Admin or Customer). */
+function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { notify, fail } = useAdmin();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState(() => suggestAccountPassword());
+  const [role, setRole] = useState<"admin" | "user">("admin");
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<{ name: string; email: string; password: string; role: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role === "admin" && !window.confirm(`Give ${name || email} full admin access? They'll be able to see and change everything in this portal.`)) return;
+    setSaving(true);
+    try {
+      const made = await createAccount({ name: name.trim(), email: email.trim(), password, role });
+      setDone({ name: made.name, email: made.email, password, role: made.role });
+      notify(`${made.role === "admin" ? "Admin" : "Customer"} account created for ${made.email}.`);
+      onCreated();
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const signInUrl = `${window.location.origin}${done?.role === "admin" ? "/admin" : "/login"}`;
+  const copyDetails = async () => {
+    if (!done) return;
+    try {
+      await navigator.clipboard.writeText(`Jazba Tickets${done.role === "admin" ? " admin" : ""} login\nSign in at: ${signInUrl}\nEmail: ${done.email}\nPassword: ${done.password}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      fail("Couldn't copy. Select the details and copy them by hand.");
+    }
+  };
+
+  if (done) {
+    return (
+      <Panel
+        title="Account created"
+        sub="Send these details to them privately. This is the only time the password is shown. They can change it from their account."
+        className="mb-6"
+      >
+        <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
+          <dt className="text-[#8a8a8a]">Name</dt><dd className="font-bold">{done.name}</dd>
+          <dt className="text-[#8a8a8a]">Access</dt><dd className="font-bold">{done.role === "admin" ? "Admin (full access)" : "Customer"}</dd>
+          <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
+          <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
+          <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
+        </dl>
+        <div className="flex flex-wrap gap-2 mt-5">
+          <button type="button" className={btnPrimary} onClick={copyDetails}>
+            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? "Copied" : "Copy login details"}
+          </button>
+          <button type="button" className={btnOutline} onClick={onClose}>Done</button>
+        </div>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel
+      title="Add user"
+      sub="Creates an email and password login. Admins can sign in to this portal and manage everything. Customers can sign in to the site and buy tickets."
+      className="mb-6"
+      action={<button type="button" className={btnOutline} onClick={onClose}>Cancel</button>}
+    >
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name">
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} placeholder="e.g. Sara Khan" className={inputCls} />
+        </Field>
+        <Field label="Email" hint="They sign in with this. No email is sent to it.">
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={128} placeholder="name@example.com" className={inputCls} />
+        </Field>
+        <Field label="Password" hint="At least 8 characters. You'll see it again after creating the account.">
+          <div className="flex gap-2">
+            <input value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={128} className={`${inputCls} font-mono`} />
+            <button type="button" className={btnOutline} onClick={() => setPassword(suggestAccountPassword())} title="Suggest a new password">
+              <Wand2 className="w-4 h-4" /> New
+            </button>
+          </div>
+        </Field>
+        <Field label="Access">
+          <select value={role} onChange={(e) => setRole(e.target.value as "admin" | "user")} className={selectCls}>
+            <option value="admin">Admin: full access to this portal</option>
+            <option value="user">Customer: site account only</option>
+          </select>
+        </Field>
+        <div className="sm:col-span-2">
+          <button type="submit" className={btnPrimary} disabled={saving}>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Create account
+          </button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
 /** Users — registered accounts, roles and access. */
 export function UsersPage() {
   const { data, clients, userEmail, signInMethodsFor, authUserFor, authStatus, authError, admin, notify, fail, reload, fmt, conv, currency } = useAdmin();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<RoleTab>("all");
   const [open, setOpen] = useState<Client | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const statsByUid = useMemo(() => {
     const m = new Map<string, Client>();
@@ -391,11 +497,19 @@ export function UsersPage() {
         title="Users"
         sub="Everyone with an account on the site. Change roles, suspend access or remove profiles."
         actions={
-          <button type="button" className={btnOutline} onClick={exportCsv}>
-            <Download className="w-4 h-4" /> Export CSV
-          </button>
+          <>
+            <button type="button" className={btnOutline} onClick={exportCsv}>
+              <Download className="w-4 h-4" /> Export CSV
+            </button>
+            {!adding && (
+              <button type="button" className={btnPrimary} onClick={() => setAdding(true)}>
+                <UserPlus className="w-4 h-4" /> Add user
+              </button>
+            )}
+          </>
         }
       />
+      {adding && <AddUserPanel onClose={() => setAdding(false)} onCreated={reload} />}
       <EmailStatusBanner status={authStatus} error={authError} missing={missingEmails} blankProfiles={blankProfiles} />
       <div className="bg-white border border-[#e4e4e4]">
         <FilterTabs
