@@ -13,6 +13,7 @@ export default function AdminPortal() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [deniedEmail, setDeniedEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -31,12 +32,15 @@ export default function AdminPortal() {
           syncAccountProfile(user);
           setStage('granted');
         } else {
-          await signOut(auth);
+          // Don't sign them out: the sign-in is shared by every tab of this
+          // site, so that would also sign an organiser out of their portal
+          // in another tab. Signing in below with an admin account switches.
+          setDeniedEmail(user.email || '');
           setStage('denied');
         }
       } catch (err) {
         console.error('Admin role check failed:', err);
-        await signOut(auth);
+        setDeniedEmail(user.email || '');
         setStage('denied');
       }
     });
@@ -85,7 +89,7 @@ export default function AdminPortal() {
         {stage === 'denied' && (
           <div className="mb-5 p-3 bg-[#f7f7f7] border-l-2 border-black text-black text-xs font-bold flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>That account does not have admin access.</span>
+            <span>{deniedEmail ? `You're signed in as ${deniedEmail}, which doesn't have admin access. Sign in with an admin account below.` : 'That account does not have admin access.'}</span>
           </div>
         )}
         {loginError && (

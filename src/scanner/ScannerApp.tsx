@@ -114,7 +114,8 @@ export default function ScannerApp() {
         } catch (err) {
           console.error('Scanner role check failed:', err);
         }
-        await signOut(auth);
+        // Not signed out: the sign-in is shared with the site's other tabs
+        // (an organiser's portal, the admin portal). Signing in again switches.
         setStage('denied');
       }),
     [],
