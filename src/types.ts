@@ -429,6 +429,8 @@ export interface EventItem {
   lineup?: LineupEntry[];
   venueInfo?: VenueInfo;
   gallery?: string[];
+  /** Stage / venue layout image, shown in full on the event page. */
+  layoutImage?: string;
   faqs?: EventFaq[];
   reviews?: EventReview[];
   rating?: number; // aggregate, e.g. 4.8

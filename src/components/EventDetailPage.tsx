@@ -552,6 +552,29 @@ export default function EventDetailPage({
             </section>
             )}
 
+            {/* Stage & venue layout — only when a layout image was added */}
+            {event.layoutImage && (
+            <section>
+              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Stage &amp; venue layout</h2>
+              <button
+                type="button"
+                onClick={() => setZoomImage(event.layoutImage!)}
+                className="group relative block w-full mt-8 overflow-hidden cursor-zoom-in bg-[#f7f7f7] border border-[#f2f2f2]"
+                title="Tap to enlarge"
+              >
+                <img
+                  src={event.layoutImage}
+                  alt={`${event.title}: stage and venue layout`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-auto block"
+                />
+                <span className="absolute bottom-3 right-3 bg-black/75 text-white text-[11px] font-bold px-3 py-1.5 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5" /> Tap to enlarge
+                </span>
+              </button>
+            </section>
+            )}
+
             {/* Venue — only when a map, transport or parking info was added */}
             {hasVenueSection && (
             <section>

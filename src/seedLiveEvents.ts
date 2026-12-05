@@ -41,6 +41,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
       transport: [],
       parking: [],
     },
+    layoutImage: '/images/events/tyot-karachi-venue-layout.jpg',
     gallery: [
       'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/whatsapp-image-2026-12-04-at-2-37-26-am-1-CwuCJ63wP74GJrTQmWvYfezwqiaibT.webp',
     ],
@@ -56,7 +57,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
       { id: 'standard-girls', name: 'STANDARD (GIRLS)', note: '', price: 2999 / 280 },
       { id: 'duo-couple', name: 'DUO / COUPLE PASS', note: '2 girls, or 1 male + 1 female', price: 4999 / 280, groupSize: 2 },
       { id: 'group-of-3', name: 'GROUP OF 3', note: 'Minimum 1 female', price: 9999 / 280, groupSize: 3 },
-      { id: 'vip-girl-balcony', name: 'VIP GIRL PASS (BALCONY)', note: 'Single VIP girl pass', price: 6999 / 280 },
+      { id: 'vip-girl-balcony', name: 'VIP GIRL PASS (BALCONY)', note: 'Single VIP girl pass', price: 7999 / 280 },
       { id: 'vip-duo-balcony', name: 'VIP DUO BALCONY PASS', note: '2 girls, or a couple', price: 14999 / 280, groupSize: 2 },
     ],
     tierPrices: {

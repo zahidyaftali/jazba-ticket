@@ -53,6 +53,7 @@ const BLANK_EVENT_FORM = {
   startTime: "19:30",
   endTime: "22:30",
   bannerImage: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=800&auto=crop",
+  layoutImage: "",
   capacity: 1000,
   price: 85,
   type: "upcoming" as "top" | "for-you" | "near-by" | "upcoming",
@@ -620,6 +621,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
       startTime: evt.startTime || "19:30",
       endTime: evt.endTime || "22:30",
       bannerImage: evt.bannerImage || evt.image || BLANK_EVENT_FORM.bannerImage,
+      layoutImage: evt.layoutImage || "",
       capacity: evt.capacity || 1000,
       price: evt.price || 0,
       type: evt.type || "upcoming",
@@ -811,6 +813,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
             </div>
 
             <ImageUrlField label="Cover banner image" folder="events" value={eventForm.bannerImage} onChange={(v) => set("bannerImage", v)} wide hint="Use 1600 × 900 px (16:9). Event cards show it in exactly that shape on mobile and desktop. Keep text away from the edges." />
+            <ImageUrlField label="Stage & venue layout image" folder="events" value={eventForm.layoutImage} onChange={(v) => set("layoutImage", v)} wide hint="Optional. Shown in full on the event page, under its own heading. Leave empty to hide it." />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Field label="City">
