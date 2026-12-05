@@ -186,7 +186,7 @@ export function OrgEventsList() {
 }
 
 export function OrgEventDetail({ eventId }: { eventId: string }) {
-  const { events, eventsLoading, report, reportLoading, navigate, notify, fail, reload, toolOrgId } = useOrg();
+  const { events, eventsLoading, report, reportLoading, navigate, notify, fail, reload, toolOrgId, actingAsAdmin } = useOrg();
   const show = useMoney();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -299,7 +299,7 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
                 <Undo2 className="w-4 h-4" /> Withdraw from review
               </button>
             )}
-            {event.status !== "draft" && event.status !== "cancelled" && (
+            {actingAsAdmin && event.status !== "draft" && event.status !== "cancelled" && (
               <button type="button" className={btnOutline} onClick={() => navigate(`/organizer/issue?event=${encodeURIComponent(event.id)}`)}>
                 <TicketPlus className="w-4 h-4" /> Issue tickets
               </button>
@@ -378,7 +378,7 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
               })}
             </ul>
           ) : (
-            <p className="px-5 py-8 text-sm text-[#8a8a8a]">No ticket types yet — add them in the editor.</p>
+            <p className="px-5 py-8 text-sm text-[#8a8a8a]">{actingAsAdmin ? "No ticket types yet — add them in the editor." : "No ticket types yet — the Jazba team adds them before the event goes on sale."}</p>
           )}
           {(stats?.waitlist || 0) > 0 && (
             <button

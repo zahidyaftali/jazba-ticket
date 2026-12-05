@@ -186,3 +186,8 @@ export async function deleteAuthUser(sa: ServiceAccount, uid: string): Promise<v
     throw err;
   }
 }
+
+/** Change a login's email (the address it signs in with). */
+export async function setAuthEmail(sa: ServiceAccount, uid: string, email: string): Promise<void> {
+  await accountsCall(sa, ':update', { localId: uid, email, emailVerified: true });
+}

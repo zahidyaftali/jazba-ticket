@@ -33,7 +33,7 @@ const TITLES: Record<string, string> = {
   events: "Events",
   orders: "Orders & attendees",
   customers: "Customers",
-  issue: "Issue tickets",
+  issue: "Tickets issued",
   codes: "Discount codes",
   waitlist: "Waitlist",
   "door-staff": "Door staff & scanning",
@@ -64,7 +64,8 @@ export default function OrganizerLayout({ children }: { children: React.ReactNod
     },
     { id: "orders", label: "Orders & attendees", icon: ShoppingBag, to: "/organizer/orders" },
     { id: "customers", label: "Customers", icon: Contact, to: "/organizer/customers" },
-    { id: "issue", label: "Issue tickets", icon: TicketPlus, to: "/organizer/issue" },
+    // Only the Jazba team issues tickets; organisers see the list read-only.
+    { id: "issue", label: actingAsAdmin ? "Issue tickets" : "Issued tickets", icon: TicketPlus, to: "/organizer/issue" },
     { id: "codes", label: "Discount codes", icon: Tag, to: "/organizer/codes" },
     { id: "waitlist", label: "Waitlist", icon: BellRing, to: "/organizer/waitlist", count: waiting },
     { id: "door-staff", label: "Door staff & scanning", icon: ScanLine, to: "/organizer/door-staff" },

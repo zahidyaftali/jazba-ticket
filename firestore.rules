@@ -200,7 +200,11 @@ service cloud.firestore {
         && data.get('featured', false) == false
         && data.get('everPublished', false) == false
         && !data.keys().hasAny(['followersNotifiedAt'])
-        && data.get('ticketOptions', []) is list && data.get('ticketOptions', []).size() <= 30;
+        // Ticket types, prices and capacity are set by Jazba admins only.
+        && data.get('ticketOptions', []) is list && data.get('ticketOptions', []).size() == 0
+        && data.get('price', 0) == 0
+        && data.get('capacity', 0) == 0
+        && !data.keys().hasAny(['tierPrices']);
     }
 
     match /events/{eventId} {
@@ -225,7 +229,12 @@ service cloud.firestore {
         && incoming().get('everPublished', false) == existing().get('everPublished', false)
         && incoming().get('followersNotifiedAt', '') == existing().get('followersNotifiedAt', '')
         && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200
-        && incoming().get('ticketOptions', []) is list && incoming().get('ticketOptions', []).size() <= 30
+        // Organisers can't change ticket types, prices or capacity — admins do.
+        && incoming().get('ticketOptions', []) == existing().get('ticketOptions', [])
+        && incoming().get('price', 0) == existing().get('price', 0)
+        && incoming().get('tierPrices', {}) == existing().get('tierPrices', {})
+        && incoming().get('capacity', 0) == existing().get('capacity', 0)
+        && incoming().get('priceCurrency', '') == existing().get('priceCurrency', '')
       ));
       allow delete: if isAdmin() || can('events') || (
         isOrganizer() && existing().organizerId == request.auth.uid

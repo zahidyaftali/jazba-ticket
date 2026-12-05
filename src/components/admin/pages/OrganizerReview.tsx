@@ -43,7 +43,7 @@ import { eventPath } from "../../../types";
 import { getOrganizerPrivate, type OrganizerPrivate } from "../../../services/organizerToolsService";
 import { useAdmin, type AdminEvent } from "../AdminContext";
 import { DeleteOrganizerDialog, PayoutsPanel } from "./OrganizerMoney";
-import { OrganizerLoginPanel } from "./OrganizerLoginPanel";
+import { OrganizerLoginEditor, OrganizerLoginPanel } from "./OrganizerLoginPanel";
 import {
   Avatar,
   Badge,
@@ -314,7 +314,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
 // ── Detail ─────────────────────────────────────────────────────────────────
 
 export function OrganizerDetail({ organizerId }: { organizerId: string }) {
-  const { data, allEvents, loading, navigate, notify, fail, reload, openBooking, eventInfo, fmt, amountLabel, currency } = useAdmin();
+  const { data, allEvents, loading, navigate, notify, fail, reload, openBooking, eventInfo, fmt, amountLabel, currency, access, authUserFor } = useAdmin();
   const { act, busy } = useOrganizerActions();
   const publicOrg = data.organizers.find((o) => o.id === organizerId);
   // Fee, review note and application note are kept privately (organizerPrivate).
@@ -609,6 +609,14 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                   </div>
                   {status === "approved" && account.role !== "organizer" && account.role !== "admin" && (
                     <p className="text-xs font-bold text-[#7a2f2f]">This account doesn’t have the organiser role — click Suspend then Reinstate to fix it.</p>
+                  )}
+                  {access?.full && account.role === "organizer" && (
+                    <OrganizerLoginEditor
+                      organizerId={org.id}
+                      companyName={org.companyName}
+                      currentEmail={authUserFor(account.uid)?.email || account.email || ""}
+                      onChanged={reload}
+                    />
                   )}
                 </div>
               ) : (

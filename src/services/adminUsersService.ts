@@ -117,3 +117,26 @@ export async function createOrganizerLogin(input: {
   if (!res.ok) throw new Error(data.error || 'Could not create the organiser. Please try again.');
   return data;
 }
+
+/** Change an organiser's login email, set them a new password, or both (full admins). */
+export async function updateOrganizerLogin(input: {
+  organizerId: string;
+  email?: string;
+  password?: string;
+}): Promise<{ email: string; passwordChanged: boolean }> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, action: 'organizer-login', idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not change the login. Please try again.');
+  return data;
+}

@@ -1,7 +1,7 @@
 // The .js extension is required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
 import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, type AdminPermission } from '../_lib/adminAuth.js';
-import { createAuthUser, deleteAuthUser, listAuthUsers, serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
+import { createAuthUser, deleteAuthUser, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAdmin.js';
 
 // Vercel serverless function: POST /api/admin-users. Full admins only.
@@ -9,6 +9,7 @@ import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAd
 //     | { idToken, action: 'create', name, email, password, role, permissions? }
 //     | { idToken, action: 'set-access', uid, role, permissions? }
 //     | { idToken, action: 'create-organizer', companyName, contactName?, email, password }
+//     | { idToken, action: 'organizer-login', organizerId, email?, password? }
 // - List: every sign-in account's email and sign-in method from Firebase
 //   Authentication, so the portal can show emails for Google / Facebook
 //   accounts whose profiles were saved without one. Answers
@@ -139,6 +140,53 @@ export default async function handler(req: any, res: any) {
       }
       console.log(`Organiser ${companyName} (${email}) created with a login by ${admin.email}.`);
       res.status(200).json({ ok: true, uid, organizerId: uid, email, companyName });
+      return;
+    }
+
+    if (body.action === 'organizer-login') {
+      // A full admin changes the email an organiser signs in with, sets them
+      // a new password, or both — e.g. before sharing the login with them.
+      const admin = await verifyAdmin(idToken, 'Only full admins can change organiser logins.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so logins can’t be changed.', 500);
+
+      const uid = String(body.organizerId || '');
+      if (!UID_RE.test(uid)) throw new HttpError('Unknown organiser.');
+      const [org, profile] = await Promise.all([getDocument(sa, `organizers/${uid}`), getDocument(sa, `users/${uid}`)]);
+      // Only organisers with their own login: the profile's id is the account's id.
+      if (!org || org.userId !== uid || !profile) throw new HttpError('This organiser has no login of its own.', 404);
+      if (String(profile.role || '') !== 'organizer') throw new HttpError('That account is not an organiser login.', 400);
+
+      const oldEmail = String(profile.email || '').toLowerCase();
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const changeEmail = !!email && email !== oldEmail;
+      if (email && (!EMAIL_RE.test(email) || email.length > 128)) throw new HttpError('Enter a valid email address.');
+      if (password && password.length < 8) throw new HttpError('The password needs at least 8 characters.');
+      if (password.length > 128) throw new HttpError('That password is too long.');
+      if (!changeEmail && !password) throw new HttpError('Enter a new login email or a new password.');
+
+      if (changeEmail) {
+        try {
+          await setAuthEmail(sa, uid, email);
+        } catch (err) {
+          if (err instanceof HttpError && err.status === 409) {
+            throw new HttpError('This email already has a Jazba account. Choose a different email for this organiser.', 409);
+          }
+          throw err;
+        }
+        const now = new Date().toISOString();
+        await patchDocument(sa, `users/${uid}`, { email, updatedAt: now }, { mustExist: true });
+        // The public contact email follows the login only if it was the same address.
+        if (String(org.email || '').toLowerCase() === oldEmail) {
+          await patchDocument(sa, `organizers/${uid}`, { email, updatedAt: now }, { mustExist: true });
+        }
+      }
+      if (password) await setAuthPassword(sa, uid, password);
+      console.log(
+        `Organiser login ${oldEmail || uid}: ${[changeEmail && `email → ${email}`, password && 'new password'].filter(Boolean).join(', ')} by ${admin.email}.`,
+      );
+      res.status(200).json({ ok: true, uid, email: changeEmail ? email : oldEmail, passwordChanged: !!password });
       return;
     }
 

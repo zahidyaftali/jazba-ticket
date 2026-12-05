@@ -6,6 +6,7 @@ import { EditorPanel, Field, addRowBtnCls, fromUsd, inputCls, labelCls, toUsd } 
 import { ImageUrlField, MediaPickButton } from "../../admin/media/ImageField";
 import { useOrg } from "../OrganizerContext";
 import { Hint } from "../orgUi";
+import { looseName } from "../../../organizerLookup";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -149,7 +150,7 @@ function ticketRowsFrom(e: any, cur: string): TicketRow[] {
 }
 
 /** What still needs filling in before an event can be sent for review. */
-function missingForReview(f: Form): string[] {
+function missingForReview(f: Form, withTickets: boolean): string[] {
   const out: string[] = [];
   if (!f.title.trim()) out.push("event title");
   if (f.description.trim().length < 20) out.push("a description (at least a couple of sentences)");
@@ -158,6 +159,8 @@ function missingForReview(f: Form): string[] {
   if (!f.startTime) out.push("the start time");
   if (!f.venue.trim()) out.push("the venue");
   if (!f.city.trim()) out.push("the city");
+  // Ticket types are set by the Jazba team, so organisers aren't asked for them.
+  if (!withTickets) return out;
   const priced = f.tickets.filter((t) => t.name.trim() && Number(t.price) > 0);
   if (!priced.length) out.push("at least one ticket type with a name and price");
   if (!(Number(f.capacity) > 0) && !priced.every((t) => Number(t.quantity) > 0)) out.push("the total capacity (or a quantity for every ticket type)");
@@ -165,7 +168,10 @@ function missingForReview(f: Form): string[] {
 }
 
 export default function OrgEventEditor({ eventId }: { eventId?: string }) {
-  const { events, eventsLoading, org, orgUid, navigate, notify, fail, reload, report } = useOrg();
+  const { events, eventsLoading, org, orgUid, navigate, notify, fail, reload, report, actingAsAdmin } = useOrg();
+  // Ticket types, prices and capacity are set by the Jazba team: an admin
+  // opening this portal can change them, the organiser only sees them.
+  const canEditTickets = actingAsAdmin;
   const existing = eventId ? events.find((e) => e.id === eventId) : undefined;
   const soldByTier: Record<string, number> = {};
   for (const [id, t] of Object.entries(report?.events.find((e) => e.id === eventId)?.availability?.tiers || {})) soldByTier[id] = t.sold;
@@ -239,6 +245,24 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
         };
       });
     const fromPrice = ticketOptions.length ? Math.min(...ticketOptions.map((o) => o.price)) : 0;
+    const tickets = canEditTickets
+      ? {
+          capacity: Math.max(0, Math.round(Number(form.capacity) || 0)),
+          price: fromPrice,
+          ticketOptions,
+          // Older screens read these; the ticket types above are what's sold.
+          tierPrices: { general: fromPrice },
+          priceCurrency: form.priceCurrency,
+        }
+      : {};
+    // An event can be presented under another name than the organiser's
+    // (e.g. co-presented and billed as Jazba Entertainment): keep that name,
+    // logo and bio as they are. New events and events already under this
+    // organiser's own name take the profile's current details.
+    const ownName = !existing?.organizerName || looseName(existing.organizerName) === looseName(org.companyName);
+    const presenter = ownName
+      ? { organizerName: org.companyName, organizerImage: org.logoUrl || "", organizerBio: String(org.description || "").slice(0, 400) }
+      : {};
     return {
       title: form.title.trim().slice(0, 200),
       category: form.category,
@@ -256,18 +280,11 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       city: form.city.trim(),
       country: form.country.trim(),
       venueInfo: { mapUrl: form.mapUrl.trim(), transport: existing?.venueInfo?.transport || [], parking: existing?.venueInfo?.parking || [] },
-      capacity: Math.max(0, Math.round(Number(form.capacity) || 0)),
-      price: fromPrice,
-      ticketOptions,
-      // Older screens read these; the ticket types above are what's sold.
-      tierPrices: { general: fromPrice },
-      priceCurrency: form.priceCurrency,
+      ...tickets,
       lineup: form.lineup.filter((l) => l.name.trim()),
       faqs: form.faqs.filter((f) => f.question.trim()),
       organizerId: orgUid,
-      organizerName: org.companyName,
-      organizerImage: org.logoUrl || "",
-      organizerBio: String(org.description || "").slice(0, 400),
+      ...presenter,
     };
   };
 
@@ -275,7 +292,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     setError("");
     if (!form.title.trim()) return setError("Give your event a title first.");
     if (mode === "submit" || (mode === "save" && status !== "draft")) {
-      const missing = missingForReview(form);
+      const missing = missingForReview(form, canEditTickets);
       if (missing.length) return setError(`Before ${mode === "submit" ? "sending for review" : "saving"}, add ${missing.join(", ")}.`);
     }
     const nextStatus = mode === "draft" ? "draft" : mode === "submit" ? "pending" : status;
@@ -425,6 +442,45 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             </Field>
           </EditorPanel>
 
+          {!canEditTickets ? (
+            <EditorPanel title="Ticket types" sub="Set by the Jazba team — shown here for reference.">
+              {form.tickets.filter((t) => t.name.trim()).length === 0 ? (
+                <Hint>No ticket types yet. The Jazba team adds them before your event goes on sale.</Hint>
+              ) : (
+                <div className="border border-[#e4e4e4] divide-y divide-[#f2f2f2]">
+                  {form.tickets
+                    .filter((t) => t.name.trim())
+                    .map((row, i) => {
+                      const sold = existing && row.id ? Number(soldByTier[row.id] || 0) : 0;
+                      const qty = Number(row.quantity) || 0;
+                      const group = Number(row.groupSize) || 0;
+                      return (
+                        <div key={row.id || i} className="px-4 py-3 flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="font-bold">
+                              {row.name}
+                              {group > 1 && <span className="font-normal text-[#666]"> · {group} people</span>}
+                            </p>
+                            {row.note && <p className="text-xs text-[#666] mt-0.5">{row.note}</p>}
+                            <p className="text-[11px] text-[#8a8a8a] mt-1">
+                              {qty > 0 ? `${sold} of ${qty} sold` : `${sold} sold`}
+                              {row.salesEnd ? ` · sales end ${new Date(row.salesEnd).toLocaleString()}` : ""}
+                            </p>
+                          </div>
+                          <p className="font-bold whitespace-nowrap">
+                            {form.priceCurrency} {Number(row.price || 0).toLocaleString()}
+                          </p>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+              <Hint>
+                To add or change a ticket type, price or quantity, email{" "}
+                <a className="underline font-bold text-black" href="mailto:info@jazbatickets.com">info@jazbatickets.com</a>.
+              </Hint>
+            </EditorPanel>
+          ) : (
           <EditorPanel
             title="Ticket types"
             sub="Add as many as you like — e.g. Early bird, Standard, VIP, Family (4 people). Each can have its own quantity and sales end."
@@ -483,6 +539,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             })}
             <Hint>{pricesHint} A sold-out or closed ticket type shows a waitlist on your event page.</Hint>
           </EditorPanel>
+          )}
 
           <EditorPanel
             title="Line-up"
@@ -571,6 +628,19 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
         </div>
 
         <div className="space-y-6 xl:sticky xl:top-24">
+          {!canEditTickets ? (
+            <EditorPanel title="Tickets">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#666]">Prices in</span>
+                <span className="font-bold">{form.priceCurrency}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#666]">Total capacity</span>
+                <span className="font-bold">{totalCapacity > 0 ? totalCapacity.toLocaleString() : typeQuantities > 0 ? `${typeQuantities.toLocaleString()} (by type)` : "Not set"}</span>
+              </div>
+              <Hint>Set by the Jazba team.</Hint>
+            </EditorPanel>
+          ) : (
           <EditorPanel title="Tickets">
             <Field label="Prices in">
               <select className={inputCls} value={form.priceCurrency} onChange={(e) => set("priceCurrency", e.target.value)}>
@@ -589,6 +659,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
               {totalCapacity > 0 && typeQuantities > totalCapacity ? ` Your ticket types add up to ${typeQuantities} — the total limit still applies.` : ""}
             </Hint>
           </EditorPanel>
+          )}
 
           <EditorPanel title="Category">
             <select className={inputCls} value={form.category} onChange={(e) => set("category", e.target.value)}>

@@ -359,11 +359,15 @@ export async function runOrganizerTool(sa: ServiceAccount, mail: MailConfig | nu
       return { events };
     }
 
+    // Tickets are issued and cancelled by the Jazba team only. Organisers
+    // see their orders and passes, and can resend a pass to its holder.
     case 'issue-ticket':
+      if (!account.isAdmin) throw new HttpError('Tickets are issued by the Jazba team. Email info@jazbatickets.com to request complimentary tickets.', 403);
       return issueTicket(sa, mail, organizerId, by, body);
     case 'resend-ticket':
       return resendTicket(sa, mail, organizerId, body);
     case 'cancel-ticket':
+      if (!account.isAdmin) throw new HttpError('Only the Jazba team can cancel a ticket. Email info@jazbatickets.com.', 403);
       return cancelIssuedTicket(sa, organizerId, body);
     case 'waitlist-notify':
       return notifyWaitlist(sa, mail, organizerId, body);
