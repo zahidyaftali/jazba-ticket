@@ -206,7 +206,9 @@ export default function EventDetailPage({
   // entry's own logo and bio; the organiser account running the event is
   // matched to its entry by name ("Toshi Music" = "Toshi Music (SMC-Private
   // Limited)"), or shown first when it isn't listed.
-  const listed = (event.coPresenters || []).filter((p) => !!p?.name?.trim());
+  const listed = (event.coPresenters || []).filter(
+    (p, i, all) => !!p?.name?.trim() && all.findIndex((q) => sameOrganizerName(q?.name, p.name)) === i,
+  );
   const ownerName = organizerProfile?.companyName || '';
   const presenters: { name: string; bio?: string; imageUrl?: string; organizerId?: string }[] = listed.length
     ? listed.map((p) => ({

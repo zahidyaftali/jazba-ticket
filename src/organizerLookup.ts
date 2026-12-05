@@ -33,11 +33,22 @@ export function looseName(s: unknown): string {
     .trim();
 }
 
-/** Do two organiser names mean the same organiser? */
+/** At most one letter added, removed or changed between a and b? */
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+/** Do two organiser names mean the same organiser? Longer names may differ
+ *  by one typo ("Jazba Entertaiment Ltd" = "Jazba Entertainment"). */
 export function sameOrganizerName(a: unknown, b: unknown): boolean {
   const x = looseName(a);
   const y = looseName(b);
-  return !!x && x === y;
+  if (!x || !y) return false;
+  return x === y || (Math.min(x.length, y.length) >= 10 && oneEditApart(x, y));
 }
 
 /** The approved organiser profile behind an event, or null. */
