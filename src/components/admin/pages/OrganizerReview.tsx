@@ -23,7 +23,9 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { updateOrganizerProfile, type OrganizerProfile } from "../../../services/backendService";
+import { updateEvent, updateOrganizerProfile, type OrganizerProfile } from "../../../services/backendService";
+import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
+import { auth } from "../../../firebase";
 import {
   eventsOfOrganizer,
   getFollowers,
@@ -63,6 +65,7 @@ import {
   btnDark,
   btnOutline,
   btnPrimary,
+  selectCls,
   fmtDate,
   fmtDateTime,
   money,
@@ -311,7 +314,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
 // ── Detail ─────────────────────────────────────────────────────────────────
 
 export function OrganizerDetail({ organizerId }: { organizerId: string }) {
-  const { data, loading, navigate, notify, fail, reload, openBooking, eventInfo, fmt, amountLabel, currency } = useAdmin();
+  const { data, allEvents, loading, navigate, notify, fail, reload, openBooking, eventInfo, fmt, amountLabel, currency } = useAdmin();
   const { act, busy } = useOrganizerActions();
   const publicOrg = data.organizers.find((o) => o.id === organizerId);
   // Fee, review note and application note are kept privately (organizerPrivate).
@@ -336,7 +339,20 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
       .catch(() => setFollowers([]));
   }, [organizerId]);
 
-  const events = useMemo(() => (org ? eventsOfOrganizer(org, data.events as AdminEvent[]) : []), [org, data.events]);
+  // Site events, including ones defined in code that have no saved copy yet.
+  const siteEvents = useMemo(() => allEvents.filter((e) => e.source === "site"), [allEvents]);
+  const events = useMemo(() => (org ? eventsOfOrganizer(org, siteEvents) : []), [org, siteEvents]);
+  const [assignId, setAssignId] = useState("");
+  const [assigning, setAssigning] = useState(false);
+
+  // Save a change to an event. One defined in code with no saved copy yet is
+  // saved whole (and stays published), not as a stub with just the change.
+  const saveEventChange = async (evt: AdminEvent, change: Record<string, unknown>) => {
+    const saved = data.events.some((e) => e.id === evt.id);
+    const seed = SEED_LIVE_EVENTS.find((s) => s.id === evt.id);
+    const full = !saved && seed ? JSON.parse(JSON.stringify({ ...seed, status: "published" })) : {};
+    await updateEvent(evt.id, { ...full, ...change });
+  };
   const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
   const orders = useMemo(
     () => data.bookings.filter((b) => eventIds.has(b.eventId)).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
@@ -369,6 +385,43 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
 
   const account = data.users.find((u) => u.uid === org.userId);
   const selfReg = isSelfRegistered(org);
+
+  // Hand an event to this organiser: by account when they have a login
+  // (they then run it in their portal), else by name.
+  const assignEvent = async () => {
+    const evt = siteEvents.find((e) => e.id === assignId);
+    if (!evt) return;
+    const current = (evt as any).organizerId as string | undefined;
+    const ownedByOther = !!current && data.organizers.some((o) => isSelfRegistered(o) && o.userId === current && o.id !== org.id);
+    if (ownedByOther && !window.confirm(`${evt.title} is run by another organiser. Move it to ${org.companyName}?`)) return;
+    setAssigning(true);
+    try {
+      await saveEventChange(evt, selfReg ? { organizerId: org.userId } : { organizerName: org.companyName });
+      notify(`${evt.title} assigned to ${org.companyName}.`);
+      setAssignId("");
+      await reload();
+    } catch (err) {
+      console.error(err);
+      fail("Couldn't assign the event. Please try again.");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const unassignEvent = async (evt: AdminEvent) => {
+    if (!window.confirm(`Take ${evt.title} back from ${org.companyName}? They won't be able to edit it or see its sales any more.`)) return;
+    setEventBusy(evt.id);
+    try {
+      await saveEventChange(evt, { organizerId: auth.currentUser?.uid || "admin" });
+      notify(`${evt.title} is managed by Jazba admins again.`);
+      await reload();
+    } catch (err) {
+      console.error(err);
+      fail("Couldn't update the event. Please try again.");
+    } finally {
+      setEventBusy(null);
+    }
+  };
   const status = statusOf(org);
 
   const eventAction = async (evt: AdminEvent, decision: "publish" | "decline" | "unpublish") => {
@@ -599,9 +652,31 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
       )}
 
       <div className="bg-white border border-[#e4e4e4]">
-        <div className="px-5 py-4 border-b border-[#f2f2f2]">
-          <h3 className="font-display font-bold text-sm">Events</h3>
-          <p className="text-[11px] text-[#8a8a8a] font-medium mt-0.5">Approve, take off sale, edit or delete — you have the final say on every event.</p>
+        <div className="px-5 py-4 border-b border-[#f2f2f2] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-display font-bold text-sm">Events</h3>
+            <p className="text-[11px] text-[#8a8a8a] font-medium mt-0.5">
+              {selfReg
+                ? "Assign an event to hand it to this organiser: they can then edit it and see its tickets and sales in their portal."
+                : "This profile has no login: assigning an event shows them as its organiser on the event page."}
+            </p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <select className={`${selectCls} min-w-[220px]`} value={assignId} onChange={(e) => setAssignId(e.target.value)} aria-label="Event to assign">
+              <option value="">Choose an event to assign…</option>
+              {siteEvents
+                .filter((e) => !events.some((x) => x.id === e.id) && e.status !== "cancelled")
+                .sort((a, b) => (a.title || "").localeCompare(b.title || ""))
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.title} · {eventInfo(e.id).date}
+                  </option>
+                ))}
+            </select>
+            <button type="button" className={btnPrimary} disabled={!assignId || assigning} onClick={assignEvent}>
+              {assigning ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlusCircle className="w-4 h-4" />} Assign
+            </button>
+          </div>
         </div>
         <DataTable
           head={
@@ -662,6 +737,11 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                     <IconButton title="Edit event" onClick={() => navigate(`/admin/events/edit/${encodeURIComponent(evt.id)}`)}>
                       <Edit3 className="w-4 h-4" />
                     </IconButton>
+                    {selfReg && (evt as any).organizerId === org.userId && (
+                      <IconButton title="Take this event back (Jazba admins manage it)" onClick={() => unassignEvent(evt)} danger>
+                        <RotateCcw className="w-4 h-4" />
+                      </IconButton>
+                    )}
                     {evt.status === "published" && (
                       <IconButton title="View on site" href={eventPath(evt)}>
                         <ExternalLink className="w-4 h-4" />

@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import type { OrganizerProfile } from './backendService';
+import { sameOrganizerName } from '../organizerLookup';
 
 export type OrganizerStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
@@ -369,7 +370,9 @@ export function isSelfRegistered(org: Pick<OrganizerProfile, 'id' | 'userId' | '
 export function eventsOfOrganizer<T extends { organizerId?: string; organizerName?: string }>(org: OrganizerProfile, events: T[]): T[] {
   if (isSelfRegistered(org)) return events.filter((e) => e.organizerId === org.userId);
   const name = (org.companyName || '').trim().toLowerCase();
-  return name ? events.filter((e) => (e.organizerName || '').trim().toLowerCase() === name) : [];
+  return name
+    ? events.filter((e) => (e.organizerName || '').trim().toLowerCase() === name || sameOrganizerName(e.organizerName, org.companyName))
+    : [];
 }
 
 // ── Delete with clean-up ──────────────────────────────────────────────────

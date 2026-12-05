@@ -53,12 +53,13 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     type: 'top',
     organizerName: 'Jazba Entertainment',
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
+    organizerImage: '/images/jazba-entertainment-logo.png',
     // Co-presented. Once Toshi Music's organiser login runs this event
     // (Admin → Events → TYOT → Managed by), their profile becomes the main
     // card and Jazba Entertainment shows here; whichever is the main card is
     // not repeated.
     coPresenters: [
-      { name: 'Jazba Entertainment', bio: 'Presenting live music, memorable performances and exceptional event experiences.' },
+      { name: 'Jazba Entertainment', bio: 'Presenting live music, memorable performances and exceptional event experiences.', imageUrl: '/images/jazba-entertainment-logo.png' },
       { name: 'Toshi Music' },
     ],
     ticketOptions: [

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Loader2, ExternalLink, Phone } from "lucide-react";
+import { Loader2, ExternalLink, Phone, CalendarDays } from "lucide-react";
 import { createOrganizerProfile, updateOrganizerProfile } from "../../../services/backendService";
 import { auth } from "../../../firebase";
 import { useAdmin } from "../AdminContext";
@@ -232,6 +232,15 @@ function OrganizerEditor({ organizerId }: { organizerId?: string }) {
             <a href={`/organizers/${encodeURIComponent(organizerId)}`} target="_blank" rel="noopener noreferrer" className={`${btnOutline} w-full`}>
               <ExternalLink className="w-4 h-4" /> View public page
             </a>
+          )}
+          {organizerId && (
+            <button
+              type="button"
+              onClick={() => navigate(`/admin/organizers/view/${encodeURIComponent(organizerId)}`)}
+              className={`${btnOutline} w-full`}
+            >
+              <CalendarDays className="w-4 h-4" /> Their events · assign an event
+            </button>
           )}
         </div>
       </form>

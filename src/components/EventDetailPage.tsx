@@ -12,8 +12,8 @@ import {
 import { SaleBanner, SaleTag } from './SaleBadge';
 import { motion, AnimatePresence } from 'motion/react';
 import type { OrganizerProfile } from '../services/backendService';
-import { resolveEventOrganizer } from '../organizerLookup';
-import { useFollow } from '../useFollow';
+import { resolveEventOrganizer, sameOrganizerName } from '../organizerLookup';
+import PresenterCard from './PresenterCard';
 import { shareOrCopy } from '../share';
 import { useLocalCurrency } from '../currency';
 import { useSavedEvents } from '../savedEvents';
@@ -73,13 +73,6 @@ export default function EventDetailPage({
     });
     return () => { cancelled = true; };
   }, [event.id, organizerUserId, event.organizerName]);
-  const organizerTargetId = organizerProfile?.id || '';
-  const organizerPageId = organizerTargetId;
-  const organizerFollow = useFollow('organizer', organizerTargetId, onRequireLogin);
-  const isFollowingOrganizer = organizerFollow.following;
-  const organizerFollowers = organizerFollow.count;
-  const organizerFollowBusy = organizerFollow.busy;
-  const handleToggleFollowOrganizer = organizerFollow.toggle;
 
   // Gallery zoom + FAQ accordion
   const [zoomImage, setZoomImage] = useState<string | null>(null);
@@ -210,11 +203,9 @@ export default function EventDetailPage({
   const cities = eventCities(event);
   // Co-presenters, minus whoever the main card already shows.
   // ("Toshi Music" and "Toshi Music (SMC-Private Limited)" count as the same.)
-  const mainPresenter = (organizerDetails?.name || '').trim().toLowerCase();
-  const coPresenters = (event.coPresenters || []).filter((p) => {
-    const name = (p?.name || '').trim().toLowerCase();
-    return !!name && !(mainPresenter && (mainPresenter.includes(name) || name.includes(mainPresenter)));
-  });
+  const coPresenters = (event.coPresenters || []).filter(
+    (p) => !!p?.name?.trim() && !sameOrganizerName(p.name, organizerDetails?.name),
+  );
   const relatedEvents = allEvents
     .filter((evt) => evt.id !== event.id && !isPastEvent(evt))
     .map((evt) => ({
@@ -228,7 +219,6 @@ export default function EventDetailPage({
     .sort((a, b) => b.score - a.score || eventSortTime(a.evt) - eventSortTime(b.evt))
     .slice(0, 3)
     .map((r) => r.evt);
-  const organizerUpcoming = allEvents.filter((evt) => evt.id !== event.id && !isPastEvent(evt) && sameOrganizer(evt)).length;
 
   // Phones: a bar with the price and "Get tickets" until the ticket box is on screen.
   const ticketsRef = useRef<HTMLDivElement | null>(null);
@@ -630,93 +620,34 @@ export default function EventDetailPage({
             </section>
             )}
 
-            {/* Organizer — only when an organiser profile or admin details exist */}
-            {organizerDetails && (
+            {/* Organizer and co-presenters — the same card for each */}
+            {(organizerDetails || coPresenters.length > 0) && (
             <section>
               <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Presented by</h2>
-
-              <div className="border border-[#e4e4e4] p-6 sm:p-8 mt-8">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                  <div className="flex items-center gap-5">
-                    <div
-                      className={`overflow-hidden shrink-0 flex items-center justify-center ${
-                        organizerDetails.imageUrl ? 'w-20 h-20 bg-black' : 'w-14 h-14 rounded-full bg-[#f2f2f2]'
-                      }`}
-                    >
-                      {organizerDetails.imageUrl ? (
-                        // Logos are rarely square — fit the whole mark instead of cropping it.
-                        <img
-                          src={organizerDetails.imageUrl}
-                          alt={organizerDetails.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain p-2"
-                        />
-                      ) : (
-                        <span className="font-bold text-lg">{organizerDetails.name.charAt(0)}</span>
-                      )}
-                    </div>
-                    <div>
-                      <h4 className="font-display font-bold text-lg flex items-center gap-2">
-                        {organizerDetails.name}
-                        <span className="bg-[#ffed00] p-0.5" title="Verified organiser">
-                          <Check className="w-3.5 h-3.5 text-black" />
-                        </span>
-                      </h4>
-                      <div className="flex items-center gap-5 mt-1.5 text-sm text-[#666]">
-                        {organizerTargetId && organizerFollowers !== null && (
-                          <span>{organizerFollowers.toLocaleString()} follower{organizerFollowers === 1 ? '' : 's'}</span>
-                        )}
-                        {organizerUpcoming > 0 && <span>{organizerUpcoming} more upcoming</span>}
-                        {organizerPageId && (
-                          <Link
-                            to={`/organizers/${encodeURIComponent(organizerPageId)}`}
-                            className="font-bold text-black underline underline-offset-2 hover:text-[#666]"
-                          >
-                            View organiser
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {organizerTargetId && (
-                    <button
-                      onClick={handleToggleFollowOrganizer}
-                      disabled={organizerFollowBusy}
-                      className={`shrink-0 px-6 py-3 text-sm font-bold cursor-pointer transition-colors disabled:opacity-60 ${
-                        isFollowingOrganizer
-                          ? 'bg-white text-black border border-black hover:bg-[#f7f7f7]'
-                          : 'bg-black text-white hover:bg-neutral-800'
-                      }`}
-                    >
-                      {isFollowingOrganizer ? 'Following' : 'Follow'}
-                    </button>
-                  )}
-                </div>
-
-                {organizerDetails.bio && (
-                  <p className="text-sm text-[#666] leading-relaxed border-t border-[#f2f2f2] mt-6 pt-5">
-                    {organizerDetails.bio}
-                  </p>
-                )}
-              </div>
-
-              {/* Co-presenters — anyone listed besides the organiser above */}
-              {coPresenters.map((p) => (
-                <div key={p.name} className="border border-t-0 border-[#e4e4e4] p-6 sm:px-8 flex items-start gap-5">
-                  <div className={`overflow-hidden shrink-0 flex items-center justify-center ${p.imageUrl ? 'w-14 h-14 bg-black' : 'w-14 h-14 rounded-full bg-[#f2f2f2]'}`}>
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} referrerPolicy="no-referrer" className="w-full h-full object-contain p-1.5" />
-                    ) : (
-                      <span className="font-bold text-lg">{p.name.charAt(0)}</span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <span className={`${overline} text-[#8a8a8a]`}>Also presented by</span>
-                    <h4 className="font-display font-bold text-lg mt-0.5">{p.name}</h4>
-                    {p.bio && <p className="text-sm text-[#666] leading-relaxed mt-1.5">{p.bio}</p>}
-                  </div>
-                </div>
+              {organizerDetails && (
+                <PresenterCard
+                  name={event.organizerName?.trim() || organizerDetails.name}
+                  organizerId={organizerUserId}
+                  bio={event.organizerBio}
+                  imageUrl={event.organizerImage}
+                  allEvents={allEvents}
+                  currentEventId={event.id}
+                  onRequireLogin={onRequireLogin}
+                />
+              )}
+              {coPresenters.map((p, i) => (
+                <React.Fragment key={p.name}>
+                  <PresenterCard
+                    name={p.name}
+                    bio={p.bio}
+                    imageUrl={p.imageUrl}
+                    eyebrow={organizerDetails ? 'Also presented by' : undefined}
+                    attached={!!organizerDetails || i > 0}
+                    allEvents={allEvents}
+                    currentEventId={event.id}
+                    onRequireLogin={onRequireLogin}
+                  />
+                </React.Fragment>
               ))}
             </section>
             )}

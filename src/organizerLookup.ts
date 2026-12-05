@@ -21,6 +21,25 @@ const isPublic = (o: OrganizerProfile | null | undefined): o is OrganizerProfile
 
 const norm = (s: unknown) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
+/** A name without company suffixes, brackets and punctuation, so that
+ *  "Jazba Entertainment Ltd." and "Toshi Music (SMC-Private Limited)" match
+ *  "Jazba Entertainment" and "Toshi Music". */
+export function looseName(s: unknown): string {
+  return norm(s)
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\b(ltd|limited|pvt|private|smc|llc|inc|plc|co)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Do two organiser names mean the same organiser? */
+export function sameOrganizerName(a: unknown, b: unknown): boolean {
+  const x = looseName(a);
+  const y = looseName(b);
+  return !!x && x === y;
+}
+
 /** The approved organiser profile behind an event, or null. */
 export async function resolveEventOrganizer(event: Pick<EventItem, 'organizerName'> & { organizerId?: string }): Promise<OrganizerProfile | null> {
   const ownerId = event.organizerId || '';
@@ -30,7 +49,8 @@ export async function resolveEventOrganizer(event: Pick<EventItem, 'organizerNam
   }
   const name = norm(event.organizerName);
   if (name) {
-    const match = (await organizersList()).find((o) => isPublic(o) && norm(o.companyName) === name);
+    const list = (await organizersList()).filter(isPublic);
+    const match = list.find((o) => norm(o.companyName) === name) || list.find((o) => sameOrganizerName(o.companyName, name));
     if (match) return match;
     return null; // a named organiser without a profile: nothing to follow
   }
@@ -45,5 +65,5 @@ export async function resolveEventOrganizer(event: Pick<EventItem, 'organizerNam
 export function eventBelongsTo(event: EventItem & { organizerId?: string }, org: OrganizerProfile): boolean {
   const selfRegistered = !!org.id && org.id === org.userId;
   if (selfRegistered && event.organizerId === org.userId) return true;
-  return !!org.companyName && norm(event.organizerName) === norm(org.companyName);
+  return !!org.companyName && (norm(event.organizerName) === norm(org.companyName) || sameOrganizerName(event.organizerName, org.companyName));
 }
