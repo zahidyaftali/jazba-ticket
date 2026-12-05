@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import {
   auth,
@@ -37,7 +37,7 @@ import OrganizerDetailsForm, { detailsFrom, detailsProblem } from "./OrganizerDe
 
 type Stage =
   | { kind: "checking" }
-  | { kind: "signed-out" }
+  | { kind: "signed-out"; reason?: string }
   | { kind: "ready"; user: User; me: UserProfile | null; org: OrganizerProfile | null; acting?: boolean };
 
 /** The profile with its private details (fee, review note, application
@@ -63,14 +63,14 @@ async function withPrivate(org: OrganizerProfile | null): Promise<OrganizerProfi
 export default function OrganizerPortal() {
   const [stage, setStage] = useState<Stage>({ kind: "checking" });
 
-  const load = useCallback(async (user: User) => {
+  const load = useCallback(async (user: User, current: () => boolean = () => true) => {
     // An admin opening an organiser's portal.
     const asId = actingTarget();
     if (asId) {
       const me = await getUserProfile(user.uid);
       if (isUserBootstrappedAdmin(user.email) || (me?.role === "admin" && me?.status !== "suspended")) {
         const org = await withPrivate(await getOrganizerById(asId));
-        setStage({ kind: "ready", user, me, org, acting: !!org });
+        if (current()) setStage({ kind: "ready", user, me, org, acting: !!org });
         return;
       }
       stopActing();
@@ -92,19 +92,39 @@ export default function OrganizerPortal() {
     } else {
       syncAccountProfile(user);
     }
-    setStage({ kind: "ready", user, me: profile, org });
+    if (current()) setStage({ kind: "ready", user, me: profile, org });
   }, []);
 
+  // Each sign-in change starts a new load; a slower, older load that finishes
+  // later (e.g. after the session already ended) must not show its result.
+  const loadSeq = useRef(0);
+  const loggingOut = useRef(false);
   useEffect(
     () =>
       onAuthStateChanged(auth, (user) => {
-        if (!user) setStage({ kind: "signed-out" });
-        else void load(user);
+        const seq = ++loadSeq.current;
+        if (!user) {
+          // Signed out without pressing Log out here: another tab of this
+          // browser signed out or switched account (the sign-in is shared).
+          setStage((s) =>
+            s.kind === "ready" && !loggingOut.current
+              ? { kind: "signed-out", reason: "You were signed out because this browser signed out or switched account in another tab (for example the admin portal). To use the admin portal and the organiser portal at the same time, open one of them in a private / incognito window." }
+              : { kind: "signed-out" },
+          );
+          loggingOut.current = false;
+          return;
+        }
+        setStage({ kind: "checking" });
+        load(user, () => seq === loadSeq.current && auth.currentUser?.uid === user.uid).catch((err) => {
+          console.error("Organiser portal load failed:", err);
+          if (seq === loadSeq.current) setStage({ kind: "signed-out" });
+        });
       }),
     [load],
   );
 
   const logout = async () => {
+    loggingOut.current = true;
     await signOut(auth);
     window.history.replaceState({}, "", "/organizer/login");
     setStage({ kind: "signed-out" });
@@ -117,7 +137,7 @@ export default function OrganizerPortal() {
       </div>
     );
   }
-  if (stage.kind === "signed-out") return <AuthScreen />;
+  if (stage.kind === "signed-out") return <AuthScreen notice={stage.reason} />;
 
   const { user, me, org } = stage;
   const setOrg = (o: OrganizerProfile) => setStage({ ...stage, org: o });
@@ -241,7 +261,7 @@ function Notice({
   );
 }
 
-function AuthScreen() {
+function AuthScreen({ notice }: { notice?: string }) {
   const [mode, setMode] = useState<"login" | "signup">(window.location.pathname.startsWith("/organizer/signup") ? "signup" : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -376,6 +396,7 @@ function AuthScreen() {
             </p>
           )}
           {info && <p className="text-sm font-bold bg-[#fff8c2] px-3 py-2.5">{info}</p>}
+          {notice && !error && !info && <p className="text-sm bg-[#fff8c2] px-3 py-2.5">{notice}</p>}
           <button type="submit" disabled={busy} className={`${btnPrimary} w-full py-3.5 text-sm`}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === "signup" ? "Create account" : "Log in"}
           </button>
