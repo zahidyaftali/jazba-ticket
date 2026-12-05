@@ -142,6 +142,12 @@ function fsValue(v: any): any {
   if ('integerValue' in v) return Number(v.integerValue);
   if ('doubleValue' in v) return Number(v.doubleValue);
   if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('nullValue' in v) return null;
+  // Lists, e.g. the event's ticket types (ticketOptions). Without this every
+  // event with its own ticket types fell back to General/VIP/Elite and its
+  // packages were refused at checkout.
+  if ('arrayValue' in v) return (v.arrayValue?.values || []).map(fsValue);
   if ('mapValue' in v) {
     const out: Record<string, any> = {};
     const fields = v.mapValue?.fields || {};

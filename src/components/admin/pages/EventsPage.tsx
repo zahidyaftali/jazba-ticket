@@ -813,9 +813,16 @@ function EventEditor({ eventId }: { eventId?: string }) {
     };
 
     // Preserve ticketOptions defined on the event (not editable via this form).
-    const ticketOptionsPatch = Array.isArray((editing as any)?.ticketOptions) && (editing as any).ticketOptions.length > 0
-      ? { ticketOptions: (editing as any).ticketOptions }
-      : {};
+    // A saved copy of an event defined in code that lacks them takes the
+    // code's ticket types, so checkout (which reads the saved copy) sells
+    // the same packages the event page shows.
+    const codeOptions = SEED_LIVE_EVENTS.find((s) => s.id === eventId)?.ticketOptions;
+    const savedOptions = (editing as any)?.ticketOptions;
+    const ticketOptionsPatch = Array.isArray(savedOptions) && savedOptions.length > 0
+      ? { ticketOptions: savedOptions }
+      : Array.isArray(codeOptions) && codeOptions.length > 0
+        ? { ticketOptions: JSON.parse(JSON.stringify(codeOptions)) }
+        : {};
 
     setSaving(true);
     try {
