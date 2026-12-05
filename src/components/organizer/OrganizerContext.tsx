@@ -146,7 +146,10 @@ export function OrganizerProvider({
     setReportLoading(true);
     const events = getOrganizerEvents(orgUid)
       .then(setEvents)
-      .catch(() => fail("Couldn’t load your events. Please refresh the page."))
+      .catch((err) => {
+        console.error("Loading organiser events failed:", err);
+        fail(`Couldn’t load your events (${err?.code || err?.message || "unknown error"}). Please refresh the page.`);
+      })
       .finally(() => setEventsLoading(false));
     const sales = fetchOrganizerReport(actingAsAdmin ? orgUid : undefined)
       .then((r) => {

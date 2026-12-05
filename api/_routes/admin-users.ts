@@ -1,6 +1,6 @@
 // The .js extension is required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
-import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, type AdminPermission } from '../_lib/adminAuth.js';
+import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, verifyPermission, type AdminPermission } from '../_lib/adminAuth.js';
 import { createAuthUser, deleteAuthUser, findAuthUserByEmail, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, deleteDocument, getDocument, patchDocument, queryDocuments } from '../_lib/firestoreAdmin.js';
 
@@ -301,6 +301,50 @@ export default async function handler(req: any, res: any) {
       await patchDocument(sa, `users/${uid}`, { role, permissions, updatedAt: new Date().toISOString() }, { mustExist: true });
       console.log(`Access for ${profile.email || uid} set to ${role}${permissions.length ? `: ${permissions.join(', ')}` : ''} by ${admin.email}.`);
       res.status(200).json({ ok: true, uid, role, permissions });
+      return;
+    }
+
+    if (body.action === 'assign-event') {
+      // Hand an event to an organiser with a login, so it shows in their
+      // portal (which lists events whose organizerId is their account).
+      // Done here and read back, so the admin sees whether it really worked.
+      const admin = await verifyPermission(idToken, 'events', 'Your account can’t manage events.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server.', 500);
+
+      const eventId = String(body.eventId || '');
+      const organizerId = String(body.organizerId || '');
+      if (!UID_RE.test(organizerId)) throw new HttpError('Unknown organiser.');
+      if (!/^[A-Za-z0-9_-]{1,160}$/.test(eventId)) throw new HttpError('Unknown event.');
+      const org = await getDocument(sa, `organizers/${organizerId}`);
+      if (!org || org.userId !== organizerId) throw new HttpError('This organiser has no login yet — create one first, then assign the event.', 400);
+      const owner = await getDocument(sa, `users/${organizerId}`);
+      if (String(owner?.role || '') !== 'organizer') throw new HttpError('That organiser’s login doesn’t have the organiser role yet. Suspend then reinstate them, and try again.', 400);
+
+      const now = new Date().toISOString();
+      const existingEvent = await getDocument(sa, `events/${eventId}`);
+      if (existingEvent) {
+        await patchDocument(sa, `events/${eventId}`, { organizerId, updatedAt: now }, { mustExist: true });
+      } else {
+        // An event defined only in the site's code: save its copy first.
+        const seed = body.seed && typeof body.seed === 'object' && !Array.isArray(body.seed) ? body.seed : null;
+        if (!seed || seed.id !== eventId) throw new HttpError('That event isn’t saved in the database yet. Open it in Events and save it once, then assign it.', 400);
+        if (JSON.stringify(seed).length > 200_000) throw new HttpError('That event is too large to save.', 400);
+        await patchDocument(sa, `events/${eventId}`, { ...seed, id: eventId, status: String(seed.status || 'published'), organizerId, createdAt: now, updatedAt: now });
+      }
+      const check = await getDocument(sa, `events/${eventId}`);
+      if (!check || check.organizerId !== organizerId) throw new HttpError('The event didn’t save to this organiser. Please try again.', 502);
+      const theirs = await queryDocuments(sa, 'events', [{ field: 'organizerId', op: 'EQUAL', value: organizerId }]);
+      console.log(`Event ${eventId} assigned to organiser ${org.companyName} (${organizerId}) by ${admin.email || admin.uid}.`);
+      res.status(200).json({
+        ok: true,
+        eventId,
+        title: String(check.title || ''),
+        organizerId,
+        companyName: String(org.companyName || ''),
+        loginEmail: String(owner?.email || ''),
+        portalEvents: theirs.map((e) => String(e.title || e.id)),
+      });
       return;
     }
 

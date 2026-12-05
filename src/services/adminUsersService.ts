@@ -159,3 +159,27 @@ export async function addOrganizerLogin(input: { organizerId: string; email: str
   if (!res.ok) throw new Error(data.error || 'Could not create the login. Please try again.');
   return data;
 }
+
+/** Hand an event to an organiser with a login (done and checked on the server). */
+export async function assignEventToOrganizer(input: {
+  eventId: string;
+  organizerId: string;
+  /** The event's own fields, when it exists only in the site's code. */
+  seed?: Record<string, unknown>;
+}): Promise<{ title: string; companyName: string; loginEmail: string; portalEvents: string[] }> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, action: 'assign-event', idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not assign the event. Please try again.');
+  return data;
+}

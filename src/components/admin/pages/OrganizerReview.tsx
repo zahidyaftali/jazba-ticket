@@ -44,6 +44,7 @@ import { getOrganizerPrivate, type OrganizerPrivate } from "../../../services/or
 import { useAdmin, type AdminEvent } from "../AdminContext";
 import { DeleteOrganizerDialog, PayoutsPanel } from "./OrganizerMoney";
 import { OrganizerLoginEditor, OrganizerLoginPanel } from "./OrganizerLoginPanel";
+import { assignEventToOrganizer } from "../../../services/adminUsersService";
 import {
   Avatar,
   Badge,
@@ -399,13 +400,27 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
     if (ownedByOther && !window.confirm(`${evt.title} is run by another organiser. Move it to ${org.companyName}?`)) return;
     setAssigning(true);
     try {
-      await saveEventChange(evt, selfReg ? { organizerId: org.userId } : { organizerName: org.companyName });
-      notify(`${evt.title} assigned to ${org.companyName}.`);
+      if (selfReg) {
+        // On the server, then read back: the message says what their portal now holds.
+        const saved = data.events.some((e) => e.id === evt.id);
+        const seed = SEED_LIVE_EVENTS.find((s) => s.id === evt.id);
+        const r = await assignEventToOrganizer({
+          eventId: evt.id,
+          organizerId: org.userId,
+          ...(!saved && seed ? { seed: JSON.parse(JSON.stringify({ ...seed, status: "published" })) } : {}),
+        });
+        notify(
+          `${r.title || evt.title} is now in ${r.companyName}'s portal (login ${r.loginEmail || "—"}). Their portal has ${r.portalEvents.length} event${r.portalEvents.length === 1 ? "" : "s"}: ${r.portalEvents.join(", ")}.`,
+        );
+      } else {
+        await saveEventChange(evt, { organizerName: org.companyName });
+        notify(`${evt.title} assigned to ${org.companyName}.`);
+      }
       setAssignId("");
       await reload();
     } catch (err) {
       console.error(err);
-      fail("Couldn't assign the event. Please try again.");
+      fail((err as Error)?.message || "Couldn't assign the event. Please try again.");
     } finally {
       setAssigning(false);
     }

@@ -622,6 +622,16 @@ function EventEditor({ eventId }: { eventId?: string }) {
   );
   const [eventForm, setEventForm] = useState<EventForm>(BLANK_EVENT_FORM);
   const [loadedId, setLoadedId] = useState<string | null>(null);
+  // Who runs the event changes only when the admin picks it in "Managed by";
+  // until then the event keeps its current organiser (even if the organiser
+  // list was still loading when the form opened).
+  const [managedByTouched, setManagedByTouched] = useState(false);
+  const currentOwner = (editing as any)?.organizerId as string | undefined;
+  const managedByValue = managedByTouched
+    ? eventForm.managedBy
+    : organizerLogins.some((o) => o.userId === currentOwner)
+      ? currentOwner || ""
+      : "";
   const [lineupArtistPick, setLineupArtistPick] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -774,8 +784,9 @@ function EventEditor({ eventId }: { eventId?: string }) {
     // Who runs the event: the chosen organiser, else whoever ran it before
     // (an organiser's own event stays theirs), else this admin.
     const previousOwner = (editing as any)?.organizerId as string | undefined;
-    const previousIsOrganizer = organizerLogins.some((o) => o.userId === previousOwner);
-    const organizerId = eventForm.managedBy || (previousIsOrganizer ? auth.currentUser?.uid : previousOwner) || auth.currentUser?.uid || "admin";
+    const organizerId = managedByTouched
+      ? eventForm.managedBy || auth.currentUser?.uid || "admin"
+      : previousOwner || auth.currentUser?.uid || "admin";
     const payload = {
       ...baseForm,
       image: eventForm.bannerImage,
@@ -967,12 +978,19 @@ function EventEditor({ eventId }: { eventId?: string }) {
             <Field
               label="Managed by (organiser login)"
               hint={
-                eventForm.managedBy
+                managedByValue
                   ? "This organiser can edit the event and see its tickets and sales in their portal. Their profile is shown as the presenter."
                   : "Only Jazba admins manage this event. Pick an organiser to let them run it from their own portal."
               }
             >
-              <select className={selectCls} value={eventForm.managedBy} onChange={(e) => set("managedBy", e.target.value)}>
+              <select
+                className={selectCls}
+                value={managedByValue}
+                onChange={(e) => {
+                  setManagedByTouched(true);
+                  set("managedBy", e.target.value);
+                }}
+              >
                 <option value="">Jazba admins only</option>
                 {organizerLogins.map((o) => (
                   <option key={o.userId} value={o.userId}>{o.companyName}</option>
