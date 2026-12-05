@@ -8,6 +8,7 @@ import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAd
 // Body: { idToken }                                   → list sign-in accounts
 //     | { idToken, action: 'create', name, email, password, role, permissions? }
 //     | { idToken, action: 'set-access', uid, role, permissions? }
+//     | { idToken, action: 'create-organizer', companyName, contactName?, email, password }
 // - List: every sign-in account's email and sign-in method from Firebase
 //   Authentication, so the portal can show emails for Google / Facebook
 //   accounts whose profiles were saved without one. Answers
@@ -85,6 +86,59 @@ export default async function handler(req: any, res: any) {
       }
       console.log(`Account ${email} (${role}${permissions.length ? `: ${permissions.join(', ')}` : ''}) created by ${admin.email}.`);
       res.status(200).json({ ok: true, uid, email, name, role, permissions });
+      return;
+    }
+
+    if (body.action === 'create-organizer') {
+      // An approved organiser with their own login, made by a full admin:
+      // the same records an approved application ends with (users/<uid> with
+      // the organiser role + organizers/<uid>), so they can sign in to the
+      // organiser portal, edit their profile and run their events.
+      const admin = await verifyAdmin(idToken, 'Only full admins can add organisers.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so accounts can’t be created.', 500);
+
+      const companyName = String(body.companyName || '').trim().slice(0, 120);
+      const contactName = String(body.contactName || '').trim().slice(0, 120);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!companyName) throw new HttpError('Enter the organiser or company name.');
+      if (!EMAIL_RE.test(email) || email.length > 128) throw new HttpError('Enter a valid email address.');
+      if (password.length < 8) throw new HttpError('The password needs at least 8 characters.');
+      if (password.length > 128) throw new HttpError('That password is too long.');
+
+      let uid: string;
+      try {
+        uid = await createAuthUser(sa, email, password, contactName || companyName);
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 409) {
+          throw new HttpError('This email already has a Jazba account. Use a different email for the organiser login.', 409);
+        }
+        throw err;
+      }
+      const now = new Date().toISOString();
+      try {
+        await createDocuments(sa, [
+          {
+            path: `users/${uid}`,
+            data: { uid, email, name: (contactName || companyName).slice(0, 80), phone: '', role: 'organizer', status: 'active', createdAt: now },
+          },
+          {
+            path: `organizers/${uid}`,
+            data: {
+              id: uid, userId: uid, companyName, contactName, email, phone: '', logoUrl: '', bannerUrl: '',
+              description: '', website: '', location: '', specialties: [], socialLinks: {}, featured: false,
+              status: 'approved', createdAt: now, updatedAt: now, reviewedAt: now,
+            },
+          },
+        ]);
+      } catch (err) {
+        await deleteAuthUser(sa, uid).catch(() => undefined);
+        console.error('admin-users: organiser not saved:', (err as Error)?.message || err);
+        throw new HttpError('Could not save the new organiser. Try again.', 502);
+      }
+      console.log(`Organiser ${companyName} (${email}) created with a login by ${admin.email}.`);
+      res.status(200).json({ ok: true, uid, organizerId: uid, email, companyName });
       return;
     }
 

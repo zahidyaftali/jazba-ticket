@@ -92,3 +92,28 @@ export function suggestAccountPassword(): string {
   const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
   return `jazba-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
 }
+
+/** Admin: a new, already-approved organiser with their own email + password
+ *  login (organizers/<uid> + the organiser role). */
+export async function createOrganizerLogin(input: {
+  companyName: string;
+  contactName: string;
+  email: string;
+  password: string;
+}): Promise<{ organizerId: string; email: string; companyName: string }> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, action: 'create-organizer', idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not create the organiser. Please try again.');
+  return data;
+}

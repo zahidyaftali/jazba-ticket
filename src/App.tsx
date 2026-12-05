@@ -578,7 +578,25 @@ function AppShell() {
     Promise.allSettled([getWordPressEvents(), getPublishedEvents()])
       .then((results) => {
         const live = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
-        const combined = [...SEED_LIVE_EVENTS, ...live];
+        // An event defined in code that also has a saved copy (edited in the
+        // admin, or by its organiser) shows the saved values — the same ones
+        // checkout charges — with the code filling in anything left empty.
+        // Where and when stay as written in code: the admin form fills in
+        // defaults (e.g. "London", "19:30") for those when it saves.
+        const CODE_OWNED = new Set(['id', 'slug', 'location', 'time', 'date', 'fullDate', 'year', 'endsOn', 'type', 'category', 'venue', 'city', 'country', 'startTime', 'endTime']);
+        const liveById = new Map(live.map((e) => [e.id, e]));
+        const filled = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
+        const seeds = SEED_LIVE_EVENTS.map((seed) => {
+          const saved = liveById.get(seed.id);
+          if (!saved) return seed;
+          const merged: Record<string, unknown> = { ...seed };
+          for (const [k, v] of Object.entries(saved)) if (!CODE_OWNED.has(k) && filled(v)) merged[k] = v;
+          // The loader's stock photo is a placeholder, not a real banner.
+          if (String(saved.image || '').includes('images.unsplash.com')) merged.image = seed.image;
+          return merged as unknown as EventItem;
+        });
+        const seedIds = new Set(SEED_LIVE_EVENTS.map((e) => e.id));
+        const combined = [...seeds, ...live.filter((e) => !seedIds.has(e.id))];
         const unique = combined.filter((event, index, all) =>
           all.findIndex((candidate) =>
             candidate.id === event.id

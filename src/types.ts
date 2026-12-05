@@ -439,6 +439,8 @@ export interface EventItem {
   organizerName?: string;
   organizerBio?: string;
   organizerImage?: string;
+  /** Others presenting the event alongside the organiser, e.g. Jazba Entertainment. */
+  coPresenters?: { name: string; bio?: string; imageUrl?: string }[];
 
   // ---- Set on events from jazbaentertainment.com (api/_lib/wordpressEvents.ts)
   /** The whole post body, in order. When present it replaces description/highlights. */

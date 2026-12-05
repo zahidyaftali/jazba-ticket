@@ -18,6 +18,7 @@ import {
   Star,
   Ticket,
   Trash2,
+  UserPlus,
   UserX,
   Wallet,
   X,
@@ -40,6 +41,7 @@ import { eventPath } from "../../../types";
 import { getOrganizerPrivate, type OrganizerPrivate } from "../../../services/organizerToolsService";
 import { useAdmin, type AdminEvent } from "../AdminContext";
 import { DeleteOrganizerDialog, PayoutsPanel } from "./OrganizerMoney";
+import { OrganizerLoginPanel } from "./OrganizerLoginPanel";
 import {
   Avatar,
   Badge,
@@ -170,6 +172,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
   };
 
   const view = (o: OrganizerProfile) => navigate(`/admin/organizers/view/${encodeURIComponent(o.id!)}`);
+  const [addingLogin, setAddingLogin] = useState(false);
 
   return (
     <div>
@@ -181,12 +184,18 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
             <a href="/for-organizers" target="_blank" rel="noopener noreferrer" className={btnOutline}>
               <ExternalLink className="w-4 h-4" /> Sign-up page
             </a>
-            <button type="button" onClick={() => navigate("/admin/organizers/new")} className={btnPrimary}>
+            <button type="button" onClick={() => navigate("/admin/organizers/new")} className={btnOutline} title="A profile only, with no login">
               <PlusCircle className="w-4 h-4" /> Add organiser
             </button>
+            {!addingLogin && (
+              <button type="button" onClick={() => setAddingLogin(true)} className={btnPrimary} title="A profile plus a login they can use to manage their events">
+                <UserPlus className="w-4 h-4" /> Add organiser with login
+              </button>
+            )}
           </>
         }
       />
+      {addingLogin && <OrganizerLoginPanel onClose={() => setAddingLogin(false)} />}
       <div className="bg-white border border-[#e4e4e4]">
         <FilterTabs tabs={tabs} value={tab} onChange={setTab} />
         <Toolbar>

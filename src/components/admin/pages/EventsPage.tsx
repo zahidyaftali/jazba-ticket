@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PlusCircle, Trash2, Edit3, Calendar, Loader2, ExternalLink, Copy, Send, Download, Globe, Check, X } from "lucide-react";
-import { notifyOrganizerEmail, reviewEvent } from "../../../services/organizerService";
+import { isSelfRegistered, notifyOrganizerEmail, reviewEvent } from "../../../services/organizerService";
+import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
 import { createEvent, updateEvent, deleteEvent, purgeCollection } from "../../../services/backendService";
 import { categories } from "../../../data";
 import { SEED_PAST_EVENTS } from "../../../seedPastEvents";
@@ -73,6 +74,10 @@ const BLANK_EVENT_FORM = {
   parkingText: "",
   galleryText: "",
   faqs: [] as EventFaq[],
+  /** Organiser account that runs this event in their portal ("" = Jazba admins). */
+  managedBy: "",
+  /** Other presenters shown beside the organiser, one name per line. */
+  coPresentersText: "",
 };
 type EventForm = typeof BLANK_EVENT_FORM;
 
@@ -594,9 +599,27 @@ function EventsList() {
 
 // ── Editor ─────────────────────────────────────────────────────────────────
 
+/** "6:30 PM" → "18:30"; "" when it isn't a time. */
+function to24h(text: string): string {
+  const m = String(text).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
+  if (!m) return "";
+  let h = Number(m[1]);
+  const min = m[2] || "00";
+  const ap = (m[3] || "").toLowerCase();
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  return h < 24 ? `${String(h).padStart(2, "0")}:${min}` : "";
+}
+
 function EventEditor({ eventId }: { eventId?: string }) {
   const { data, allEvents, loading, navigate, notify, fail, reload } = useAdmin();
   const editing = allEvents.find((e) => e.source === "site" && e.id === eventId);
+  // Approved organisers with their own login: an event can be handed to one
+  // of them, and they then run it (and see its tickets) in their portal.
+  const organizerLogins = useMemo(
+    () => data.organizers.filter((o) => isSelfRegistered(o) && o.status === "approved"),
+    [data.organizers],
+  );
   const [eventForm, setEventForm] = useState<EventForm>(BLANK_EVENT_FORM);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [lineupArtistPick, setLineupArtistPick] = useState("");
@@ -608,24 +631,30 @@ function EventEditor({ eventId }: { eventId?: string }) {
   useEffect(() => {
     if (!eventId || !editing || loadedId === eventId) return;
     const evt: any = editing;
+    // Events defined in code have one 'location' line and a 'time' range
+    // instead of venue / city / start / end: split those, rather than
+    // falling back to the London defaults.
+    const locParts = !evt.venue && !evt.city && evt.location ? String(evt.location).split(',').map((p: string) => p.trim()).filter(Boolean) : [];
+    const times = !evt.startTime && evt.time ? String(evt.time).split(/\s+to\s+|\s*[-–]\s*/i).map(to24h) : [];
     setEventForm({
       title: evt.title || "",
       description: evt.description || "",
       category: evt.category || "music",
-      venue: evt.venue || "",
-      city: evt.city || "London",
-      country: evt.country || "United Kingdom",
+      venue: evt.venue || (locParts.length > 1 ? locParts.slice(0, -1).join(", ") : ""),
+      city: evt.city || locParts[locParts.length - 1] || "London",
+      country: evt.country || (locParts.length ? "" : "United Kingdom"),
       date: evt.date || "20 Jul",
       year: evt.year || "",
       fullDate: evt.fullDate && evt.fullDate !== evt.date ? evt.fullDate : "",
-      startTime: evt.startTime || "19:30",
-      endTime: evt.endTime || "22:30",
+      startTime: evt.startTime || times[0] || "19:30",
+      endTime: evt.endTime || times[1] || "22:30",
       bannerImage: evt.bannerImage || evt.image || BLANK_EVENT_FORM.bannerImage,
       layoutImage: evt.layoutImage || "",
       capacity: evt.capacity || 1000,
       price: evt.price || 0,
       type: evt.type || "upcoming",
-      status: evt.status || "draft",
+      // Events defined in code are live on the site, so their first save keeps them published.
+      status: evt.status || (SEED_LIVE_EVENTS.some((s) => s.id === evt.id) ? "published" : "draft"),
 
       priceVip: evt.tierPrices?.vip ? String(evt.tierPrices.vip) : "",
       priceElite: evt.tierPrices?.elite ? String(evt.tierPrices.elite) : "",
@@ -640,9 +669,11 @@ function EventEditor({ eventId }: { eventId?: string }) {
       parkingText: (evt.venueInfo?.parking || []).join("\n"),
       galleryText: (evt.gallery || []).join("\n"),
       faqs: evt.faqs || [],
+      managedBy: organizerLogins.some((o) => o.userId === evt.organizerId) ? evt.organizerId : "",
+      coPresentersText: (evt.coPresenters || []).map((p: { name: string }) => p.name).join("\n"),
     });
     setLoadedId(eventId);
-  }, [eventId, editing, loadedId]);
+  }, [eventId, editing, loadedId, organizerLogins]);
 
   if (eventId && !editing) {
     return (
@@ -731,8 +762,20 @@ function EventEditor({ eventId }: { eventId?: string }) {
       parkingText: _p,
       galleryText: _g,
       mapUrl: _m,
+      managedBy: _mb,
+      coPresentersText: _cp,
       ...baseForm
     } = eventForm;
+    // Keep any logo / bio already saved for a co-presenter that stays listed.
+    const previousCo: { name: string }[] = Array.isArray((editing as any)?.coPresenters) ? (editing as any).coPresenters : [];
+    const coPresenters = parseLines(eventForm.coPresentersText).map(
+      (name) => previousCo.find((p) => p.name.trim().toLowerCase() === name.toLowerCase()) || { name },
+    );
+    // Who runs the event: the chosen organiser, else whoever ran it before
+    // (an organiser's own event stays theirs), else this admin.
+    const previousOwner = (editing as any)?.organizerId as string | undefined;
+    const previousIsOrganizer = organizerLogins.some((o) => o.userId === previousOwner);
+    const organizerId = eventForm.managedBy || (previousIsOrganizer ? auth.currentUser?.uid : previousOwner) || auth.currentUser?.uid || "admin";
     const payload = {
       ...baseForm,
       image: eventForm.bannerImage,
@@ -746,6 +789,8 @@ function EventEditor({ eventId }: { eventId?: string }) {
       organizerName: eventForm.organizerName.trim(),
       organizerBio: eventForm.organizerBio.trim(),
       organizerImage: eventForm.organizerImage.trim(),
+      coPresenters,
+      organizerId,
       agenda: eventForm.agenda.filter((a) => a.time.trim() || a.title.trim()),
       lineup: eventForm.lineup.filter((l) => l.name.trim()),
       faqs: eventForm.faqs.filter((f) => f.question.trim()),
@@ -770,7 +815,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
         if (publishing && editing?.status === "pending") notifyOrganizerEmail("event-decision", { eventId });
         notify("Event updated successfully.");
       } else {
-        await createEvent({ ...payload, organizerId: auth.currentUser?.uid || "admin" });
+        await createEvent(payload);
         notify("Event created successfully.");
       }
       await reload();
@@ -919,6 +964,29 @@ function EventEditor({ eventId }: { eventId?: string }) {
           </EditorPanel>
 
           <EditorPanel title="Event organiser (presented by)" sub='Leave the name empty to hide the "Presented by" card.'>
+            <Field
+              label="Managed by (organiser login)"
+              hint={
+                eventForm.managedBy
+                  ? "This organiser can edit the event and see its tickets and sales in their portal. Their profile is shown as the presenter."
+                  : "Only Jazba admins manage this event. Pick an organiser to let them run it from their own portal."
+              }
+            >
+              <select className={selectCls} value={eventForm.managedBy} onChange={(e) => set("managedBy", e.target.value)}>
+                <option value="">Jazba admins only</option>
+                {organizerLogins.map((o) => (
+                  <option key={o.userId} value={o.userId}>{o.companyName}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Also presented by" hint="One name per line, e.g. Jazba Entertainment. Shown with the organiser on the event page.">
+              <textarea
+                className={`${inputCls} h-16`}
+                value={eventForm.coPresentersText}
+                onChange={(e) => set("coPresentersText", e.target.value)}
+                placeholder="Jazba Entertainment"
+              />
+            </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Organiser name">
                 <input className={inputCls} value={eventForm.organizerName} onChange={(e) => set("organizerName", e.target.value)} placeholder="e.g. Jazba Entertainment" />

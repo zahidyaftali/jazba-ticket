@@ -53,6 +53,14 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     type: 'top',
     organizerName: 'Jazba Entertainment',
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
+    // Co-presented. Once Toshi Music's organiser login runs this event
+    // (Admin → Events → TYOT → Managed by), their profile becomes the main
+    // card and Jazba Entertainment shows here; whichever is the main card is
+    // not repeated.
+    coPresenters: [
+      { name: 'Jazba Entertainment', bio: 'Presenting live music, memorable performances and exceptional event experiences.' },
+      { name: 'Toshi Music' },
+    ],
     ticketOptions: [
       { id: 'standard-girls', name: 'STANDARD (GIRLS)', note: '', price: 2999 / 280 },
       { id: 'duo-couple', name: 'DUO / COUPLE PASS', note: '2 girls, or 1 male + 1 female', price: 4999 / 280, groupSize: 2 },

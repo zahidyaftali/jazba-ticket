@@ -192,11 +192,13 @@ export default function EventDetailPage({
 
   // Organizer card: live organiser profile first, then admin-entered
   // details on the event itself; hidden when neither exists.
+  // A live profile speaks for itself: the event's own organiser bio/logo
+  // only fill in when there is no profile.
   const organizerDetails = organizerProfile || event.organizerName?.trim()
     ? {
         name: organizerProfile?.companyName || event.organizerName || '',
-        bio: organizerProfile?.description || event.organizerBio || '',
-        imageUrl: organizerProfile?.logoUrl || event.organizerImage || '',
+        bio: organizerProfile ? organizerProfile.description || '' : event.organizerBio || '',
+        imageUrl: organizerProfile ? organizerProfile.logoUrl || '' : event.organizerImage || '',
       }
     : null;
 
@@ -206,6 +208,13 @@ export default function EventDetailPage({
     (!!organizerUserId && (evt as any).organizerId === organizerUserId) ||
     (!!event.organizerName && evt.organizerName === event.organizerName);
   const cities = eventCities(event);
+  // Co-presenters, minus whoever the main card already shows.
+  // ("Toshi Music" and "Toshi Music (SMC-Private Limited)" count as the same.)
+  const mainPresenter = (organizerDetails?.name || '').trim().toLowerCase();
+  const coPresenters = (event.coPresenters || []).filter((p) => {
+    const name = (p?.name || '').trim().toLowerCase();
+    return !!name && !(mainPresenter && (mainPresenter.includes(name) || name.includes(mainPresenter)));
+  });
   const relatedEvents = allEvents
     .filter((evt) => evt.id !== event.id && !isPastEvent(evt))
     .map((evt) => ({
@@ -691,6 +700,24 @@ export default function EventDetailPage({
                   </p>
                 )}
               </div>
+
+              {/* Co-presenters — anyone listed besides the organiser above */}
+              {coPresenters.map((p) => (
+                <div key={p.name} className="border border-t-0 border-[#e4e4e4] p-6 sm:px-8 flex items-start gap-5">
+                  <div className={`overflow-hidden shrink-0 flex items-center justify-center ${p.imageUrl ? 'w-14 h-14 bg-black' : 'w-14 h-14 rounded-full bg-[#f2f2f2]'}`}>
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt={p.name} referrerPolicy="no-referrer" className="w-full h-full object-contain p-1.5" />
+                    ) : (
+                      <span className="font-bold text-lg">{p.name.charAt(0)}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span className={`${overline} text-[#8a8a8a]`}>Also presented by</span>
+                    <h4 className="font-display font-bold text-lg mt-0.5">{p.name}</h4>
+                    {p.bio && <p className="text-sm text-[#666] leading-relaxed mt-1.5">{p.bio}</p>}
+                  </div>
+                </div>
+              ))}
             </section>
             )}
 
