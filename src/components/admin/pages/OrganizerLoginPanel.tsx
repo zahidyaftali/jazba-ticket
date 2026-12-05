@@ -142,8 +142,8 @@ export function OrganizerLoginEditor({
     setOpen(true);
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
     const nextEmail = email.trim().toLowerCase();
     const emailChanged = !!nextEmail && nextEmail !== currentEmail.toLowerCase();
     if (!emailChanged && !password) {
@@ -186,7 +186,16 @@ export function OrganizerLoginEditor({
 
   if (open) {
     return (
-      <form onSubmit={submit} className="space-y-3 border-t border-[#f2f2f2] pt-4">
+      <div
+        className="space-y-3 border-t border-[#f2f2f2] pt-4"
+        // Enter saves the login, not the profile form this may sit inside.
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+            e.preventDefault();
+            void submit();
+          }
+        }}
+      >
         <Field label="Login email (username)" hint="The email they sign in with. Nothing is sent to it.">
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={128} className={inputCls} />
         </Field>
@@ -199,14 +208,14 @@ export function OrganizerLoginEditor({
           </div>
         </Field>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={btnPrimary} disabled={saving}>
+          <button type="button" className={btnPrimary} disabled={saving} onClick={submit}>
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />} Save login
           </button>
           <button type="button" className={btnOutline} onClick={() => setOpen(false)} disabled={saving}>
             Cancel
           </button>
         </div>
-      </form>
+      </div>
     );
   }
 
