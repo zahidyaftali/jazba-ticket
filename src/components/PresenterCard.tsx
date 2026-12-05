@@ -1,27 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { EventItem, isPastEvent } from '../types';
 import type { OrganizerProfile } from '../services/backendService';
 import { eventBelongsTo, resolveEventOrganizer, sameOrganizerName } from '../organizerLookup';
 import { useFollow } from '../useFollow';
 
-const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
-
 /**
- * One presenter of an event — the organiser or a co-presenter — in the
- * "Presented by" section. It finds the presenter's public organiser profile
- * itself (by account, or by name), so a logo, bio, followers and Follow
- * button appear on their own as soon as that profile is filled in. Until
- * then it shows the name, logo and bio written on the event.
+ * One presenter of an event, as its own card in the "Presented by" section:
+ * logo, name, followers, bio, and View organiser / Follow buttons. It finds
+ * the presenter's public organiser profile itself (by account, or by name),
+ * so the profile's logo, bio and buttons appear on their own as soon as that
+ * profile exists. Until then it shows the name, logo and bio written on the
+ * event.
  */
 export default function PresenterCard({
   name,
   organizerId,
   bio,
   imageUrl,
-  eyebrow,
-  attached = false,
   allEvents,
   currentEventId,
   onRequireLogin,
@@ -30,10 +27,6 @@ export default function PresenterCard({
   organizerId?: string;
   bio?: string;
   imageUrl?: string;
-  /** Small label above the name, e.g. "Also presented by". */
-  eyebrow?: string;
-  /** Joined to the card above it (no gap, shared border). */
-  attached?: boolean;
   allEvents: EventItem[];
   currentEventId: string;
   onRequireLogin?: () => void;
@@ -55,20 +48,22 @@ export default function PresenterCard({
 
   const follow = useFollow('organizer', profile?.id || '', onRequireLogin);
 
-  // The event's own logo / bio describe the named presenter — use them only
-  // when the profile found is that same presenter and leaves them empty.
+  // The logo / bio written on the event describe the named presenter — use
+  // them only when the profile found is that same presenter and leaves them empty.
   const sameAsNamed = !profile || sameOrganizerName(profile.companyName, name);
   const shownName = profile?.companyName || name;
   const shownBio = profile?.description || (sameAsNamed ? bio : '') || '';
   const shownImage = profile?.logoUrl || (sameAsNamed ? imageUrl : '') || '';
 
+  const card = 'bg-white border border-[#e4e4e4] p-6 sm:p-8';
+
   // An event run by an organiser account may name someone else: wait for the
   // account's profile rather than flash the wrong name first.
   if (organizerId && !resolved) {
     return (
-      <div className={`border border-[#e4e4e4] p-6 sm:p-8 ${attached ? 'border-t-0' : 'mt-8'}`}>
+      <div className={card}>
         <div className="flex items-center gap-5">
-          <div className="w-14 h-14 rounded-full bg-[#f2f2f2] animate-pulse shrink-0" />
+          <div className="w-20 h-20 bg-[#f2f2f2] animate-pulse shrink-0" />
           <div className="h-5 w-48 bg-[#f2f2f2] animate-pulse" />
         </div>
       </div>
@@ -81,58 +76,55 @@ export default function PresenterCard({
       !isPastEvent(e) &&
       (profile ? eventBelongsTo(e as EventItem & { organizerId?: string }, profile) : sameOrganizerName(e.organizerName, name)),
   ).length;
+  const profileUrl = profile?.id ? `/organizers/${encodeURIComponent(profile.id)}` : '';
 
   return (
-    <div className={`border border-[#e4e4e4] p-6 sm:p-8 ${attached ? 'border-t-0' : 'mt-8'}`}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div className="flex items-center gap-5 min-w-0">
-          <div
-            className={`overflow-hidden shrink-0 flex items-center justify-center ${
-              shownImage ? 'w-20 h-20 bg-black' : 'w-14 h-14 rounded-full bg-[#f2f2f2]'
-            }`}
-          >
-            {shownImage ? (
-              // Logos are rarely square — fit the whole mark instead of cropping it.
-              <img src={shownImage} alt={shownName} referrerPolicy="no-referrer" className="w-full h-full object-contain p-2" />
-            ) : (
-              <span className="font-bold text-lg">{shownName.charAt(0)}</span>
-            )}
-          </div>
-          <div className="min-w-0">
-            {eyebrow && <span className={`${overline} text-[#8a8a8a] block mb-1`}>{eyebrow}</span>}
-            <h4 className="font-display font-bold text-lg flex items-center gap-2">
-              {shownName}
-              <span className="bg-[#ffed00] p-0.5" title="Verified organiser">
-                <Check className="w-3.5 h-3.5 text-black" />
-              </span>
-            </h4>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1.5 text-sm text-[#666]">
+    <div className={card}>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
+        <div className="w-20 h-20 shrink-0 bg-black flex items-center justify-center overflow-hidden">
+          {shownImage ? (
+            // Logos are rarely square — fit the whole mark instead of cropping it.
+            <img src={shownImage} alt={shownName} referrerPolicy="no-referrer" className="w-full h-full object-contain p-2" />
+          ) : (
+            <span className="font-display font-bold text-2xl text-[#ffed00]">{shownName.charAt(0)}</span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h4 className="font-display font-bold text-lg flex items-center gap-2">
+            <span className="min-w-0">{shownName}</span>
+            <span className="bg-[#ffed00] p-0.5 shrink-0" title="Verified organiser">
+              <Check className="w-3.5 h-3.5 text-black" />
+            </span>
+          </h4>
+          {(profile && follow.count !== null) || upcoming > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-sm text-[#666]">
               {profile && follow.count !== null && (
                 <span>{follow.count.toLocaleString()} follower{follow.count === 1 ? '' : 's'}</span>
               )}
               {upcoming > 0 && <span>{upcoming} more upcoming</span>}
-              {profile?.id && (
-                <Link
-                  to={`/organizers/${encodeURIComponent(profile.id)}`}
-                  className="font-bold text-black underline underline-offset-2 hover:text-[#666]"
-                >
-                  View organiser
-                </Link>
-              )}
             </div>
-          </div>
+          ) : null}
         </div>
 
-        {profile?.id && (
-          <button
-            onClick={follow.toggle}
-            disabled={follow.busy}
-            className={`shrink-0 px-6 py-3 text-sm font-bold cursor-pointer transition-colors disabled:opacity-60 ${
-              follow.following ? 'bg-white text-black border border-black hover:bg-[#f7f7f7]' : 'bg-black text-white hover:bg-neutral-800'
-            }`}
-          >
-            {follow.following ? 'Following' : 'Follow'}
-          </button>
+        {profileUrl && (
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Link
+              to={profileUrl}
+              className="px-5 py-3 text-sm font-bold border border-black text-black hover:bg-[#f7f7f7] inline-flex items-center gap-2"
+            >
+              View organiser <ArrowRight className="w-4 h-4" />
+            </Link>
+            <button
+              onClick={follow.toggle}
+              disabled={follow.busy}
+              className={`px-6 py-3 text-sm font-bold cursor-pointer transition-colors disabled:opacity-60 ${
+                follow.following ? 'bg-white text-black border border-black hover:bg-[#f7f7f7]' : 'bg-black text-white hover:bg-neutral-800'
+              }`}
+            >
+              {follow.following ? 'Following' : 'Follow'}
+            </button>
+          </div>
         )}
       </div>
 

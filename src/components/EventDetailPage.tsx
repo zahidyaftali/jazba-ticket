@@ -201,11 +201,28 @@ export default function EventDetailPage({
     (!!organizerUserId && (evt as any).organizerId === organizerUserId) ||
     (!!event.organizerName && evt.organizerName === event.organizerName);
   const cities = eventCities(event);
-  // Co-presenters, minus whoever the main card already shows.
-  // ("Toshi Music" and "Toshi Music (SMC-Private Limited)" count as the same.)
-  const coPresenters = (event.coPresenters || []).filter(
-    (p) => !!p?.name?.trim() && !sameOrganizerName(p.name, organizerDetails?.name),
-  );
+  // Who presents the event, one card each. When the event lists its
+  // presenters (co-presented shows), that list sets the order and each
+  // entry's own logo and bio; the organiser account running the event is
+  // matched to its entry by name ("Toshi Music" = "Toshi Music (SMC-Private
+  // Limited)"), or shown first when it isn't listed.
+  const listed = (event.coPresenters || []).filter((p) => !!p?.name?.trim());
+  const ownerName = organizerProfile?.companyName || '';
+  const presenters: { name: string; bio?: string; imageUrl?: string; organizerId?: string }[] = listed.length
+    ? listed.map((p) => ({
+        name: p.name.trim(),
+        bio: p.bio,
+        imageUrl: p.imageUrl,
+        organizerId: ownerName && sameOrganizerName(p.name, ownerName) ? organizerUserId : undefined,
+      }))
+    : [];
+  if (organizerDetails && !presenters.some((p) => sameOrganizerName(p.name, organizerDetails.name) || (ownerName && sameOrganizerName(p.name, ownerName)))) {
+    presenters.unshift(
+      listed.length
+        ? { name: organizerDetails.name, organizerId: organizerUserId }
+        : { name: event.organizerName?.trim() || organizerDetails.name, bio: event.organizerBio, imageUrl: event.organizerImage, organizerId: organizerUserId },
+    );
+  }
   const relatedEvents = allEvents
     .filter((evt) => evt.id !== event.id && !isPastEvent(evt))
     .map((evt) => ({
@@ -621,34 +638,24 @@ export default function EventDetailPage({
             )}
 
             {/* Organizer and co-presenters — the same card for each */}
-            {(organizerDetails || coPresenters.length > 0) && (
+            {presenters.length > 0 && (
             <section>
               <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Presented by</h2>
-              {organizerDetails && (
-                <PresenterCard
-                  name={event.organizerName?.trim() || organizerDetails.name}
-                  organizerId={organizerUserId}
-                  bio={event.organizerBio}
-                  imageUrl={event.organizerImage}
-                  allEvents={allEvents}
-                  currentEventId={event.id}
-                  onRequireLogin={onRequireLogin}
-                />
-              )}
-              {coPresenters.map((p, i) => (
-                <React.Fragment key={p.name}>
-                  <PresenterCard
-                    name={p.name}
-                    bio={p.bio}
-                    imageUrl={p.imageUrl}
-                    eyebrow={organizerDetails ? 'Also presented by' : undefined}
-                    attached={!!organizerDetails || i > 0}
-                    allEvents={allEvents}
-                    currentEventId={event.id}
-                    onRequireLogin={onRequireLogin}
-                  />
-                </React.Fragment>
-              ))}
+              <div className="mt-8 space-y-4">
+                {presenters.map((p) => (
+                  <React.Fragment key={p.name}>
+                    <PresenterCard
+                      name={p.name}
+                      organizerId={p.organizerId}
+                      bio={p.bio}
+                      imageUrl={p.imageUrl}
+                      allEvents={allEvents}
+                      currentEventId={event.id}
+                      onRequireLogin={onRequireLogin}
+                    />
+                  </React.Fragment>
+                ))}
+              </div>
             </section>
             )}
 

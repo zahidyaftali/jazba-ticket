@@ -49,6 +49,7 @@ import HowItWorks from './components/HowItWorks';
 import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
 import { SEED_LIVE_EVENTS } from './seedLiveEvents';
+import { sameOrganizerName } from './organizerLookup';
 import { EventItem, TicketTier, eventPath, getAvailableTiers, isPastEvent, withEventSlugs } from './types';
 import { getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
@@ -593,6 +594,13 @@ function AppShell() {
           for (const [k, v] of Object.entries(saved)) if (!CODE_OWNED.has(k) && filled(v)) merged[k] = v;
           // The loader's stock photo is a placeholder, not a real banner.
           if (String(saved.image || '').includes('images.unsplash.com')) merged.image = seed.image;
+          // A saved presenter left without a logo or bio keeps the one in code.
+          if (Array.isArray(saved.coPresenters) && Array.isArray(seed.coPresenters)) {
+            merged.coPresenters = (saved.coPresenters as NonNullable<EventItem['coPresenters']>).map((p) => {
+              const code = seed.coPresenters!.find((c) => sameOrganizerName(c.name, p?.name));
+              return code ? { ...p, bio: p.bio || code.bio, imageUrl: p.imageUrl || code.imageUrl } : p;
+            });
+          }
           return merged as unknown as EventItem;
         });
         const seedIds = new Set(SEED_LIVE_EVENTS.map((e) => e.id));
