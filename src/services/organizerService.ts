@@ -367,12 +367,16 @@ export function isSelfRegistered(org: Pick<OrganizerProfile, 'id' | 'userId' | '
 
 /** The events an organiser is behind: their own for a self-registered
  *  organiser; for an admin-made profile, events naming it as organiser. */
-export function eventsOfOrganizer<T extends { organizerId?: string; organizerName?: string }>(org: OrganizerProfile, events: T[]): T[] {
-  if (isSelfRegistered(org)) return events.filter((e) => e.organizerId === org.userId);
-  const name = (org.companyName || '').trim().toLowerCase();
-  return name
-    ? events.filter((e) => (e.organizerName || '').trim().toLowerCase() === name || sameOrganizerName(e.organizerName, org.companyName))
-    : [];
+export function eventsOfOrganizer<T extends { organizerId?: string; organizerName?: string; coPresenters?: { name: string }[] }>(org: OrganizerProfile, events: T[]): T[] {
+  // Their own events (by account, or by organiser name), plus events they
+  // co-present (listed under the event's presenters).
+  const own = isSelfRegistered(org);
+  const name = (org.companyName || '').trim();
+  return events.filter(
+    (e) =>
+      (own && e.organizerId === org.userId) ||
+      (!!name && (sameOrganizerName(e.organizerName, name) || (e.coPresenters || []).some((p) => sameOrganizerName(p?.name, name)))),
+  );
 }
 
 // ── Delete with clean-up ──────────────────────────────────────────────────

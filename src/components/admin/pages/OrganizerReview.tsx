@@ -135,7 +135,7 @@ function useOrganizerActions() {
 // ── List ───────────────────────────────────────────────────────────────────
 
 export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
-  const { data, navigate, notify, fail, reload } = useAdmin();
+  const { data, allEvents, navigate, notify, fail, reload } = useAdmin();
   const { act, busy } = useOrganizerActions();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [query, setQuery] = useState("");
@@ -217,7 +217,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
           }
         >
           {paged.items.map((org) => {
-            const evCount = eventsOfOrganizer(org, data.events).length;
+            const evCount = eventsOfOrganizer(org, allEvents).length;
             const pending = org.status === "pending";
             return (
               <tr key={org.id || org.userId} className="hover:bg-[#fafafa]">
