@@ -39,7 +39,7 @@ export default function EventsForYou({ events, onBook, onViewDetail }: EventsFor
             <React.Fragment key={item.id}>
               <Reveal delay={i * 140}>
                 <div onClick={() => onViewDetail?.(item)} className="bg-white border border-black cursor-pointer group flex flex-col h-full">
-                  <div className="relative h-48 overflow-hidden bg-[#f7f7f7]">
+                  <div className="relative aspect-video overflow-hidden bg-[#f7f7f7]">
                     <img
                       src={item.image}
                       alt={item.title}

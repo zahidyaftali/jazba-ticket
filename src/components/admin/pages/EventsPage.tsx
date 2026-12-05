@@ -810,7 +810,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
               </Field>
             </div>
 
-            <ImageUrlField label="Cover banner image" folder="events" value={eventForm.bannerImage} onChange={(v) => set("bannerImage", v)} wide />
+            <ImageUrlField label="Cover banner image" folder="events" value={eventForm.bannerImage} onChange={(v) => set("bannerImage", v)} wide hint="Use 1600 × 900 px (16:9). Event cards show it in exactly that shape on mobile and desktop. Keep text away from the edges." />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Field label="City">

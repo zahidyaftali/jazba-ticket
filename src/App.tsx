@@ -199,7 +199,7 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
       <div className="max-w-7xl mx-auto px-4 py-16 sm:px-6 md:px-8 jz-above">
         <Reveal className="flex items-end justify-between mb-10">
           <div>
-            <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">On sale now</span>
+            <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">Featured</span>
             <h2 className="text-3xl md:text-4xl font-display font-bold text-black tracking-tight leading-[0.95] mt-2">Top events</h2>
           </div>
           <button

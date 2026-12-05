@@ -1,6 +1,6 @@
 import React from 'react';
 import { MapPin, Clock, ArrowRight } from 'lucide-react';
-import { EventItem, eventFromPrice } from '../types';
+import { EventItem, eventFromPrice, ticketsOnSale } from '../types';
 import { SaleTag } from './SaleBadge';
 import { useLocalCurrency } from '../currency';
 
@@ -75,6 +75,20 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
                 </div>
 
                 {/* Price + action */}
+                {!ticketsOnSale(item) ? (
+                <div className="flex items-center justify-between md:justify-end gap-6 shrink-0">
+                  <div className="text-left md:text-right">
+                    <span className={`${overline} text-[#8a8a8a] block`}>Tickets</span>
+                    <span className="font-display font-bold text-xl leading-none">On sale soon</span>
+                  </div>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onViewDetail?.(item); }}
+                    className="bg-white text-black border border-black px-5 py-3 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors flex items-center gap-2"
+                  >
+                    View details <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+                ) : (
                 <div className="flex items-center justify-between md:justify-end gap-6 shrink-0">
                   <div className="text-left md:text-right">
                     <span className={`${overline} text-[#8a8a8a] block`}>From <SaleTag eventId={item.id} className="ml-1" /></span>
@@ -87,6 +101,7 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
                     Get tickets <ArrowRight className="w-4 h-4 jz-cta-arrow" />
                   </button>
                 </div>
+                )}
               </div>
             );
           })}

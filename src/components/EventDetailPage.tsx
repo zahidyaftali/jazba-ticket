@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { ContentSectionView } from './EventContent';
 import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote,
-  orderDiscount, salePrice, salePriceLabel, eventFromPrice,
+  orderDiscount, salePrice, salePriceLabel, eventFromPrice, ticketsOnSale,
 } from '../types';
 import { SaleBanner, SaleTag } from './SaleBadge';
 import { motion, AnimatePresence } from 'motion/react';
@@ -780,7 +780,7 @@ export default function EventDetailPage({
               <p className="text-sm text-[#666] leading-relaxed mt-3">
                 {event.externalTicketUrl
                   ? `Tickets for ${event.title} are sold by ${externalHost || 'our partner'}${shows.length > 1 ? ', with a separate booking link for each city' : ''}.`
-                  : `Ticket prices for ${event.title} haven't been announced yet — check back soon.`}
+                  : `Tickets for ${event.title} aren't on sale yet. Check back soon.`}
               </p>
               {event.externalTicketUrl ? (
                 <a
@@ -964,7 +964,7 @@ export default function EventDetailPage({
                 onClick={() => onSelectRelatedEvent(evt)}
                 className="group text-left cursor-pointer"
               >
-                <div className="h-48 overflow-hidden bg-[#f7f7f7]">
+                <div className="aspect-video overflow-hidden bg-[#f7f7f7]">
                   <img
                     src={evt.image}
                     alt={evt.title}
@@ -982,7 +982,7 @@ export default function EventDetailPage({
                       <MapPin className="w-3.5 h-3.5 shrink-0" /> {evt.location}
                     </span>
                     <span className="font-bold text-sm flex items-center gap-1.5 shrink-0 pl-3">
-                      From {formatFrom(eventFromPrice(evt))} <SaleTag eventId={evt.id} /> <ArrowRight className="w-4 h-4" />
+                      {ticketsOnSale(evt) ? <>From {formatFrom(eventFromPrice(evt))} <SaleTag eventId={evt.id} /></> : "On sale soon"} <ArrowRight className="w-4 h-4" />
                     </span>
                   </div>
                 </div>

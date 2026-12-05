@@ -1,6 +1,6 @@
 import React from 'react';
 import { MapPin, Clock, Heart, ArrowRight, Ticket } from 'lucide-react';
-import { EventItem, eventFromPrice } from '../types';
+import { EventItem, eventFromPrice, ticketsOnSale } from '../types';
 import { SaleTag } from './SaleBadge';
 import { useLocalCurrency } from '../currency';
 import { useSavedEvents } from '../savedEvents';
@@ -42,7 +42,7 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
     >
       <div className="relative">
         {/* IMAGE CONTAINER */}
-        <div className="h-44 sm:h-48 overflow-hidden relative">
+        <div className="aspect-video overflow-hidden relative bg-[#f7f7f7]">
           <img 
             src={event.image} 
             alt={event.title}
@@ -98,13 +98,29 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
         </div>
 
         {/* INTERACTIVE BOOK BUTTON */}
+        {!ticketsOnSale(event) ? (
+        <div className="pt-3.5   flex items-center justify-between">
+          <div>
+            <span className="text-[9px] font-semibold text-neutral-400 block text-sentence tracking-wider">Tickets</span>
+            <span className="font-display font-black text-neutral-900 text-lg">On sale soon</span>
+          </div>
+          <button
+            onClick={(e) => { e.stopPropagation(); onViewDetail?.(event); }}
+            className="flex items-center gap-1.5 bg-white border border-neutral-900 hover:bg-neutral-100 text-neutral-900 px-4 py-2.5 rounded-full text-xs font-bold tracking-wide transition-all active:scale-95 cursor-pointer"
+            id={`btn-details-${event.id}`}
+          >
+            View details
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+        ) : (
         <div className="pt-3.5   flex items-center justify-between">
           <div>
             <span className="text-[9px] font-semibold text-neutral-400 block text-sentence tracking-wider">Prices from</span>
             <span className="font-display font-black text-neutral-900 text-lg">{formatFrom(eventFromPrice(event))}</span>
             <SaleTag eventId={event.id} className="ml-2 align-middle" />
           </div>
-          <button 
+          <button
             onClick={(e) => { e.stopPropagation(); onBook(event); }}
             className="jz-cta flex items-center gap-1.5 bg-neutral-900 hover:bg-neutral-800 text-white px-4 py-2.5 rounded-full text-xs font-bold tracking-wide transition-all active:scale-95 cursor-pointer"
             id={`btn-book-${event.id}`}
@@ -114,6 +130,7 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
             <ArrowRight className="w-3 h-3 text-[#E34718] jz-cta-arrow" />
           </button>
         </div>
+        )}
       </div>
     </div>
   );

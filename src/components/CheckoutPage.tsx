@@ -341,6 +341,26 @@ export default function CheckoutPage({
     );
   }
 
+  // Announced events with no ticket types yet: nothing to buy.
+  if (availableTiers.length === 0) {
+    return (
+      <div className="jz-page min-h-[70vh] bg-white flex items-center justify-center px-6 text-center">
+        <div className="max-w-md">
+          <span className="text-[10px] font-bold tracking-[0.18em] uppercase bg-[#ffed00] text-black px-3 py-1.5 inline-block">On sale soon</span>
+          <h1 className="font-display font-bold text-2xl mt-5">Tickets aren't on sale yet</h1>
+          <p className="text-sm text-[#666] mt-2">Tickets for {event.title} will be released soon. Check back on the event page.</p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mt-8 bg-black text-white px-6 py-4 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors"
+          >
+            Back to event
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (redirecting) {
     return (
       <div className="jz-page min-h-[70vh] bg-white flex items-center justify-center px-6 text-center">

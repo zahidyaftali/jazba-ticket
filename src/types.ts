@@ -224,6 +224,12 @@ export function getAvailableTiers(event: EventItem): AvailableTier[] {
   return list;
 }
 
+/** Whether tickets can be bought right now, here or on a partner's site.
+ *  An event with no ticket types and no partner link is "on sale soon". */
+export function ticketsOnSale(event: EventItem): boolean {
+  return !!event.externalTicketUrl || getAvailableTiers(event).length > 0;
+}
+
 /** The ticket picked before the buyer chooses one: the standard single
  *  ticket (not a concession like Student), else the cheapest single ticket. */
 export function defaultTier(tiers: AvailableTier[]): TicketTier {

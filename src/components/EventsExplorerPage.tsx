@@ -14,7 +14,7 @@ import {
   ArrowRight,
   Ticket,
 } from 'lucide-react';
-import { EventItem, CategoryItem, isPastEvent, eventFromPrice } from '../types';
+import { EventItem, CategoryItem, isPastEvent, eventFromPrice, ticketsOnSale } from '../types';
 import { SaleTag } from './SaleBadge';
 import { Region, currencySymbolFor, localAmount, useLocalCurrency } from '../currency';
 import { useSavedEvents } from '../savedEvents';
@@ -562,7 +562,7 @@ export default function EventsExplorerPage({
                       className="group cursor-pointer border border-[#e4e4e4] hover:border-black transition-colors flex flex-col"
                     >
                       {/* Full-bleed photo */}
-                      <div className="relative aspect-[4/3] overflow-hidden bg-[#f7f7f7]">
+                      <div className="relative aspect-video overflow-hidden bg-[#f7f7f7]">
                         <img
                           src={evt.image}
                           alt={evt.title}
@@ -597,15 +597,15 @@ export default function EventsExplorerPage({
 
                         <div className="flex items-center justify-between border-t border-[#f2f2f2] mt-4 pt-4">
                           <div>
-                            <span className={`${overline} text-[#8a8a8a] block`}>From <SaleTag eventId={evt.id} className="ml-1" /></span>
-                            <span className="font-display font-bold text-lg">{formatFrom(eventFromPrice(evt))}</span>
+                            <span className={`${overline} text-[#8a8a8a] block`}>{ticketsOnSale(evt) ? <>From <SaleTag eventId={evt.id} className="ml-1" /></> : "Tickets"}</span>
+                            <span className="font-display font-bold text-lg">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt)) : "On sale soon"}</span>
                           </div>
                           <button
-                            onClick={(e) => { e.stopPropagation(); timeFilter === 'past' ? onViewDetail(evt) : onBook(evt); }}
-                            className={`${timeFilter === 'past' ? '' : 'jz-cta'} bg-black text-white px-5 py-3 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors flex items-center gap-2`}
+                            onClick={(e) => { e.stopPropagation(); timeFilter === 'past' || !ticketsOnSale(evt) ? onViewDetail(evt) : onBook(evt); }}
+                            className={`${timeFilter === 'past' || !ticketsOnSale(evt) ? '' : 'jz-cta'} bg-black text-white px-5 py-3 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors flex items-center gap-2`}
                           >
-                            {timeFilter !== 'past' && <Ticket className="w-4 h-4 text-[#ffed00] jz-cta-icon" />}
-                            {timeFilter === 'past' ? 'View event' : 'Get tickets'}
+                            {timeFilter !== 'past' && ticketsOnSale(evt) && <Ticket className="w-4 h-4 text-[#ffed00] jz-cta-icon" />}
+                            {timeFilter === 'past' ? 'View event' : ticketsOnSale(evt) ? 'Get tickets' : 'View details'}
                           </button>
                         </div>
                       </div>
@@ -630,7 +630,7 @@ export default function EventsExplorerPage({
                       onClick={() => onViewDetail(evt)}
                       className="group flex flex-col sm:flex-row sm:items-center gap-5 py-6 border-b border-[#f2f2f2] cursor-pointer"
                     >
-                      <div className="w-full sm:w-44 h-32 overflow-hidden shrink-0 bg-[#f7f7f7] relative">
+                      <div className="w-full sm:w-48 aspect-video overflow-hidden shrink-0 bg-[#f7f7f7] relative">
                         <img
                           src={evt.image}
                           alt={evt.title}
@@ -658,17 +658,17 @@ export default function EventsExplorerPage({
 
                       <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 shrink-0">
                         <div className="text-left sm:text-right">
-                          <span className={`${overline} text-[#8a8a8a] block`}>From <SaleTag eventId={evt.id} className="ml-1" /></span>
-                          <span className="font-display font-bold text-2xl leading-none">{formatFrom(eventFromPrice(evt))}</span>
+                          <span className={`${overline} text-[#8a8a8a] block`}>{ticketsOnSale(evt) ? <>From <SaleTag eventId={evt.id} className="ml-1" /></> : "Tickets"}</span>
+                          <span className="font-display font-bold text-2xl leading-none">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt)) : "On sale soon"}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           {likeButton(evt)}
                           <button
-                            onClick={(e) => { e.stopPropagation(); timeFilter === 'past' ? onViewDetail(evt) : onBook(evt); }}
-                            className={`${timeFilter === 'past' ? '' : 'jz-cta'} bg-black text-white px-5 py-3 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors flex items-center gap-2`}
+                            onClick={(e) => { e.stopPropagation(); timeFilter === 'past' || !ticketsOnSale(evt) ? onViewDetail(evt) : onBook(evt); }}
+                            className={`${timeFilter === 'past' || !ticketsOnSale(evt) ? '' : 'jz-cta'} bg-black text-white px-5 py-3 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors flex items-center gap-2`}
                           >
-                            {timeFilter !== 'past' && <Ticket className="w-4 h-4 text-[#ffed00] jz-cta-icon" />}
-                            {timeFilter === 'past' ? 'View event' : 'Get tickets'}
+                            {timeFilter !== 'past' && ticketsOnSale(evt) && <Ticket className="w-4 h-4 text-[#ffed00] jz-cta-icon" />}
+                            {timeFilter === 'past' ? 'View event' : ticketsOnSale(evt) ? 'Get tickets' : 'View details'}
                           </button>
                         </div>
                       </div>

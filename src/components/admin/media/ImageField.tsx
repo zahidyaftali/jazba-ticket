@@ -18,6 +18,7 @@ export function ImageUrlField({
   folder,
   wide = false,
   placeholder = "…or paste an image link",
+  hint,
 }: {
   label: string;
   value: string;
@@ -25,6 +26,7 @@ export function ImageUrlField({
   folder: MediaFolder;
   wide?: boolean;
   placeholder?: string;
+  hint?: string;
 }) {
   const [broken, setBroken] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -39,7 +41,7 @@ export function ImageUrlField({
   };
 
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <div className="flex items-start gap-3">
         <button
           type="button"
@@ -59,7 +61,7 @@ export function ImageUrlField({
           }}
           className={`shrink-0 bg-[#f2f2f2] border overflow-hidden flex items-center justify-center cursor-pointer transition-colors ${
             dragging ? "border-black border-dashed bg-[#fffbd6]" : "border-[#e4e4e4] hover:border-black"
-          } ${wide ? "w-28 h-[68px]" : "w-[68px] h-[68px]"}`}
+          } ${wide ? "w-28 aspect-video" : "w-[68px] h-[68px]"}`}
         >
           {uploader.busy ? (
             <Loader2 className="w-5 h-5 animate-spin text-[#666]" />

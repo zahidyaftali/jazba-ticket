@@ -15,4 +15,11 @@ export const SEED_EVENT_PREVIEWS: SeedEventPreview[] = [
     image:
       'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/event-banner-TyGnn6yZdm8hmlq6PEJY8LAgFrUxHt.webp',
   },
+  {
+    slug: 'shaam-e-jazba-mehak-ali',
+    title: 'Shaam-e-Jazba: Mehak Ali Live',
+    description:
+      'Karachi 16 Jan · Islamabad 23 Jan · Lahore 30 Jan 2027. Mehak Ali live on tour, presented by Jazba Entertainment. Tickets on sale soon, from PKR 2,500.',
+    image: 'https://jazbatickets.com/images/events/shaam-e-jazba-banner.jpg',
+  },
 ];

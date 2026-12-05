@@ -63,4 +63,45 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
       general: 2999 / 280,
     },
   },
+  {
+    // Announced, not on sale yet: no ticketOptions and price 0, so
+    // getAvailableTiers() is empty and every "Get tickets" turns into
+    // "On sale soon". To open sales, add ticketOptions and a price.
+    id: 'shaam-e-jazba-mehak-ali-live-2027',
+    slug: 'shaam-e-jazba-mehak-ali',
+    title: 'Shaam-e-Jazba: Mehak Ali Live',
+    subtitle: 'Karachi · Islamabad · Lahore',
+    image: '/images/events/shaam-e-jazba-banner.jpg',
+    category: 'music',
+    date: '16 Jan',
+    year: '2027',
+    fullDate: '16 January 2027',
+    endsOn: '2027-01-30',
+    location: 'Karachi, Islamabad & Lahore',
+    time: 'Time to be announced',
+    price: 0,
+    type: 'top',
+    description:
+      'Jazba Entertainment presents Shaam-e-Jazba, an evening of live music with Mehak Ali, touring Karachi, Islamabad and Lahore in January 2027. Tickets go on sale soon on Jazba Tickets, from PKR 2,500, with group discounts available.',
+    highlights: [
+      'Mehak Ali live in three cities',
+      'Tickets from PKR 2,500',
+      'Group discounts available',
+      'Tickets sold on Jazba Tickets',
+    ],
+    shows: [
+      { name: 'Karachi', when: 'Sat 16 Jan 2027', details: ['Club432, Commercial Lane, Zamzama'], prices: [] },
+      { name: 'Islamabad', when: 'Sat 23 Jan 2027', details: ['PNCA, F-5/1, Islamabad'], prices: [] },
+      { name: 'Lahore', when: 'Sat 30 Jan 2027', details: ['Alhamra Cultural Complex, Gaddafi Stadium'], prices: [] },
+    ],
+    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '', bio: 'Shaam-e-Jazba, live on tour.' }],
+    gallery: ['/images/events/shaam-e-jazba-poster.jpg'],
+    faqs: [
+      { question: 'When do tickets go on sale?', answer: 'Soon. Tickets will be sold on Jazba Tickets. Check back here for the release.' },
+      { question: 'How much are tickets?', answer: 'Tickets start from PKR 2,500. Group discounts are available.' },
+      { question: 'Who can I call about tickets?', answer: '+92 329 5777014 or +44 7779 007636. More at www.jazbaentertainment.com.' },
+    ],
+    organizerName: 'Jazba Entertainment',
+    organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
+  },
 ];
