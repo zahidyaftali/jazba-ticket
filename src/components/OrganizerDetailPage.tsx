@@ -8,6 +8,7 @@ import { EventItem, eventPath } from '../types';
 import EventCard from './EventCard';
 import { getOrganizerById, OrganizerProfile } from '../services/backendService';
 import { useFollow } from '../useFollow';
+import { findOrganizerBySlug, namedOnEvent, organizerSlug } from '../organizerLookup';
 import { GlowField } from './Decor';
 
 interface OrganizerDetailPageProps {
@@ -51,12 +52,45 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (!id) return;
+    let cancelled = false;
     setLoading(true);
     getOrganizerById(id)
       // Applications still in review (or paused organisers) aren't public.
-      .then((org) => setOrganizer(org && (!org.status || org.status === 'approved') ? org : null))
-      .finally(() => setLoading(false));
-  }, [id]);
+      .then((org) => (org && (!org.status || org.status === 'approved') ? org : null))
+      // /organizers/<name> (e.g. jazba-entertainment): that organiser's profile, if one exists.
+      .then((org) => org || (/^[a-z0-9-]+$/.test(id) ? findOrganizerBySlug(id) : null))
+      .then((org) => {
+        if (cancelled) return;
+        if (org && org.id && org.id !== id) navigate(`/organizers/${encodeURIComponent(org.id)}`, { replace: true });
+        setOrganizer(org);
+      })
+      .catch(() => !cancelled && setOrganizer(null))
+      .finally(() => !cancelled && setLoading(false));
+    return () => { cancelled = true; };
+  }, [id, navigate]);
+
+  // A presenter named on events but without a profile yet (/organizers/<name>):
+  // a simple page from those events — name, logo, bio and their shows.
+  const nameOnly = useMemo<OrganizerProfile | null>(() => {
+    if (organizer || !id || !/^[a-z0-9-]+$/.test(id)) return null;
+    let found: { name: string; logo: string; bio: string } | null = null;
+    for (const evt of allEvents) {
+      for (const p of evt.coPresenters || []) {
+        if (p?.name && organizerSlug(p.name) === id) {
+          found = { name: found?.name || p.name, logo: found?.logo || p.imageUrl || '', bio: found?.bio || p.bio || '' };
+        }
+      }
+      if (evt.organizerName && organizerSlug(evt.organizerName) === id) {
+        found = { name: found?.name || evt.organizerName, logo: found?.logo || evt.organizerImage || '', bio: found?.bio || evt.organizerBio || '' };
+      }
+    }
+    if (!found) return null;
+    return {
+      id, userId: '', companyName: found.name, contactName: '', email: '', phone: '', logoUrl: found.logo, bannerUrl: '',
+      description: found.bio, website: '', location: '', specialties: [], socialLinks: {}, featured: false,
+    } as unknown as OrganizerProfile;
+  }, [organizer, id, allEvents]);
+  const isNameOnly = !organizer && !!nameOnly;
 
   const handleShare = async () => {
     try {
@@ -76,19 +110,21 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
   // Events this organiser is behind. A self-registered organiser's events
   // carry their account id; for profiles an admin created (whose userId is
   // the admin's own) match the organiser name entered on the event instead.
+  // Co-presented events count for every presenter named on them.
   const organizerEvents = useMemo(() => {
-    if (!organizer) return [];
-    const selfRegistered = !!organizer.status && organizer.id === organizer.userId;
+    const org = organizer || nameOnly;
+    if (!org) return [];
+    const selfRegistered = !!org.status && org.id === org.userId;
     return allEvents.filter((evt: any) =>
-      selfRegistered
-        ? evt.organizerId === organizer.userId
-        : !!organizer.companyName && (evt.organizerName || '').toLowerCase() === organizer.companyName.toLowerCase(),
+      (selfRegistered && evt.organizerId === org.userId) || (!!org.companyName && namedOnEvent(evt, org.companyName)),
     );
-  }, [organizer, allEvents]);
+  }, [organizer, nameOnly, allEvents]);
 
   const socials = SOCIALS.map((sl) => ({ ...sl, href: webLink(organizer?.socialLinks?.[sl.key]) })).filter((sl) => sl.href);
 
-  if (loading) {
+  const shownOrg = organizer || nameOnly;
+
+  if (loading || (!shownOrg && allEvents.length === 0)) {
     return (
       <div className="jz-page bg-white min-h-[60vh] flex items-center justify-center">
         <Loader2 className="w-7 h-7 animate-spin text-black" />
@@ -96,7 +132,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
     );
   }
 
-  if (!organizer) {
+  if (!shownOrg) {
     return (
       <div className="jz-page bg-white min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
         <Building2 className="w-8 h-8" />
@@ -113,14 +149,14 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
   }
 
   return (
-    <div className="jz-page bg-white min-h-screen text-black pb-24" id={`organizer-detail-${organizer.id}`}>
+    <div className="jz-page bg-white min-h-screen text-black pb-24" id={`organizer-detail-${shownOrg.id}`}>
 
       {/* ── HERO — black band with optional banner ─────────────── */}
       <section className="bg-black text-white relative overflow-hidden">
-        {organizer.bannerUrl && (
+        {shownOrg.bannerUrl && (
           <div className="absolute inset-0">
             <img
-              src={organizer.bannerUrl}
+              src={shownOrg.bannerUrl}
               alt=""
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover opacity-30"
@@ -142,8 +178,8 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             {/* Identity */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-7">
               <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden shrink-0 border border-white/20 bg-[#111] flex items-center justify-center">
-                {organizer.logoUrl ? (
-                  <img src={organizer.logoUrl} alt={organizer.companyName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                {shownOrg.logoUrl ? (
+                  <img src={shownOrg.logoUrl} alt={shownOrg.companyName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   <Building2 className="w-10 h-10 text-[#ffed00]" />
                 )}
@@ -151,20 +187,20 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
               <div>
                 <span className={`${overline} text-[#ffed00]`}>Event organiser</span>
                 <h1 className="font-display font-bold text-4xl sm:text-5xl leading-[0.95] tracking-tight mt-2">
-                  {organizer.companyName}
+                  {shownOrg.companyName}
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-4 text-sm text-white/70">
-                  {organizer.location && (
-                    <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" /> {organizer.location}</span>
+                  {shownOrg.location && (
+                    <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" /> {shownOrg.location}</span>
                   )}
-                  {webLink(organizer.website) && (
+                  {webLink(shownOrg.website) && (
                     <a
-                      href={webLink(organizer.website)}
+                      href={webLink(shownOrg.website)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 hover:text-white transition-colors"
                     >
-                      <Globe className="w-4 h-4" /> {organizer.website.replace(/^https?:\/\//, '')}
+                      <Globe className="w-4 h-4" /> {shownOrg.website.replace(/^https?:\/\//, '')}
                     </a>
                   )}
                 </div>
@@ -173,6 +209,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
 
             {/* Actions */}
             <div className="flex items-center gap-3 shrink-0">
+              {!isNameOnly && (
               <button
                 onClick={handleToggleFollow}
                 disabled={followBusy}
@@ -184,9 +221,10 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
               >
                 {isFollowing ? (<><Check className="w-4 h-4 stroke-[3]" /> Following</>) : 'Follow'}
               </button>
-              {organizer.email && (
+              )}
+              {shownOrg.email && (
                 <a
-                  href={`mailto:${organizer.email}`}
+                  href={`mailto:${shownOrg.email}`}
                   className="h-12 px-7 bg-black text-white border border-white text-sm font-bold cursor-pointer hover:bg-white/10 transition-colors flex items-center"
                 >
                   Contact
@@ -209,10 +247,12 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
 
           {/* Stats — live numbers only */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/15 mt-12 pt-8">
+            {!isNameOnly && (
             <div className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/15">
               <div className={`${overline} text-white/50`}>Followers</div>
               <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{followerCount}</div>
             </div>
+            )}
             <div className="pr-4 sm:px-10 sm:border-r sm:border-white/15 sm:last:border-r-0">
               <div className={`${overline} text-white/50`}>Live events</div>
               <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{organizerEvents.length}</div>
@@ -229,23 +269,23 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
           <div className="lg:col-span-8 space-y-14">
 
             {/* About — only when a description was added */}
-            {organizer.description && (
+            {shownOrg.description && (
               <section>
                 <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
-                  About {organizer.companyName}
+                  About {shownOrg.companyName}
                 </h2>
                 <p className="text-base text-[#222] leading-relaxed mt-6 whitespace-pre-line">
-                  {organizer.description}
+                  {shownOrg.description}
                 </p>
               </section>
             )}
 
             {/* Specialties — only when added */}
-            {(organizer.specialties?.length || 0) > 0 && (
+            {(shownOrg.specialties?.length || 0) > 0 && (
               <section>
                 <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">What they do</h2>
                 <div className="flex flex-wrap gap-px bg-[#e4e4e4] border border-[#e4e4e4] mt-8 w-fit">
-                  {organizer.specialties!.map((s) => (
+                  {shownOrg.specialties!.map((s) => (
                     <span key={s} className="bg-white px-5 py-3 text-sm font-bold">{s}</span>
                   ))}
                 </div>
@@ -255,7 +295,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             {/* Events */}
             <section>
               <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
-                Events by {organizer.companyName}
+                Events by {shownOrg.companyName}
               </h2>
               {organizerEvents.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-8">
@@ -271,7 +311,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
               ) : (
                 <div className="border border-[#f2f2f2] py-16 text-center mt-8">
                   <p className="font-bold">No live events right now.</p>
-                  <p className="text-sm text-[#666] mt-2">Follow {organizer.companyName} to hear about their next show first.</p>
+                  <p className="text-sm text-[#666] mt-2">{isNameOnly ? `New shows from ${shownOrg.companyName} will appear here.` : `Follow ${shownOrg.companyName} to hear about their next show first.`}</p>
                 </div>
               )}
             </section>
@@ -281,27 +321,27 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
           <div className="lg:col-span-4 lg:sticky lg:top-20 lg:self-start space-y-6">
 
             {/* Contact tile — only rows that exist */}
-            {(organizer.email || organizer.phone || webLink(organizer.website) || socials.length > 0) && (
+            {(shownOrg.email || shownOrg.phone || webLink(shownOrg.website) || socials.length > 0) && (
               <div className="border border-black">
                 <div className="px-6 py-5 border-b border-[#f2f2f2]">
                   <span className={`${overline} text-[#666]`}>Get in touch</span>
                 </div>
-                {organizer.email && (
-                  <a href={`mailto:${organizer.email}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                {shownOrg.email && (
+                  <a href={`mailto:${shownOrg.email}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
                     <Mail className="w-4 h-4 shrink-0" />
-                    <span className="text-sm font-bold truncate">{organizer.email}</span>
+                    <span className="text-sm font-bold truncate">{shownOrg.email}</span>
                   </a>
                 )}
-                {organizer.phone && (
-                  <a href={`tel:${organizer.phone}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                {shownOrg.phone && (
+                  <a href={`tel:${shownOrg.phone}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
                     <PhoneCall className="w-4 h-4 shrink-0" />
-                    <span className="text-sm font-bold">{organizer.phone}</span>
+                    <span className="text-sm font-bold">{shownOrg.phone}</span>
                   </a>
                 )}
-                {webLink(organizer.website) && (
-                  <a href={webLink(organizer.website)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                {webLink(shownOrg.website) && (
+                  <a href={webLink(shownOrg.website)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
                     <Globe className="w-4 h-4 shrink-0" />
-                    <span className="text-sm font-bold truncate">{organizer.website!.replace(/^https?:\/\//, '')}</span>
+                    <span className="text-sm font-bold truncate">{shownOrg.website!.replace(/^https?:\/\//, '')}</span>
                   </a>
                 )}
                 {socials.map((sl) => (

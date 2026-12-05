@@ -67,3 +67,19 @@ export function eventBelongsTo(event: EventItem & { organizerId?: string }, org:
   if (selfRegistered && event.organizerId === org.userId) return true;
   return !!org.companyName && (norm(event.organizerName) === norm(org.companyName) || sameOrganizerName(event.organizerName, org.companyName));
 }
+
+/** A web address part for an organiser name: "Jazba Entertainment Ltd." → "jazba-entertainment". */
+export function organizerSlug(name: unknown): string {
+  return looseName(name).replace(/ /g, '-');
+}
+
+/** Is this organiser (by name) named on the event — as its organiser or a co-presenter? */
+export function namedOnEvent(event: EventItem, name: unknown): boolean {
+  return sameOrganizerName(event.organizerName, name) || (event.coPresenters || []).some((p) => sameOrganizerName(p?.name, name));
+}
+
+/** The approved profile whose name gives this slug, or null. */
+export async function findOrganizerBySlug(slug: string): Promise<OrganizerProfile | null> {
+  const list = (await organizersList()).filter(isPublic);
+  return list.find((o) => organizerSlug(o.companyName) === slug) || null;
+}

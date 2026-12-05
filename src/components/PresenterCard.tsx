@@ -3,12 +3,11 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { EventItem, isPastEvent } from '../types';
 import type { OrganizerProfile } from '../services/backendService';
-import { eventBelongsTo, resolveEventOrganizer, sameOrganizerName } from '../organizerLookup';
-import { useFollow } from '../useFollow';
+import { eventBelongsTo, namedOnEvent, organizerSlug, resolveEventOrganizer, sameOrganizerName } from '../organizerLookup';
 
 /**
  * One presenter of an event, as its own card in the "Presented by" section:
- * logo, name, followers, bio, and View organiser / Follow buttons. It finds
+ * logo, name, bio and a View organiser button. It finds
  * the presenter's public organiser profile itself (by account, or by name),
  * so the profile's logo, bio and buttons appear on their own as soon as that
  * profile exists. Until then it shows the name, logo and bio written on the
@@ -46,8 +45,6 @@ export default function PresenterCard({
     return () => { cancelled = true; };
   }, [name, organizerId]);
 
-  const follow = useFollow('organizer', profile?.id || '', onRequireLogin);
-
   // The logo / bio written on the event describe the named presenter — use
   // them only when the profile found is that same presenter and leaves them empty.
   const sameAsNamed = !profile || sameOrganizerName(profile.companyName, name);
@@ -74,9 +71,10 @@ export default function PresenterCard({
     (e) =>
       e.id !== currentEventId &&
       !isPastEvent(e) &&
-      (profile ? eventBelongsTo(e as EventItem & { organizerId?: string }, profile) : sameOrganizerName(e.organizerName, name)),
+      (profile ? eventBelongsTo(e as EventItem & { organizerId?: string }, profile) || namedOnEvent(e, profile.companyName) : namedOnEvent(e, name)),
   ).length;
-  const profileUrl = profile?.id ? `/organizers/${encodeURIComponent(profile.id)}` : '';
+  // No profile yet: a page built from the events that name them.
+  const profileUrl = profile?.id ? `/organizers/${encodeURIComponent(profile.id)}` : organizerSlug(name) ? `/organizers/${organizerSlug(name)}` : '';
 
   return (
     <div className={card}>
@@ -91,39 +89,23 @@ export default function PresenterCard({
         </div>
 
         <div className="min-w-0 flex-1">
-          <h4 className="font-display font-bold text-lg flex items-center gap-2">
-            <span className="min-w-0">{shownName}</span>
-            <span className="bg-[#ffed00] p-0.5 shrink-0" title="Verified organiser">
+          <h4 className="font-display font-bold text-lg leading-snug">
+            {shownName}
+            <span className="inline-flex align-middle bg-[#ffed00] p-0.5 ml-2 -mt-0.5" title="Verified organiser">
               <Check className="w-3.5 h-3.5 text-black" />
             </span>
           </h4>
-          {(profile && follow.count !== null) || upcoming > 0 ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-sm text-[#666]">
-              {profile && follow.count !== null && (
-                <span>{follow.count.toLocaleString()} follower{follow.count === 1 ? '' : 's'}</span>
-              )}
-              {upcoming > 0 && <span>{upcoming} more upcoming</span>}
-            </div>
-          ) : null}
+          {upcoming > 0 && <p className="mt-1.5 text-sm text-[#666]">{upcoming} more upcoming</p>}
         </div>
 
         {profileUrl && (
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="shrink-0">
             <Link
               to={profileUrl}
-              className="px-5 py-3 text-sm font-bold border border-black text-black hover:bg-[#f7f7f7] inline-flex items-center gap-2"
+              className="px-5 py-3 text-sm font-bold bg-black text-white hover:bg-neutral-800 inline-flex items-center gap-2"
             >
               View organiser <ArrowRight className="w-4 h-4" />
             </Link>
-            <button
-              onClick={follow.toggle}
-              disabled={follow.busy}
-              className={`px-6 py-3 text-sm font-bold cursor-pointer transition-colors disabled:opacity-60 ${
-                follow.following ? 'bg-white text-black border border-black hover:bg-[#f7f7f7]' : 'bg-black text-white hover:bg-neutral-800'
-              }`}
-            >
-              {follow.following ? 'Following' : 'Follow'}
-            </button>
           </div>
         )}
       </div>
