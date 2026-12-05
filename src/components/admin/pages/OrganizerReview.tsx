@@ -388,8 +388,11 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
 
   // Hand an event to this organiser: by account when they have a login
   // (they then run it in their portal), else by name.
-  const assignEvent = async () => {
-    const evt = siteEvents.find((e) => e.id === assignId);
+  // A login organiser runs an event in their portal only when they own it
+  // (organizerId); events that merely name them are listed but not theirs.
+  const ownsEvent = (e: AdminEvent) => selfReg && (e as any).organizerId === org.userId;
+  const assignEvent = async (picked?: AdminEvent) => {
+    const evt = picked || siteEvents.find((e) => e.id === assignId);
     if (!evt) return;
     const current = (evt as any).organizerId as string | undefined;
     const ownedByOther = !!current && data.organizers.some((o) => isSelfRegistered(o) && o.userId === current && o.id !== org.id);
@@ -678,7 +681,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
             <select className={`${selectCls} min-w-[220px]`} value={assignId} onChange={(e) => setAssignId(e.target.value)} aria-label="Event to assign">
               <option value="">Choose an event to assign…</option>
               {siteEvents
-                .filter((e) => !events.some((x) => x.id === e.id) && e.status !== "cancelled")
+                .filter((e) => (selfReg ? !ownsEvent(e) : !events.some((x) => x.id === e.id)) && e.status !== "cancelled")
                 .sort((a, b) => (a.title || "").localeCompare(b.title || ""))
                 .map((e) => (
                   <option key={e.id} value={e.id}>
@@ -686,7 +689,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                   </option>
                 ))}
             </select>
-            <button type="button" className={btnPrimary} disabled={!assignId || assigning} onClick={assignEvent}>
+            <button type="button" className={btnPrimary} disabled={!assignId || assigning} onClick={() => assignEvent()}>
               {assigning ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlusCircle className="w-4 h-4" />} Assign
             </button>
           </div>
@@ -710,9 +713,16 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                 <td className={tdCls}>
                   <div className="flex items-center gap-3 min-w-[220px]">
                     <img src={evt.image || (evt as any).bannerImage} alt="" className="w-14 h-10 object-cover shrink-0 bg-[#f2f2f2]" />
-                    <button type="button" onClick={() => navigate(`/admin/events/edit/${encodeURIComponent(evt.id)}`)} className="font-bold text-left hover:underline cursor-pointer line-clamp-2">
-                      {evt.title}
-                    </button>
+                    <div className="min-w-0">
+                      <button type="button" onClick={() => navigate(`/admin/events/edit/${encodeURIComponent(evt.id)}`)} className="font-bold text-left hover:underline cursor-pointer line-clamp-2">
+                        {evt.title}
+                      </button>
+                      {selfReg && (
+                        <span className={`block text-[10px] font-bold mt-0.5 ${ownsEvent(evt) ? "text-[#15803d]" : "text-[#8a8a8a]"}`}>
+                          {ownsEvent(evt) ? "In their portal · they can edit it" : "Named on the event · not in their portal"}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>{eventInfo(evt.id).date}</td>
@@ -750,10 +760,21 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                     <IconButton title="Edit event" onClick={() => navigate(`/admin/events/edit/${encodeURIComponent(evt.id)}`)}>
                       <Edit3 className="w-4 h-4" />
                     </IconButton>
-                    {selfReg && (evt as any).organizerId === org.userId && (
+                    {ownsEvent(evt) && (
                       <IconButton title="Take this event back (Jazba admins manage it)" onClick={() => unassignEvent(evt)} danger>
                         <RotateCcw className="w-4 h-4" />
                       </IconButton>
+                    )}
+                    {selfReg && !ownsEvent(evt) && (
+                      <button
+                        type="button"
+                        disabled={assigning}
+                        onClick={() => assignEvent(evt)}
+                        className="text-[11px] font-bold bg-[#ffed00] hover:bg-[#e6d200] px-2.5 py-1.5 mx-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        title="They're named on this event but can't see it in their portal yet"
+                      >
+                        Give portal access
+                      </button>
                     )}
                     {evt.status === "published" && (
                       <IconButton title="View on site" href={eventPath(evt)}>

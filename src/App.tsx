@@ -591,7 +591,13 @@ function AppShell() {
           const saved = liveById.get(seed.id);
           if (!saved) return seed;
           const merged: Record<string, unknown> = { ...seed };
-          for (const [k, v] of Object.entries(saved)) if (!CODE_OWNED.has(k) && filled(v)) merged[k] = v;
+          // Once the date, time or venue were changed in the organiser portal,
+          // the saved where / when win too.
+          const portalWhereWhen = !!(saved as unknown as Record<string, unknown>).whereWhenEditedAt;
+          for (const [k, v] of Object.entries(saved)) {
+            const codeOwned = CODE_OWNED.has(k) && !(portalWhereWhen && !['id', 'slug', 'type', 'category'].includes(k));
+            if (!codeOwned && filled(v)) merged[k] = v;
+          }
           // The loader's stock photo is a placeholder, not a real banner.
           if (String(saved.image || '').includes('images.unsplash.com')) merged.image = seed.image;
           // A saved presenter left without a logo or bio keeps the one in code.

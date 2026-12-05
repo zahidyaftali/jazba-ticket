@@ -259,6 +259,26 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     // (e.g. co-presented and billed as Jazba Entertainment): keep that name,
     // logo and bio as they are. New events and events already under this
     // organiser's own name take the profile's current details.
+    // Where / when changed in this editor: the display texts follow, and the
+    // site then shows these values even for an event that is also in code.
+    const fullDateText = form.isoDate ? `${d} ${MONTHS_LONG[m - 1]} ${y}` : "";
+    const whereWhen = {
+      fullDate: fullDateText,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      venue: form.venue.trim(),
+      city: form.city.trim(),
+      country: form.country.trim(),
+    };
+    const movedOrRetimed =
+      !!existing && (Object.keys(whereWhen) as (keyof typeof whereWhen)[]).some((k) => String(existing[k] ?? "") !== String(whereWhen[k] ?? ""));
+    const display = movedOrRetimed
+      ? {
+          location: [whereWhen.venue, whereWhen.city].filter(Boolean).join(", "),
+          time: whereWhen.startTime ? (whereWhen.endTime ? `${whereWhen.startTime} to ${whereWhen.endTime}` : whereWhen.startTime) : "",
+          whereWhenEditedAt: new Date().toISOString(),
+        }
+      : {};
     const ownName = !existing?.organizerName || looseName(existing.organizerName) === looseName(org.companyName);
     const presenter = ownName
       ? { organizerName: org.companyName, organizerImage: org.logoUrl || "", organizerBio: String(org.description || "").slice(0, 400) }
@@ -281,6 +301,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       country: form.country.trim(),
       venueInfo: { mapUrl: form.mapUrl.trim(), transport: existing?.venueInfo?.transport || [], parking: existing?.venueInfo?.parking || [] },
       ...tickets,
+      ...display,
       lineup: form.lineup.filter((l) => l.name.trim()),
       faqs: form.faqs.filter((f) => f.question.trim()),
       organizerId: orgUid,
