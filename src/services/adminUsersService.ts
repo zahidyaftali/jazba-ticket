@@ -142,7 +142,7 @@ export async function updateOrganizerLogin(input: {
 }
 
 /** Give an organiser profile that has no login one (full admins). Returns its new id. */
-export async function addOrganizerLogin(input: { organizerId: string; email: string; password: string }): Promise<{ organizerId: string; email: string }> {
+export async function addOrganizerLogin(input: { organizerId: string; email: string; password: string }): Promise<{ organizerId: string; email: string; reused?: boolean }> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
   let res: Response;

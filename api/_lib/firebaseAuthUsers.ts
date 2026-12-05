@@ -142,7 +142,7 @@ export async function listAuthUsers(sa: ServiceAccount): Promise<AuthUserInfo[]>
 
 // ── Door staff logins (made by an admin in the portal) ─────────────────────
 
-async function accountsCall(sa: ServiceAccount, action: '' | ':update' | ':delete', body: Record<string, unknown>): Promise<any> {
+async function accountsCall(sa: ServiceAccount, action: '' | ':update' | ':delete' | ':lookup', body: Record<string, unknown>): Promise<any> {
   const token = await serviceAccountToken(sa);
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/accounts${action}`, {
     method: 'POST',
@@ -190,4 +190,10 @@ export async function deleteAuthUser(sa: ServiceAccount, uid: string): Promise<v
 /** Change a login's email (the address it signs in with). */
 export async function setAuthEmail(sa: ServiceAccount, uid: string, email: string): Promise<void> {
   await accountsCall(sa, ':update', { localId: uid, email, emailVerified: true });
+}
+
+/** The uid of the login with this email, or '' when there is none. */
+export async function findAuthUserByEmail(sa: ServiceAccount, email: string): Promise<string> {
+  const data = await accountsCall(sa, ':lookup', { email: [email] });
+  return String(data?.users?.[0]?.localId || '');
 }

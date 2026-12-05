@@ -1,7 +1,7 @@
 // The .js extension is required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
 import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, type AdminPermission } from '../_lib/adminAuth.js';
-import { createAuthUser, deleteAuthUser, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
+import { createAuthUser, deleteAuthUser, findAuthUserByEmail, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, deleteDocument, getDocument, patchDocument, queryDocuments } from '../_lib/firestoreAdmin.js';
 
 // Vercel serverless function: POST /api/admin-users. Full admins only.
@@ -165,30 +165,54 @@ export default async function handler(req: any, res: any) {
       const companyName = String(org.companyName || '').slice(0, 120);
       const contactName = String(org.contactName || '').slice(0, 120);
 
-      let uid: string;
-      try {
-        uid = await createAuthUser(sa, email, password, contactName || companyName);
-      } catch (err) {
-        if (err instanceof HttpError && err.status === 409) {
-          throw new HttpError('This email already has a Jazba account. Use a different email for the organiser login.', 409);
+      // The email may already have a Jazba login (made earlier for this
+      // organiser, or a customer sign-up): use that login and give it this
+      // password, rather than refusing. Admin, staff and artist logins are
+      // never turned into an organiser.
+      let uid = await findAuthUserByEmail(sa, email);
+      const reused = !!uid;
+      if (reused) {
+        if (email === BOOTSTRAP_ADMIN_EMAIL) throw new HttpError('That is the owner’s admin login. Use a different email for the organiser.', 409);
+        const existingUser = await getDocument(sa, `users/${uid}`);
+        const role = String(existingUser?.role || 'user');
+        if (!['user', 'organizer'].includes(role)) {
+          throw new HttpError(`This email belongs to a Jazba ${role === 'manager' ? 'limited admin' : role} login. Use a different email for the organiser.`, 409);
         }
-        throw err;
+        const otherProfile = await getDocument(sa, `organizers/${uid}`);
+        if (otherProfile && otherProfile.userId === uid && String(otherProfile.companyName || '') && String(otherProfile.companyName) !== companyName && otherProfile.status === 'approved') {
+          throw new HttpError(`This email is already the login of another organiser (${otherProfile.companyName}). Use a different email.`, 409);
+        }
+        await setAuthPassword(sa, uid, password);
+      } else {
+        uid = await createAuthUser(sa, email, password, contactName || companyName);
       }
       const now = new Date().toISOString();
       const { id: _id, ...profile } = org;
       try {
-        await createDocuments(sa, [
-          {
-            path: `users/${uid}`,
-            data: { uid, email, name: (contactName || companyName).slice(0, 80), phone: String(org.phone || ''), role: 'organizer', status: 'active', createdAt: now },
-          },
-          {
-            path: `organizers/${uid}`,
-            data: { ...profile, id: uid, userId: uid, email: String(org.email || '') || email, status: 'approved', updatedAt: now, reviewedAt: String(org.reviewedAt || now) },
-          },
-        ]);
+        // Update-or-create: the reused login may already have these documents.
+        const existingUser = reused ? await getDocument(sa, `users/${uid}`) : null;
+        await patchDocument(sa, `users/${uid}`, {
+          uid,
+          email,
+          name: String(existingUser?.name || '') || (contactName || companyName).slice(0, 80),
+          phone: String(existingUser?.phone || '') || String(org.phone || ''),
+          role: 'organizer',
+          status: 'active',
+          createdAt: String(existingUser?.createdAt || '') || now,
+          updatedAt: now,
+        });
+        await patchDocument(sa, `organizers/${uid}`, {
+          ...profile,
+          id: uid,
+          userId: uid,
+          email: String(org.email || '') || email,
+          status: 'approved',
+          createdAt: String(org.createdAt || '') || now,
+          updatedAt: now,
+          reviewedAt: String(org.reviewedAt || '') || now,
+        });
       } catch (err) {
-        await deleteAuthUser(sa, uid).catch(() => undefined);
+        if (!reused) await deleteAuthUser(sa, uid).catch(() => undefined);
         console.error('admin-users: organiser login not saved:', (err as Error)?.message || err);
         throw new HttpError('Could not save the organiser login. Try again.', 502);
       }
@@ -196,14 +220,18 @@ export default async function handler(req: any, res: any) {
       const priv = await getDocument(sa, `organizerPrivate/${oldId}`).catch(() => null);
       if (priv) {
         const { id: _pid, ...rest } = priv;
-        await createDocuments(sa, [{ path: `organizerPrivate/${uid}`, data: rest }]).catch(() => undefined);
-        await deleteDocument(sa, `organizerPrivate/${oldId}`).catch(() => undefined);
+        try {
+          await patchDocument(sa, `organizerPrivate/${uid}`, rest);
+          await deleteDocument(sa, `organizerPrivate/${oldId}`);
+        } catch {
+          /* keep the old copy if the move failed */
+        }
       }
       const owned = await queryDocuments(sa, 'events', [{ field: 'organizerId', op: 'EQUAL', value: oldId }]).catch(() => []);
       for (const e of owned) await patchDocument(sa, `events/${e.id}`, { organizerId: uid, updatedAt: now }).catch(() => undefined);
-      await deleteDocument(sa, `organizers/${oldId}`);
+      if (uid !== oldId) await deleteDocument(sa, `organizers/${oldId}`);
       console.log(`Organiser ${companyName} given a login (${email}) by ${admin.email}; profile ${oldId} → ${uid}.`);
-      res.status(200).json({ ok: true, organizerId: uid, email, companyName });
+      res.status(200).json({ ok: true, organizerId: uid, email, companyName, reused });
       return;
     }
 

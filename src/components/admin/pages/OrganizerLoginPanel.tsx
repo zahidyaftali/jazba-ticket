@@ -274,12 +274,12 @@ export function OrganizerSignInPanel({ org }: { org: OrganizerProfile }) {
   const signInUrl = `${window.location.origin}/organizer`;
 
   const create = async () => {
-    if (!window.confirm(`Create a login for ${org.companyName} with ${email.trim() || "this email"}? They can then sign in at ${signInUrl}.`)) return;
+    if (!window.confirm(`Set up the login for ${org.companyName} with ${email.trim() || "this email"}? If that email already has a Jazba login it is connected to this organiser and given this password. They sign in at ${signInUrl}.`)) return;
     setSaving(true);
     try {
       const r = await addOrganizerLogin({ organizerId: org.id!, email: email.trim(), password });
       setMade({ organizerId: r.organizerId, email: r.email, password });
-      notify(`Login created for ${org.companyName}.`);
+      notify(r.reused ? `The existing login for ${r.email} is now ${org.companyName}'s organiser login, with the new password.` : `Login created for ${org.companyName}.`);
     } catch (err) {
       fail((err as Error).message);
     } finally {
