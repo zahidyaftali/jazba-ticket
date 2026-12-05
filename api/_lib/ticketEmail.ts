@@ -4,7 +4,7 @@
 import QRCode from 'qrcode';
 import pdfLib from 'pdf-lib';
 import { sendEmail, escapeHtml, type MailConfig, type SendEmailInput, EMAIL_RE } from './sendEmail.js';
-import { HttpError, verifyAdmin } from './adminAuth.js';
+import { HttpError, verifyPermission } from './adminAuth.js';
 import { LOGO_PNG_BASE64, LOGO_SIZE, MARK_PNG_BASE64 } from './ticketAssets.js';
 
 const {
@@ -439,7 +439,7 @@ export async function ticketAttachments(t: TicketFields): Promise<{ pdf: Attachm
 
 /** Admin: email the ticket — logo + QR inline, the PDF ticket attached. */
 export async function sendTicketEmail(mail: MailConfig, body: TicketEmailBody): Promise<void> {
-  await verifyAdmin(str(body.idToken, 4096), 'Only admins can send tickets.');
+  await verifyPermission(str(body.idToken, 4096), 'tickets', 'Only admins can send tickets.');
   const t = parseTicket(body, true);
   const { to, subject, html } = buildTicketEmail(t);
   const { pdf, inline } = await ticketAttachments(t);
@@ -448,7 +448,7 @@ export async function sendTicketEmail(mail: MailConfig, body: TicketEmailBody): 
 
 /** Admin: the ticket as a PDF file, for "Download PDF" in the portal. */
 export async function ticketPdfForAdmin(body: TicketEmailBody): Promise<{ bytes: Uint8Array; filename: string }> {
-  await verifyAdmin(str(body.idToken, 4096), 'Only admins can send tickets.');
+  await verifyPermission(str(body.idToken, 4096), 'tickets', 'Only admins can send tickets.');
   const t = parseTicket(body, false);
   return { bytes: await buildTicketPdf(t), filename: ticketFilename(t) };
 }

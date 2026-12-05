@@ -19,12 +19,19 @@ export class HttpError extends Error {
   }
 }
 
+/** What a limited admin ("manager") may be given. Same list as
+ *  src/adminAccess.ts and firestore.rules → can(). */
+export const ADMIN_PERMISSIONS = ['events', 'artists', 'media', 'tickets', 'door-staff'] as const;
+export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
+
 export interface Account {
   uid: string;
   email: string;
-  /** 'admin' | 'organizer' | 'artist' | 'user' — '' when the profile can't be read. */
+  /** 'admin' | 'manager' | 'organizer' | 'artist' | 'user' — '' when the profile can't be read. */
   role: string;
   isAdmin: boolean;
+  /** A manager's areas (empty for everyone else). Full admins can do all of them. */
+  permissions: AdminPermission[];
   /** An approved organiser (the role is given on approval, taken away on suspension). */
   isOrganizer: boolean;
 }
@@ -41,7 +48,7 @@ export async function verifyAccount(idToken: string, signInMessage = 'Please sig
   const user = data?.users?.[0];
   if (!lookup.ok || !user?.localId) throw new HttpError(signInMessage, 401);
   const email = String(user.email || '').toLowerCase();
-  if (email === BOOTSTRAP_ADMIN_EMAIL) return { uid: user.localId, email, role: 'admin', isAdmin: true, isOrganizer: false };
+  if (email === BOOTSTRAP_ADMIN_EMAIL) return { uid: user.localId, email, role: 'admin', isAdmin: true, isOrganizer: false, permissions: [] };
 
   // Read the caller's own profile as the caller — security rules allow that.
   const url =
@@ -52,7 +59,26 @@ export async function verifyAccount(idToken: string, signInMessage = 'Please sig
   const profile: any = await res.json().catch(() => ({}));
   const role = res.ok ? String(profile?.fields?.role?.stringValue || '') : '';
   const active = res.ok && profile?.fields?.status?.stringValue !== 'suspended';
-  return { uid: user.localId, email, role, isAdmin: active && role === 'admin', isOrganizer: active && role === 'organizer' };
+  const listed: any[] = profile?.fields?.permissions?.arrayValue?.values || [];
+  const granted = new Set(listed.map((v) => v?.stringValue));
+  const permissions = active && role === 'manager' ? ADMIN_PERMISSIONS.filter((p) => granted.has(p)) : [];
+  return { uid: user.localId, email, role, isAdmin: active && role === 'admin', isOrganizer: active && role === 'organizer', permissions };
+}
+
+/** Full admins can do everything; a manager only what they were given. */
+export function hasPermission(account: Account, permission: AdminPermission): boolean {
+  return account.isAdmin || account.permissions.includes(permission);
+}
+
+/** Verify a Firebase ID token and confirm a full admin, or a manager with this permission. */
+export async function verifyPermission(
+  idToken: string,
+  permission: AdminPermission,
+  forbiddenMessage = 'Your account doesn’t have access to that.',
+): Promise<Account> {
+  const account = await verifyAccount(idToken, 'Please sign in to the admin portal again.');
+  if (!hasPermission(account, permission)) throw new HttpError(forbiddenMessage, 403);
+  return account;
 }
 
 /** Verify a Firebase ID token and confirm the account is an admin. */

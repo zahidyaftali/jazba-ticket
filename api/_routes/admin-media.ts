@@ -2,7 +2,7 @@
 // Body: { idToken, action: 'list' | 'upload' | 'delete', ... }. The image
 // library — see api/_lib/mediaLibrary.ts. Admins see and manage every image;
 // an approved organiser only their own folder.
-import { HttpError, verifyAccount } from '../_lib/adminAuth.js';
+import { HttpError, hasPermission, verifyAccount } from '../_lib/adminAuth.js';
 import { deleteMedia, listMedia, mediaConfigured, uploadMedia } from '../_lib/mediaLibrary.js';
 
 export default async function handler(req: any, res: any) {
@@ -14,10 +14,16 @@ export default async function handler(req: any, res: any) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const caller = await verifyAccount(typeof body.idToken === 'string' ? body.idToken : '');
-    if (!caller.isAdmin && !caller.isOrganizer) throw new HttpError('Only admins and approved organisers can upload images.', 403);
+    // Managers who edit events or artists need the library for their image fields.
+    const isManager = !caller.isAdmin && ['media', 'events', 'artists'].some((p) => hasPermission(caller, p as 'media'));
+    if (!caller.isAdmin && !isManager && !caller.isOrganizer) throw new HttpError('Only admins and approved organisers can upload images.', 403);
+    // Removing images from the shared library takes full admin or Media access.
+    if (body.action === 'delete' && isManager && !hasPermission(caller, 'media')) {
+      throw new HttpError('Your account can add images but not remove them from the library.', 403);
+    }
     // An admin inside an organiser's portal works in that organiser's folder.
     const actingFor = caller.isAdmin && typeof body.organizerId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(body.organizerId) ? body.organizerId : '';
-    const owner = caller.isAdmin ? actingFor || undefined : caller.uid;
+    const owner = caller.isAdmin ? actingFor || undefined : isManager ? undefined : caller.uid;
     if (!mediaConfigured(process.env)) {
       res.status(200).json({ configured: false, items: [] });
       return;

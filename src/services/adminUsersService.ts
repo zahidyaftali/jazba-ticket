@@ -40,14 +40,15 @@ export async function fetchAuthUsers(): Promise<AuthUsersResult> {
   }
 }
 
-/** Admin: create an email + password account with the Admin or Customer
- *  role. Throws with a message to show when it can't. */
+/** Admin: create an email + password account: full admin, limited admin
+ *  (role "manager" + permissions) or customer. Throws a message to show. */
 export async function createAccount(input: {
   name: string;
   email: string;
   password: string;
-  role: 'admin' | 'user';
-}): Promise<{ uid: string; email: string; name: string; role: string }> {
+  role: 'admin' | 'manager' | 'user';
+  permissions?: string[];
+}): Promise<{ uid: string; email: string; name: string; role: string; permissions?: string[] }> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
   let res: Response;
@@ -63,6 +64,25 @@ export async function createAccount(input: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not create the account. Please try again.');
   return data;
+}
+
+/** Admin: change an account's access — full admin, limited admin
+ *  ('manager' + permissions) or customer. Checked again on the server. */
+export async function setAccountAccess(uid: string, access: { role: 'admin' | 'manager' | 'user'; permissions: string[] }): Promise<void> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'set-access', uid, ...access, idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not change access. Please try again.');
 }
 
 /** A random password that's easy to read out, e.g. "jazba-7K3M-9QX2-H4PD". */

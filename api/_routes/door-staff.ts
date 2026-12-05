@@ -1,6 +1,6 @@
 // The .js extensions are required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
-import { HttpError, verifyAdmin } from '../_lib/adminAuth.js';
+import { HttpError, verifyPermission } from '../_lib/adminAuth.js';
 import { createAuthUser, deleteAuthUser, serviceAccountFromEnv, setAuthPassword, type ServiceAccount } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, deleteDocument, getDocument } from '../_lib/firestoreAdmin.js';
 
@@ -49,7 +49,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const admin = await verifyAdmin(typeof body.idToken === 'string' ? body.idToken : '', 'Only admins can manage door staff.');
+    const admin = await verifyPermission(typeof body.idToken === 'string' ? body.idToken : '', 'door-staff', 'Only admins can manage door staff.');
     const sa = serviceAccountFromEnv(process.env);
     if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so logins can’t be managed.', 500);
 

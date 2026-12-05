@@ -19,8 +19,11 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
-  /** 'staff' = door staff: Jazba Scan check-in only. */
-  role: 'admin' | 'organizer' | 'artist' | 'staff' | 'user';
+  /** 'staff' = door staff: Jazba Scan check-in only. 'manager' = a limited
+   *  admin who can manage only the areas in `permissions` (src/adminAccess.ts). */
+  role: 'admin' | 'manager' | 'organizer' | 'artist' | 'staff' | 'user';
+  /** A manager's admin areas, e.g. ['events', 'artists', 'media']. */
+  permissions?: string[];
   profileImage?: string;
   createdAt: string;
   status: 'active' | 'suspended';

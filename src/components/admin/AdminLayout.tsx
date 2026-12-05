@@ -88,7 +88,7 @@ const SUB_TITLES: Record<string, string> = {
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, clients, cardPayments } =
+  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, clients, cardPayments, canOpen } =
     useAdmin();
   const [collapsed, setCollapsed] = useState(readCollapsedPref);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -187,6 +187,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { heading: "Account", items: [{ id: "settings", label: "Account settings", icon: Settings, to: "/admin/settings" }] },
   ];
 
+  // Limited admins only see the sections they can open (src/adminAccess.ts).
+  const visibleNav = nav
+    .map((group) => ({ ...group, items: group.items.filter((item) => canOpen(item.id)) }))
+    .filter((group) => group.items.length > 0);
+
   const currentPath = `/admin${route.section === "dashboard" ? "" : `/${route.section}`}${route.sub ? `/${route.sub}` : ""}`;
   const isChildActive = (to: string) => currentPath === to;
 
@@ -199,7 +204,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const renderNav = (isCollapsed: boolean) => (
     <nav className={`flex-1 py-3 ${isCollapsed ? "overflow-visible" : "overflow-y-auto"}`}>
-      {nav.map((group, gi) => (
+      {visibleNav.map((group, gi) => (
         <div key={gi} className={gi > 0 ? "mt-4" : ""}>
           {group.heading &&
             (isCollapsed ? (

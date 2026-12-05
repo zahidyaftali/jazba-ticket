@@ -55,6 +55,14 @@ service cloud.firestore {
       return isBootstrappedAdmin() || hasRole('admin');
     }
 
+    // A limited admin ("manager"): only the areas listed in their profile's
+    // permissions — 'events', 'artists', 'media', 'tickets', 'door-staff'.
+    // Same list as src/adminAccess.ts and api/_lib/adminAuth.ts.
+    function can(permission) {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return hasRole('manager') && permission in get(path).data.get('permissions', []);
+    }
+
     function isOrganizer() {
       return hasRole('organizer');
     }
@@ -80,17 +88,18 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'email', 'name', 'role', 'status', 'createdAt'])
-        && data.keys().size() <= 10
+        && data.keys().size() <= 11
         && data.uid is string && data.uid.size() <= 128 && data.uid == request.auth.uid
         && data.email is string && data.email.size() <= 128
         && data.name is string && data.name.size() <= 128
-        && data.role is string && (data.role == 'admin' || data.role == 'organizer' || data.role == 'artist' || data.role == 'staff' || data.role == 'user')
+        && data.role is string && (data.role == 'admin' || data.role == 'manager' || data.role == 'organizer' || data.role == 'artist' || data.role == 'staff' || data.role == 'user')
         && data.status is string && (data.status == 'active' || data.status == 'suspended')
         && data.createdAt is string && data.createdAt.size() <= 64
         && (!data.keys().hasAny(['phone']) || (data.phone is string && data.phone.size() <= 32))
         && (!data.keys().hasAny(['profileImage']) || (data.profileImage is string && data.profileImage.size() <= 512))
         && (!data.keys().hasAny(['city']) || (data.city is string && data.city.size() <= 64))
-        && (!data.keys().hasAny(['updatedAt']) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+        && (!data.keys().hasAny(['updatedAt']) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!data.keys().hasAny(['permissions']) || (data.permissions is list && data.permissions.size() <= 10));
     }
 
     // ── Accounts ────────────────────────────────────────────────────────
@@ -98,7 +107,7 @@ service cloud.firestore {
     // them. People can edit their own profile, but never their own role or
     // suspension.
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
+      allow read: if isOwner(userId) || isAdmin() || can('tickets') || can('door-staff');
       allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming())
         && (incoming().role == 'user' || isBootstrappedAdmin())
         && incoming().status == 'active';
@@ -106,6 +115,11 @@ service cloud.firestore {
         isOwner(userId) && isValidUser(incoming())
         && incoming().role == existing().role
         && incoming().status == existing().status
+        && incoming().get('permissions', []) == existing().get('permissions', [])
+      ) || (
+        // Door staff managers can suspend and reactivate gate logins only.
+        can('door-staff') && existing().role == 'staff'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
       );
       allow delete: if isAdmin();
     }
@@ -142,9 +156,9 @@ service cloud.firestore {
     // An application in review, rejected or paused is seen only by its
     // owner and admins. Private details live in organizerPrivate.
     match /organizers/{organizerId} {
-      allow get: if resource.data.get('status', 'approved') == 'approved' || isAdmin()
+      allow get: if resource.data.get('status', 'approved') == 'approved' || isAdmin() || can('events')
         || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow list: if resource.data.status == 'approved' || isAdmin()
+      allow list: if resource.data.status == 'approved' || isAdmin() || can('events')
         || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isValidId(organizerId) && (isAdmin() || (
         isOwner(organizerId) && isValidOrganizer(incoming())
@@ -170,9 +184,9 @@ service cloud.firestore {
 
     match /artists/{artistId} {
       allow read: if true;
-      allow create: if isValidId(artistId) && (isAdmin() || (isArtist() && incoming().userId == request.auth.uid));
-      allow update: if isValidId(artistId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId));
-      allow delete: if isAdmin();
+      allow create: if isValidId(artistId) && (isAdmin() || can('artists') || (isArtist() && incoming().userId == request.auth.uid));
+      allow update: if isValidId(artistId) && (isAdmin() || can('artists') || (isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId));
+      allow delete: if isAdmin() || can('artists');
     }
 
     // Organisers manage only their own events, and only an admin can put
@@ -193,16 +207,16 @@ service cloud.firestore {
       // Events on sale are public; drafts and events in review are seen
       // only by their organiser and admins (queries must ask for
       // status == 'published', or for the organiser's own events).
-      allow get: if resource.data.get('status', '') == 'published' || isAdmin()
+      allow get: if resource.data.get('status', '') == 'published' || isAdmin() || can('events')
         || (isSignedIn() && resource.data.get('organizerId', '') == request.auth.uid);
-      allow list: if resource.data.status == 'published' || isAdmin()
+      allow list: if resource.data.status == 'published' || isAdmin() || can('events')
         || (isSignedIn() && resource.data.organizerId == request.auth.uid);
-      allow create: if isValidId(eventId) && (isAdmin() || (
+      allow create: if isValidId(eventId) && (isAdmin() || can('events') || (
         isOrganizer() && incoming().organizerId == request.auth.uid
         && incoming().status in ['draft', 'pending']
         && isValidOrganizerEvent(incoming())
       ));
-      allow update: if isValidId(eventId) && (isAdmin() || (
+      allow update: if isValidId(eventId) && (isAdmin() || can('events') || (
         isOrganizer() && existing().organizerId == request.auth.uid
         && incoming().organizerId == existing().organizerId
         && (incoming().status == existing().status || incoming().status in ['draft', 'pending'])
@@ -213,7 +227,7 @@ service cloud.firestore {
         && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200
         && incoming().get('ticketOptions', []) is list && incoming().get('ticketOptions', []).size() <= 30
       ));
-      allow delete: if isAdmin() || (
+      allow delete: if isAdmin() || can('events') || (
         isOrganizer() && existing().organizerId == request.auth.uid
         && existing().get('status', 'draft') in ['draft', 'pending']
         && existing().get('everPublished', false) == false
@@ -227,10 +241,10 @@ service cloud.firestore {
     // a ticket up at the gate) and check people in — see isDoorCheckIn().
     // Their queries must name the event (where eventId == …).
     match /bookings/{bookingId} {
-      allow get: if isValidId(bookingId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isDoorStaffFor(resource.data.eventId));
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isDoorStaffFor(resource.data.eventId));
-      allow create, update: if isValidId(bookingId) && isAdmin();
-      allow delete: if isAdmin();
+      allow get: if isValidId(bookingId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || can('tickets') || isDoorStaffFor(resource.data.eventId));
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || can('tickets') || isDoorStaffFor(resource.data.eventId));
+      allow create, update: if isValidId(bookingId) && (isAdmin() || can('tickets'));
+      allow delete: if isAdmin() || can('tickets');
     }
 
     // A door check-in: more people in on an active pass of a paid, not
@@ -264,26 +278,26 @@ service cloud.firestore {
     }
 
     match /tickets/{ticketId} {
-      allow get: if isValidId(ticketId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isDoorStaffFor(resource.data.eventId));
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isDoorStaffFor(resource.data.eventId));
-      allow create: if isValidId(ticketId) && isAdmin();
-      allow update: if isValidId(ticketId) && (isAdmin() || isDoorCheckIn());
-      allow delete: if isAdmin();
+      allow get: if isValidId(ticketId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || can('tickets') || isDoorStaffFor(resource.data.eventId));
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || can('tickets') || isDoorStaffFor(resource.data.eventId));
+      allow create: if isValidId(ticketId) && (isAdmin() || can('tickets'));
+      allow update: if isValidId(ticketId) && (isAdmin() || can('tickets') || isDoorCheckIn());
+      allow delete: if isAdmin() || can('tickets');
     }
 
     // Which events each door staff login may check tickets for. Only admins
     // set it; a staff login can read its own.
     match /doorStaff/{staffId} {
-      allow get: if isOwner(staffId) || isAdmin();
-      allow list: if isAdmin();
-      allow create, update: if isValidId(staffId) && isAdmin()
+      allow get: if isOwner(staffId) || isAdmin() || can('door-staff');
+      allow list: if isAdmin() || can('door-staff');
+      allow create, update: if isValidId(staffId) && (isAdmin() || can('door-staff'))
         && incoming().keys().hasOnly(['uid', 'events', 'updatedAt', 'updatedBy', 'ownerId'])
         && incoming().events is list && incoming().events.size() <= 50;
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || can('door-staff');
     }
 
     match /payments/{paymentId} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || can('tickets'));
       allow create, update: if isValidId(paymentId) && isAdmin();
       allow delete: if isAdmin();
     }

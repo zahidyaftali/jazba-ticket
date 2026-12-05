@@ -3,6 +3,7 @@ import { Lock, Mail, AlertCircle, Loader2 } from 'lucide-react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, auth, User } from '../firebase';
 import { isUserBootstrappedAdmin, getUserProfile, syncAccountProfile } from '../services/backendService';
 import AdminHub from './AdminHub';
+import { cleanPermissions } from '../adminAccess';
 import brandMark from '../../assets/images/Favicon.png';
 
 type AuthStage = 'checking' | 'signed-out' | 'denied' | 'granted';
@@ -23,8 +24,10 @@ export default function AdminPortal() {
       try {
         const profile = await getUserProfile(user.uid);
         const role = profile?.role || '';
+        // Full admins, and limited admins ("managers") with at least one area.
         const isAdmin = isUserBootstrappedAdmin(user.email) || role === 'admin';
-        if (isAdmin) {
+        const isManager = role === 'manager' && profile?.status !== 'suspended' && cleanPermissions(profile?.permissions).length > 0;
+        if (isAdmin || isManager) {
           syncAccountProfile(user);
           setStage('granted');
         } else {

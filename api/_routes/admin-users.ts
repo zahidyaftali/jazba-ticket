@@ -1,23 +1,38 @@
 // The .js extension is required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
-import { HttpError, verifyAdmin } from '../_lib/adminAuth.js';
+import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, type AdminPermission } from '../_lib/adminAuth.js';
 import { createAuthUser, deleteAuthUser, listAuthUsers, serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
-import { createDocuments } from '../_lib/firestoreAdmin.js';
+import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAdmin.js';
 
-// Vercel serverless function: POST /api/admin-users
+// Vercel serverless function: POST /api/admin-users. Full admins only.
 // Body: { idToken }                                   → list sign-in accounts
-//     | { idToken, action: 'create', name, email, password, role }
-// Admin-only.
+//     | { idToken, action: 'create', name, email, password, role, permissions? }
+//     | { idToken, action: 'set-access', uid, role, permissions? }
 // - List: every sign-in account's email and sign-in method from Firebase
-//   Authentication, so the admin portal can show emails for Google /
-//   Facebook accounts whose profiles were saved without one. Answers
+//   Authentication, so the portal can show emails for Google / Facebook
+//   accounts whose profiles were saved without one. Answers
 //   { configured: false } until FIREBASE_SERVICE_ACCOUNT is set.
-// - Create: a new email + password account with the 'admin' or 'user' role
-//   and its users/<uid> profile. Door staff have their own route
-//   (door-staff.ts); organisers and artists sign up and are approved.
+// - Create: a new email + password account and its users/<uid> profile.
+// - Set access: change an existing account between Full admin, a limited
+//   admin ('manager' + permissions) and Customer.
+// Roles: 'admin' (full), 'manager' (only the listed permissions — see
+// src/adminAccess.ts), 'user' (customer). Door staff have their own route
+// (door-staff.ts); organisers and artists sign up and are approved.
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CREATABLE_ROLES = new Set(['admin', 'user']);
+const UID_RE = /^[A-Za-z0-9]{1,128}$/;
+const ACCESS_ROLES = new Set(['admin', 'manager', 'user']);
+const BOOTSTRAP_ADMIN_EMAIL = 'zahidyaftali999@gmail.com';
+
+/** The role and permissions to save, checked. A manager needs at least one area. */
+function accessFrom(body: any): { role: 'admin' | 'manager' | 'user'; permissions: AdminPermission[] } {
+  const role = String(body.role || '');
+  if (!ACCESS_ROLES.has(role)) throw new HttpError('Choose an access level.');
+  const asked = new Set(Array.isArray(body.permissions) ? body.permissions : []);
+  const permissions = role === 'manager' ? ADMIN_PERMISSIONS.filter((p) => asked.has(p)) : [];
+  if (role === 'manager' && permissions.length === 0) throw new HttpError('Pick at least one area they can manage.');
+  return { role: role as 'admin' | 'manager' | 'user', permissions };
+}
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -27,34 +42,40 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const idToken = typeof body.idToken === 'string' ? body.idToken : '';
 
     if (body.action === 'create') {
-      const admin = await verifyAdmin(typeof body.idToken === 'string' ? body.idToken : '', 'Only admins can add users.');
+      const admin = await verifyAdmin(idToken, 'Only full admins can add users.');
       const sa = serviceAccountFromEnv(process.env);
       if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so accounts can’t be created.', 500);
 
       const name = String(body.name || '').trim().slice(0, 80);
       const email = String(body.email || '').trim().toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
-      const role = String(body.role || 'admin');
       if (!name) throw new HttpError('Enter the person’s name.');
       if (!EMAIL_RE.test(email) || email.length > 128) throw new HttpError('Enter a valid email address.');
       if (password.length < 8) throw new HttpError('The password needs at least 8 characters.');
       if (password.length > 128) throw new HttpError('That password is too long.');
-      if (!CREATABLE_ROLES.has(role)) throw new HttpError('Choose Admin or Customer.');
+      const { role, permissions } = accessFrom(body);
 
       let uid: string;
       try {
         uid = await createAuthUser(sa, email, password, name);
       } catch (err) {
         if (err instanceof HttpError && err.status === 409) {
-          throw new HttpError('This email already has a Jazba account. Find it in the list below and change its role to Admin.', 409);
+          throw new HttpError('This email already has a Jazba account. Find it in the list below and use “Access” to change what it can do.', 409);
         }
         throw err;
       }
       try {
         await createDocuments(sa, [
-          { path: `users/${uid}`, data: { uid, email, name, phone: '', role, status: 'active', createdAt: new Date().toISOString() } },
+          {
+            path: `users/${uid}`,
+            data: {
+              uid, email, name, phone: '', role, status: 'active', createdAt: new Date().toISOString(),
+              ...(role === 'manager' ? { permissions } : {}),
+            },
+          },
         ]);
       } catch (err) {
         // No half-made accounts: without its profile the login has no role.
@@ -62,12 +83,34 @@ export default async function handler(req: any, res: any) {
         console.error('admin-users: profile not saved:', (err as Error)?.message || err);
         throw new HttpError('Could not save the new account. Try again.', 502);
       }
-      console.log(`Account ${email} (role ${role}) created by ${admin.email}.`);
-      res.status(200).json({ ok: true, uid, email, name, role });
+      console.log(`Account ${email} (${role}${permissions.length ? `: ${permissions.join(', ')}` : ''}) created by ${admin.email}.`);
+      res.status(200).json({ ok: true, uid, email, name, role, permissions });
       return;
     }
 
-    await verifyAdmin(typeof body.idToken === 'string' ? body.idToken : '', 'Only admins can see accounts.');
+    if (body.action === 'set-access') {
+      const admin = await verifyAdmin(idToken, 'Only full admins can change access.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server, so access can’t be changed.', 500);
+
+      const uid = String(body.uid || '');
+      if (!UID_RE.test(uid)) throw new HttpError('Unknown account.');
+      if (uid === admin.uid) throw new HttpError('You can’t change your own access. Ask another full admin.', 403);
+      const profile = await getDocument(sa, `users/${uid}`);
+      if (!profile) throw new HttpError('That account has no profile yet.', 404);
+      if (String(profile.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) throw new HttpError('The owner account always keeps full access.', 403);
+      // Organisers, artists and door staff have their own screens.
+      if (!ACCESS_ROLES.has(String(profile.role || 'user'))) {
+        throw new HttpError('Organiser, artist and door staff accounts are managed on their own pages.', 400);
+      }
+      const { role, permissions } = accessFrom(body);
+      await patchDocument(sa, `users/${uid}`, { role, permissions, updatedAt: new Date().toISOString() }, { mustExist: true });
+      console.log(`Access for ${profile.email || uid} set to ${role}${permissions.length ? `: ${permissions.join(', ')}` : ''} by ${admin.email}.`);
+      res.status(200).json({ ok: true, uid, role, permissions });
+      return;
+    }
+
+    await verifyAdmin(idToken, 'Only admins can see accounts.');
     const sa = serviceAccountFromEnv(process.env);
     if (!sa) {
       res.status(200).json({ configured: false, users: [] });

@@ -1,5 +1,5 @@
-import React from "react";
-import { Loader2 } from "lucide-react";
+import React, { useEffect } from "react";
+import { Loader2, Lock } from "lucide-react";
 import TicketPrintSheet from "./TicketPrintSheet";
 import { AdminProvider, useAdmin } from "./admin/AdminContext";
 import AdminLayout from "./admin/AdminLayout";
@@ -30,11 +30,37 @@ export default function AdminHub({ onLogout }: { onLogout: () => void }) {
   );
 }
 
+// Where a limited admin lands instead of the (full-admin-only) Dashboard.
+const FIRST_SECTIONS: { section: string; to: string }[] = [
+  { section: "events", to: "/admin/events" },
+  { section: "artists", to: "/admin/artists" },
+  { section: "tickets", to: "/admin/tickets" },
+  { section: "door-staff", to: "/admin/door-staff" },
+  { section: "media", to: "/admin/media" },
+  { section: "settings", to: "/admin/settings" },
+];
+
 function AdminShell() {
-  const { route, loading, printData } = useAdmin();
+  const { route, loading, printData, access, canOpen, navigate } = useAdmin();
+  const allowed = canOpen(route.section);
+
+  useEffect(() => {
+    if (!access || allowed || route.section !== "dashboard") return;
+    const first = FIRST_SECTIONS.find((s) => canOpen(s.section));
+    if (first) navigate(first.to);
+  }, [access, allowed, route.section, canOpen, navigate]);
 
   let page: React.ReactNode;
-  switch (route.section) {
+  switch (allowed ? route.section : "no-access") {
+    case "no-access":
+      page = (
+        <div className="py-32 text-center max-w-sm mx-auto">
+          <Lock className="w-8 h-8 text-black mx-auto mb-4" />
+          <h1 className="font-display font-bold text-xl">You don't have access to this page</h1>
+          <p className="text-sm text-[#666] mt-2">Your account can only manage some areas of the portal. Ask a full admin if you need more access.</p>
+        </div>
+      );
+      break;
     case "tickets":
       page =
         route.sub === "new" ? (
@@ -87,7 +113,7 @@ function AdminShell() {
 
   return (
     <AdminLayout>
-      {loading ? (
+      {loading || !access ? (
         <div className="py-32 text-center">
           <Loader2 className="w-8 h-8 text-black animate-spin mx-auto mb-3" />
           <p className="text-xs text-[#8a8a8a] tracking-widest font-bold">Loading dashboard data…</p>

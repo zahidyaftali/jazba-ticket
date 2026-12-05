@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Check, Copy, Download, Eye, Loader2, Send, Trash2, UserCheck, UserMinus, UserPlus, Mail, Phone, UserRound, Wand2 } from "lucide-react";
+import { Check, Copy, Download, Eye, Loader2, Send, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, Mail, Phone, UserRound, Wand2 } from "lucide-react";
 import { deleteUserAccount, updateUserRoleAndStatus, UserProfile } from "../../../services/backendService";
-import { createAccount, suggestAccountPassword } from "../../../services/adminUsersService";
+import { createAccount, setAccountAccess, suggestAccountPassword } from "../../../services/adminUsersService";
+import { ACCESS_PRESETS, ADMIN_PERMISSIONS, PERMISSION_LABELS, cleanPermissions, describeAccess, type AdminPermission } from "../../../adminAccess";
 import { useAdmin, Client, byNewest } from "../AdminContext";
 import {
   Avatar,
@@ -34,7 +35,8 @@ import {
 } from "../ui";
 
 const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
+  admin: "Full admin",
+  manager: "Limited admin",
   organizer: "Organiser",
   artist: "Artist",
   staff: "Door staff",
@@ -246,7 +248,7 @@ export function ClientsPage() {
   );
 }
 
-type RoleTab = "all" | "admin" | "organizer" | "artist" | "staff" | "user" | "suspended";
+type RoleTab = "all" | "admin" | "manager" | "organizer" | "artist" | "staff" | "user" | "suspended";
 
 /** Explains missing emails — and the one-time setup that recovers them. */
 function EmailStatusBanner({
@@ -313,25 +315,107 @@ function EmailStatusBanner({
 }
 
 
-/** "Add user": makes an email + password account (Admin or Customer). */
+/** Pick an access level: a preset, or Custom with exact areas. */
+function AccessPicker({
+  presetId,
+  permissions,
+  onChange,
+  allowCustomer = true,
+}: {
+  presetId: string;
+  permissions: AdminPermission[];
+  onChange: (presetId: string, permissions: AdminPermission[]) => void;
+  allowCustomer?: boolean;
+}) {
+  const presets = ACCESS_PRESETS.filter((p) => allowCustomer || p.role !== "user");
+  const preset = ACCESS_PRESETS.find((p) => p.id === presetId);
+  const toggle = (perm: AdminPermission) =>
+    onChange("custom", permissions.includes(perm) ? permissions.filter((p) => p !== perm) : cleanPermissions([...permissions, perm]));
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {presets.map((p) => (
+          <label
+            key={p.id}
+            className={`flex items-start gap-3 p-3 border cursor-pointer transition-colors ${
+              presetId === p.id ? "border-black bg-[#fffbd6]" : "border-[#e4e4e4] hover:border-black"
+            }`}
+          >
+            <input
+              type="radio"
+              name="access-preset"
+              className="mt-0.5 accent-black"
+              checked={presetId === p.id}
+              onChange={() => onChange(p.id, p.id === "custom" ? permissions : p.permissions)}
+            />
+            <span>
+              <span className="block text-sm font-bold">{p.label}</span>
+              <span className="block text-[11px] text-[#666] mt-0.5">{p.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {preset?.role === "manager" && (
+        <div className="border border-[#e4e4e4] p-3">
+          <p className="text-[11px] font-bold text-[#666] mb-2">
+            {presetId === "custom" ? "Areas they can manage" : "Included areas (tick or untick to customise)"}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ADMIN_PERMISSIONS.map((perm) => (
+              <label key={perm} className="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" className="mt-0.5 accent-black" checked={permissions.includes(perm)} onChange={() => toggle(perm)} />
+                <span>
+                  <span className="block text-sm font-bold">{PERMISSION_LABELS[perm].label}</span>
+                  <span className="block text-[11px] text-[#666]">{PERMISSION_LABELS[perm].note}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="text-[10px] text-[#8a8a8a] mt-3">
+            Revenue, payments, organisers and users always stay with full admins.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The role and permissions a picked preset stands for. */
+function accessOf(presetId: string, permissions: AdminPermission[]): { role: "admin" | "manager" | "user"; permissions: AdminPermission[] } {
+  const role = ACCESS_PRESETS.find((p) => p.id === presetId)?.role || "user";
+  return { role, permissions: role === "manager" ? permissions : [] };
+}
+
+/** The preset that matches someone's current access, or Custom. */
+function presetFor(role: string, permissions: AdminPermission[]): string {
+  if (role === "admin") return "full";
+  if (role !== "manager") return "customer";
+  const key = permissions.join(",");
+  return ACCESS_PRESETS.find((p) => p.role === "manager" && p.id !== "custom" && p.permissions.join(",") === key)?.id || "custom";
+}
+
+/** "Add user": makes an email + password account with the chosen access. */
 function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { notify, fail } = useAdmin();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => suggestAccountPassword());
-  const [role, setRole] = useState<"admin" | "user">("admin");
+  const [presetId, setPresetId] = useState("catalogue");
+  const [permissions, setPermissions] = useState<AdminPermission[]>(["events", "artists", "media"]);
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState<{ name: string; email: string; password: string; role: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; email: string; password: string; role: string; permissions: string[] } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (role === "admin" && !window.confirm(`Give ${name || email} full admin access? They'll be able to see and change everything in this portal.`)) return;
+    const access = accessOf(presetId, permissions);
+    if (access.role === "manager" && access.permissions.length === 0) return fail("Pick at least one area they can manage.");
+    if (access.role === "admin" && !window.confirm(`Give ${name || email} full admin access? They'll see and can change everything, including revenue, payments and users.`)) return;
     setSaving(true);
     try {
-      const made = await createAccount({ name: name.trim(), email: email.trim(), password, role });
-      setDone({ name: made.name, email: made.email, password, role: made.role });
-      notify(`${made.role === "admin" ? "Admin" : "Customer"} account created for ${made.email}.`);
+      const made = await createAccount({ name: name.trim(), email: email.trim(), password, ...access });
+      setDone({ name: made.name, email: made.email, password, role: made.role, permissions: made.permissions || [] });
+      notify(`Account created for ${made.email}.`);
       onCreated();
     } catch (err) {
       fail((err as Error).message);
@@ -340,11 +424,12 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
     }
   };
 
-  const signInUrl = `${window.location.origin}${done?.role === "admin" ? "/admin" : "/login"}`;
+  const isStaffAccount = done?.role === "admin" || done?.role === "manager";
+  const signInUrl = `${window.location.origin}${isStaffAccount ? "/admin" : "/login"}`;
   const copyDetails = async () => {
     if (!done) return;
     try {
-      await navigator.clipboard.writeText(`Jazba Tickets${done.role === "admin" ? " admin" : ""} login\nSign in at: ${signInUrl}\nEmail: ${done.email}\nPassword: ${done.password}`);
+      await navigator.clipboard.writeText(`Jazba Tickets${isStaffAccount ? " admin" : ""} login\nSign in at: ${signInUrl}\nEmail: ${done.email}\nPassword: ${done.password}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -361,7 +446,7 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
       >
         <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
           <dt className="text-[#8a8a8a]">Name</dt><dd className="font-bold">{done.name}</dd>
-          <dt className="text-[#8a8a8a]">Access</dt><dd className="font-bold">{done.role === "admin" ? "Admin (full access)" : "Customer"}</dd>
+          <dt className="text-[#8a8a8a]">Access</dt><dd className="font-bold">{describeAccess(done.role, done.permissions) || "Customer"}</dd>
           <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
           <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
           <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
@@ -379,7 +464,7 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
   return (
     <Panel
       title="Add user"
-      sub="Creates an email and password login. Admins can sign in to this portal and manage everything. Customers can sign in to the site and buy tickets."
+      sub="Creates an email and password login with the access you choose."
       className="mb-6"
       action={<button type="button" className={btnOutline} onClick={onClose}>Cancel</button>}
     >
@@ -390,19 +475,16 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
         <Field label="Email" hint="They sign in with this. No email is sent to it.">
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={128} placeholder="name@example.com" className={inputCls} />
         </Field>
-        <Field label="Password" hint="At least 8 characters. You'll see it again after creating the account.">
-          <div className="flex gap-2">
+        <Field label="Password" hint="At least 8 characters. You'll see it again after creating the account." className="sm:col-span-2">
+          <div className="flex gap-2 max-w-md">
             <input value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={128} className={`${inputCls} font-mono`} />
             <button type="button" className={btnOutline} onClick={() => setPassword(suggestAccountPassword())} title="Suggest a new password">
               <Wand2 className="w-4 h-4" /> New
             </button>
           </div>
         </Field>
-        <Field label="Access">
-          <select value={role} onChange={(e) => setRole(e.target.value as "admin" | "user")} className={selectCls}>
-            <option value="admin">Admin: full access to this portal</option>
-            <option value="user">Customer: site account only</option>
-          </select>
+        <Field label="Access" className="sm:col-span-2">
+          <AccessPicker presetId={presetId} permissions={permissions} onChange={(id, perms) => { setPresetId(id); setPermissions(perms); }} />
         </Field>
         <div className="sm:col-span-2">
           <button type="submit" className={btnPrimary} disabled={saving}>
@@ -414,6 +496,46 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
   );
 }
 
+/** Change an existing account's access: full admin, limited admin or customer. */
+function AccessPanel({ user, onClose, onSaved }: { user: UserProfile; onClose: () => void; onSaved: () => void }) {
+  const { notify, fail } = useAdmin();
+  const current = cleanPermissions(user.permissions);
+  const [presetId, setPresetId] = useState(() => presetFor(user.role, current));
+  const [permissions, setPermissions] = useState<AdminPermission[]>(current);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    const access = accessOf(presetId, permissions);
+    if (access.role === "manager" && access.permissions.length === 0) return fail("Pick at least one area they can manage.");
+    if (access.role === "admin" && user.role !== "admin" && !window.confirm(`Give ${user.name || user.email} full admin access?`)) return;
+    setSaving(true);
+    try {
+      await setAccountAccess(user.uid, access);
+      notify(`Access updated for ${user.name || user.email}.`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Panel
+      title={`Access for ${user.name || user.email}`}
+      sub={`Now: ${describeAccess(user.role, user.permissions) || ROLE_LABELS[user.role] || "Customer"}. Changes apply the next time they open the portal.`}
+      className="mb-6"
+      action={<button type="button" className={btnOutline} onClick={onClose}>Cancel</button>}
+    >
+      <AccessPicker presetId={presetId} permissions={permissions} onChange={(id, perms) => { setPresetId(id); setPermissions(perms); }} />
+      <button type="button" className={`${btnPrimary} mt-4`} disabled={saving} onClick={save}>
+        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} Save access
+      </button>
+    </Panel>
+  );
+}
+
 /** Users — registered accounts, roles and access. */
 export function UsersPage() {
   const { data, clients, userEmail, signInMethodsFor, authUserFor, authStatus, authError, admin, notify, fail, reload, fmt, conv, currency } = useAdmin();
@@ -421,6 +543,10 @@ export function UsersPage() {
   const [tab, setTab] = useState<RoleTab>("all");
   const [open, setOpen] = useState<Client | null>(null);
   const [adding, setAdding] = useState(false);
+  const [accessFor, setAccessFor] = useState<UserProfile | null>(null);
+  // Admin, limited admin and customer accounts change access through the
+  // server (it checks a full admin is asking and validates the areas).
+  const accessRoles = ["admin", "manager", "user"];
 
   const statsByUid = useMemo(() => {
     const m = new Map<string, Client>();
@@ -446,6 +572,12 @@ export function UsersPage() {
   const count = (t: RoleTab) => users.filter((u) => inTab(u, t)).length;
 
   const handleRoleChange = async (uid: string, newRole: string, currentStatus: string) => {
+    const target = users.find((u) => u.uid === uid);
+    if (target && newRole === "manager") {
+      setAdding(false);
+      setAccessFor(target);
+      return;
+    }
     try {
       await updateUserRoleAndStatus(uid, newRole, currentStatus || "active");
       notify("User role updated successfully.");
@@ -502,7 +634,7 @@ export function UsersPage() {
               <Download className="w-4 h-4" /> Export CSV
             </button>
             {!adding && (
-              <button type="button" className={btnPrimary} onClick={() => setAdding(true)}>
+              <button type="button" className={btnPrimary} onClick={() => { setAccessFor(null); setAdding(true); }}>
                 <UserPlus className="w-4 h-4" /> Add user
               </button>
             )}
@@ -510,12 +642,18 @@ export function UsersPage() {
         }
       />
       {adding && <AddUserPanel onClose={() => setAdding(false)} onCreated={reload} />}
+      {accessFor && (
+        <React.Fragment key={accessFor.uid}>
+          <AccessPanel user={accessFor} onClose={() => setAccessFor(null)} onSaved={reload} />
+        </React.Fragment>
+      )}
       <EmailStatusBanner status={authStatus} error={authError} missing={missingEmails} blankProfiles={blankProfiles} />
       <div className="bg-white border border-[#e4e4e4]">
         <FilterTabs
           tabs={[
             { id: "all" as RoleTab, label: "All", count: count("all") },
-            { id: "admin" as RoleTab, label: "Admins", count: count("admin") },
+            { id: "admin" as RoleTab, label: "Full admins", count: count("admin") },
+            { id: "manager" as RoleTab, label: "Limited admins", count: count("manager") },
             { id: "organizer" as RoleTab, label: "Organisers", count: count("organizer") },
             { id: "artist" as RoleTab, label: "Artists", count: count("artist") },
             { id: "staff" as RoleTab, label: "Door staff", count: count("staff") },
@@ -616,8 +754,12 @@ export function UsersPage() {
                     <option value="organizer">Organiser</option>
                     <option value="artist">Artist</option>
                     <option value="staff">Door staff (scan only)</option>
-                    <option value="admin">Admin</option>
+                    <option value="manager">Limited admin…</option>
+                    <option value="admin">Full admin</option>
                   </select>
+                  {u.role === "manager" && (
+                    <span className="block text-[11px] text-[#666] mt-1 max-w-[220px]">{describeAccess(u.role, u.permissions)}</span>
+                  )}
                 </td>
                 <td className={tdCls}>
                   <Badge tone={u.status === "suspended" ? "negative" : "positive"}>
@@ -628,6 +770,13 @@ export function UsersPage() {
                   <div className="flex items-center justify-end">
                     <IconButton title="View details" onClick={() => stats && setOpen(stats)} disabled={!stats}>
                       <Eye className="w-4 h-4" />
+                    </IconButton>
+                    <IconButton
+                      title={isMe ? "You can't change your own access" : "Access: full admin, limited admin or customer"}
+                      onClick={() => { setAdding(false); setAccessFor(u); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                      disabled={isMe || !accessRoles.includes(u.role || "user")}
+                    >
+                      <ShieldCheck className="w-4 h-4" />
                     </IconButton>
                     <IconButton
                       title={u.status === "suspended" ? "Activate account" : "Suspend account"}

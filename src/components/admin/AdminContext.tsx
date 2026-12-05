@@ -4,6 +4,9 @@ import {
   getAllUsers,
   getBookings,
   getEvents,
+  getPublishedEvents,
+  getUserProfile,
+  isUserBootstrappedAdmin,
   getAllArtists,
   getAllOrganizers,
   getAllPayments,
@@ -24,6 +27,7 @@ import { EventItem, getEventTimestamp, isPastEvent, passPeople, peoplePerPass, t
 import { SEED_LIVE_EVENTS } from "../../seedLiveEvents";
 import { auth, accountEmail } from "../../firebase";
 import { printWhenReady, type TicketPrintData } from "../TicketPrintSheet";
+import { ADMIN_PERMISSIONS, SECTION_PERMISSION, cleanPermissions, type AdminPermission } from "../../adminAccess";
 import { convertMoney, money } from "./ui";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -114,7 +118,20 @@ interface Toast {
   msg: string;
 }
 
+/** What the signed-in account may do here: everything (full admin), or
+ *  only some areas (a manager — see src/adminAccess.ts). */
+export interface AdminAccess {
+  full: boolean;
+  permissions: AdminPermission[];
+}
+
 interface AdminCtx {
+  /** Null until the signed-in account's profile has been read. */
+  access: AdminAccess | null;
+  /** Can this account do <permission>? Full admins can do everything. */
+  can: (permission: AdminPermission) => boolean;
+  /** Can this account open the portal section <id> (e.g. "events")? */
+  canOpen: (section: string) => boolean;
   data: AdminData;
   loading: boolean;
   refreshing: boolean;
@@ -260,6 +277,28 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
   const [authError, setAuthError] = useState("");
   const authChecked = useRef(false);
   const firstLoad = useRef(true);
+  const [access, setAccess] = useState<AdminAccess | null>(null);
+
+  // ---- access: read our own profile first; everything we load depends on it.
+  useEffect(() => {
+    const me = auth.currentUser;
+    (async () => {
+      const profile = me ? await getUserProfile(me.uid) : null;
+      const full = isUserBootstrappedAdmin(accountEmail(me)) || profile?.role === "admin";
+      setAccess({ full, permissions: full ? [...ADMIN_PERMISSIONS] : cleanPermissions(profile?.permissions) });
+    })();
+  }, []);
+  const can = useCallback((p: AdminPermission) => !!access && (access.full || access.permissions.includes(p)), [access]);
+  const canOpen = useCallback(
+    (section: string) => {
+      if (!access) return false;
+      const need = SECTION_PERMISSION[section] ?? "full";
+      if (need === "any") return true;
+      if (need === "full") return access.full;
+      return access.full || access.permissions.includes(need);
+    },
+    [access],
+  );
   const toastSeq = useRef(0);
 
   // ---- toasts
@@ -296,19 +335,25 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
   }, []);
 
   const reload = useCallback(async () => {
+    if (!access) return;
     if (firstLoad.current) setLoading(true);
     else setRefreshing(true);
+    // A limited admin loads only what their areas need: the database
+    // refuses the rest anyway (firestore.rules → can()).
+    const full = access.full;
+    const has = (p: AdminPermission) => full || access.permissions.includes(p);
+    const none = async <T,>(): Promise<T[]> => [];
     // Stripe is slower than Firestore — it fills in on its own.
-    loadCardPayments();
+    if (full) loadCardPayments();
     try {
       const [users, bookings, events, artists, organizers, payments, tickets] = await Promise.all([
-        getAllUsers(),
-        getBookings(),
-        getEvents(),
+        full || has("tickets") || has("door-staff") ? getAllUsers() : none<UserProfile>(),
+        has("tickets") ? getBookings() : none<Booking>(),
+        has("events") ? getEvents() : getPublishedEvents(),
         getAllArtists(),
-        getAllOrganizers(),
-        getAllPayments(),
-        getTickets(),
+        has("events") ? getAllOrganizers() : none<OrganizerProfile>(),
+        has("tickets") ? getAllPayments() : none<PaymentDetails>(),
+        has("tickets") ? getTickets() : none<TicketPass>(),
       ]);
       setData((d) => ({
         ...d,
@@ -328,12 +373,14 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
       setLoading(false);
       setRefreshing(false);
     }
-  }, [pushToast, loadCardPayments]);
+  }, [pushToast, loadCardPayments, access]);
 
   useEffect(() => {
     reload();
+  }, [reload]);
+  useEffect(() => {
     loadWordPress();
-  }, [reload, loadWordPress]);
+  }, [loadWordPress]);
 
   // Once per visit: organisers' fee, review notes and application notes move
   // off their public profiles into the private store (copied first), and old
@@ -341,21 +388,26 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
   // before the newer security rules hide everything but approved profiles.
   const privacyMoved = useRef(false);
   useEffect(() => {
-    if (loading || privacyMoved.current || !data.organizers.length) return;
+    if (loading || !access?.full || privacyMoved.current || !data.organizers.length) return;
     privacyMoved.current = true;
     migrateOrganizerPrivacy(data.organizers).then(async (moved) => {
       if (!moved) return;
       const organizers = await getAllOrganizers();
       setData((d) => ({ ...d, organizers }));
     });
-  }, [loading, data.organizers]);
+  }, [loading, data.organizers, access]);
 
   // ---- sign-in accounts: real emails + sign-in methods from Firebase Auth.
   // Profiles saved without an email (older Google / Facebook sign-ups) are
   // filled in once, here, so every other screen sees the email too.
   useEffect(() => {
-    if (loading || authChecked.current) return;
+    if (loading || !access || authChecked.current) return;
     authChecked.current = true;
+    // Sign-in account details come from a full-admin-only server route.
+    if (!access.full) {
+      setAuthStatus("not-configured");
+      return;
+    }
     (async () => {
       const result = await fetchAuthUsers();
       if (result.status !== "ready") {
@@ -384,7 +436,7 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
         pushToast("success", `Filled in ${filled.size} missing email${filled.size === 1 ? "" : "s"} from Google / Facebook sign-ins.`);
       }
     })();
-  }, [loading, data.users, pushToast]);
+  }, [loading, data.users, pushToast, access]);
 
   // ---- routing
   useEffect(() => {
@@ -686,6 +738,9 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
   };
 
   const value: AdminCtx = {
+    access,
+    can,
+    canOpen,
     data,
     loading,
     refreshing,

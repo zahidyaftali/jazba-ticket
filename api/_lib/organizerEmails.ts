@@ -1,7 +1,7 @@
 // Emails around organiser sign-ups and event reviews. Every email is built
 // from what's in the database (read with the service account), never from
 // what the browser sends, so nobody can use this to send arbitrary mail.
-import { HttpError, type Account } from './adminAuth.js';
+import { HttpError, hasPermission, type Account } from './adminAuth.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, type DocData } from './firestoreAdmin.js';
 import { escapeHtml, isValidEmail, sendEmail, type MailConfig } from './sendEmail.js';
@@ -151,7 +151,9 @@ export async function sendOrganizerNotice(
     return;
   }
 
-  if (!account.isAdmin) throw new HttpError('Only admins can do that.', 403);
+  // Event reviews can come from an events manager; organiser decisions only from a full admin.
+  const allowed = action === 'event-decision' ? hasPermission(account, 'events') : account.isAdmin;
+  if (!allowed) throw new HttpError('Only admins can do that.', 403);
 
   if (action === 'decision') {
     const organizerId = idParam(body.organizerId);
