@@ -30,17 +30,25 @@ const FIREBASE = {
   databaseId: 'ai-studio-3fd360dc-3f27-4806-97c6-a0dfddc09741',
 };
 
-// Promo codes: the share taken off the order and, when set, the only events
-// and ticket packages (tier ids) the code works on. Must stay identical to
-// PROMO_CODES in src/types.ts.
-export const PROMO_CODES = new Map<string, { rate: number; eventIds?: string[]; tiers?: string[] }>([
-  ['JAZBA18', { rate: 0.18 }],
+// Promo codes: the share taken off the order (or, with pkrOff, a fixed number
+// of rupees off each package) and, when set, the only events and ticket
+// packages (tier ids) the code works on. Must stay identical to PROMO_CODES in
+// src/types.ts.
+export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; eventIds?: string[]; tiers?: string[] }>([
   ['EVENT18', { rate: 0.18 }],
   ['HAMILTON18', { rate: 0.18 }],
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
   // Standard (PKR 3,000) and Standard Group (PKR 11,000) only.
   ['DAKHLAY26', { rate: 0.4, eventIds: ['wp-607', 'wp-700'], tiers: ['standard', 'standard-group'] }],
+  // TYOT – Ten Years of Toshi, Karachi: PKR 500 off every package
+  // (Standard PKR 2,999 → 2,499, Duo PKR 4,999 → 4,499, and so on).
+  ['NAV500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
 ]);
+
+/** Events where only codes made for them work: the site-wide codes above
+ *  (EVENT18, HAMILTON18) give nothing here. Must stay identical to
+ *  OWN_CODES_ONLY in src/types.ts. */
+export const OWN_CODES_ONLY = ['tyot-ten-years-of-toshi-karachi-2026'];
 
 // Timed sales on the listed events, from startsAt until (not including)
 // endsAt. A package is charged the organiser's offer price when the post lists
@@ -73,12 +81,15 @@ export function isSeatedTier(tier: string): boolean {
 }
 
 /** The discount a code gives on an event's package (0.18 = 18%), or 0 when
- *  the code is unknown or doesn't cover that event or package. Same as
+ *  the code is unknown or doesn't cover that event or package. A pkrOff code
+ *  becomes the share those rupees are of the package's price (USD). Same as
  *  promoRate() in src/types.ts. */
-export function promoRate(code: string, eventId: string, tier: string): number {
+export function promoRate(code: string, eventId: string, tier: string, price = 0): number {
   const promo = PROMO_CODES.get(code.trim().toUpperCase());
-  if (!promo || (promo.eventIds && !promo.eventIds.includes(eventId))) return 0;
+  if (!promo) return 0;
+  if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return 0;
   if (promo.tiers && !promo.tiers.includes(tier)) return 0;
+  if (promo.pkrOff) return price > 0 ? Math.min(1, promo.pkrOff / USD_RATES.PKR / price) : 0;
   return promo.rate;
 }
 
@@ -94,7 +105,7 @@ export function orderDiscountRate(
   stored: DbPromo | null = null,
 ): { rate: number; code: string; sale: number } {
   const sale = saleRate(eventId, pricing, now);
-  let codeRate = promoRate(promoCode, eventId, tier);
+  let codeRate = promoRate(promoCode, eventId, tier, pricing.price);
   // An organiser's own code (checked against the database beforehand).
   if (!codeRate && stored && (!stored.tiers.length || stored.tiers.includes(tier))) codeRate = stored.rate;
   return codeRate > sale ? { rate: codeRate, code: promoCode, sale: 0 } : { rate: sale, code: '', sale };

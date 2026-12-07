@@ -143,7 +143,6 @@ export default function CheckoutPage({
   // don't add up: the bigger one applies.
   const discount = orderDiscount(appliedPromo, event.id, availableTiers.find((t) => t.tier === ticketTier));
   const discountRate = discount.rate;
-  const discountPercent = Math.round(discountRate * 100);
   const promoNote = promoPackagesNote(appliedPromo, event, ticketTier) || (appliedPromo ? discount.note : '');
   const totals = computeOrderTotals(unitPrice, ticketCount, discountRate);
 
@@ -773,7 +772,7 @@ export default function CheckoutPage({
                 </div>
                 {discount.usesCode && (
                   <span className="flex items-center gap-1.5 text-sm font-bold mt-3">
-                    <Check className="w-4 h-4" /> {discountPercent}% discount applied
+                    <Check className="w-4 h-4" /> {discount.codeLabel} applied
                   </span>
                 )}
                 {promoNote && (
@@ -793,7 +792,7 @@ export default function CheckoutPage({
                   </div>
                   {discountRate > 0 && (
                     <div className="flex justify-between text-[#666]">
-                      <span>{discount.usesCode ? `Discount (${discountPercent}%)` : 'Sale discount'}</span>
+                      <span>{discount.usesCode ? `Discount (${discount.codeShort})` : 'Sale discount'}</span>
                       <span>−{formatMoney(totals.discount)}</span>
                     </div>
                   )}

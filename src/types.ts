@@ -240,24 +240,37 @@ export function defaultTier(tiers: AvailableTier[]): TicketTier {
   return (standard || cheapest)?.tier || 'general';
 }
 
-/** A promo code: the share taken off the order and, when set, the only events
- *  and ticket packages (tier ids) it works on. */
+/** A promo code: the share taken off the order (or, with pkrOff, a fixed
+ *  number of rupees off each package) and, when set, the only events and
+ *  ticket packages (tier ids) it works on. */
 export interface PromoCode {
   rate: number;
+  pkrOff?: number;
   eventIds?: string[];
   tiers?: TicketTier[];
 }
 
+/** Rupees per US dollar — prices are stored in USD. Same as USD_RATES.PKR in
+ *  api/_lib/currencyRates.ts and the PK rate in src/currency.ts. */
+const PKR_PER_USD = 280;
+
 /** Must stay identical to PROMO_CODES in api/_lib/stripePayment.ts, which
  *  sets the price actually charged. */
 export const PROMO_CODES = new Map<string, PromoCode>([
-  ['JAZBA18', { rate: 0.18 }],
   ['EVENT18', { rate: 0.18 }],
   ['HAMILTON18', { rate: 0.18 }],
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
   // Standard (PKR 3,000) and Standard Group (PKR 11,000) only.
   ['DAKHLAY26', { rate: 0.4, eventIds: ['wp-607', 'wp-700'], tiers: ['standard', 'standard-group'] }],
+  // TYOT – Ten Years of Toshi, Karachi: PKR 500 off every package
+  // (Standard PKR 2,999 → 2,499, Duo PKR 4,999 → 4,499, and so on).
+  ['NAV500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
 ]);
+
+/** Events where only codes made for them work: the site-wide codes above
+ *  (EVENT18, HAMILTON18) give nothing here. Must stay identical to
+ *  OWN_CODES_ONLY in api/_lib/stripePayment.ts. */
+export const OWN_CODES_ONLY = ['tyot-ten-years-of-toshi-karachi-2026'];
 
 /** The promo behind a code when it works on this event (on any package). */
 /** An organiser's own code, after the server confirmed it works on this
@@ -274,15 +287,18 @@ export function registerPromo(code: string, promo: PromoCode): void {
 
 export function findPromo(code: string, eventId: string): PromoCode | undefined {
   const promo = PROMO_CODES.get(code.trim().toUpperCase());
-  if (!promo || (promo.eventIds && !promo.eventIds.includes(eventId))) return undefined;
+  if (!promo) return undefined;
+  if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return undefined;
   return promo;
 }
 
 /** The discount a code gives on an event's package (0.18 = 18%), or 0 when
- *  the code is unknown or doesn't cover that event or package. */
-export function promoRate(code: string, eventId: string, tier: TicketTier): number {
+ *  the code is unknown or doesn't cover that event or package. A pkrOff code
+ *  becomes the share those rupees are of the package's price (USD). */
+export function promoRate(code: string, eventId: string, tier: TicketTier, price = 0): number {
   const promo = findPromo(code, eventId);
   if (!promo || (promo.tiers && !promo.tiers.includes(tier))) return 0;
+  if (promo.pkrOff) return price > 0 ? Math.min(1, promo.pkrOff / PKR_PER_USD / price) : 0;
   return promo.rate;
 }
 
@@ -378,13 +394,19 @@ export function eventFromPrice(event: EventItem): number {
 export function orderDiscount(code: string, eventId: string, tier?: AvailableTier) {
   const sale = activeSale(eventId);
   const saleOff = saleRate(eventId, tier);
-  const codeRate = promoRate(code, eventId, tier?.tier ?? '');
+  const codeRate = promoRate(code, eventId, tier?.tier ?? '', tier?.price ?? 0);
   const usesCode = codeRate > saleOff;
+  const pkrOff = usesCode ? findPromo(code, eventId)?.pkrOff || 0 : 0;
+  const percent = `${Math.round(codeRate * 100)}%`;
   return {
     rate: usesCode ? codeRate : saleOff,
     sale,
     /** True when the promo code sets the price (it beats the sale). */
     usesCode,
+    /** The code's discount as buyers read it: "18% discount" or "PKR 500 off each package". */
+    codeLabel: pkrOff ? `PKR ${pkrOff.toLocaleString('en-US')} off each package` : `${percent} discount`,
+    /** Short form for the totals line: "18%" or "PKR 500 each". */
+    codeShort: pkrOff ? `PKR ${pkrOff.toLocaleString('en-US')} each` : percent,
     /** Shown under the promo box when a sale is running and a code was entered. */
     note: !sale || codeRate === 0
       ? ''

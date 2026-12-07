@@ -109,7 +109,6 @@ export default function EventDetailPage({
   const codeAccepted = appliedPromo !== '';
   const discount = orderDiscount(appliedPromo, event.id, selectedTier);
   const discountRate = discount.rate;
-  const discountPercent = Math.round(discountRate * 100);
   const promoApplied = discount.usesCode;
   const promoNote = promoPackagesNote(appliedPromo, event, selectedTier?.tier ?? '') || (codeAccepted ? discount.note : '');
   const totals = computeOrderTotals(selectedTier?.price ?? 0, quantity, discountRate);
@@ -888,7 +887,7 @@ export default function EventDetailPage({
                 </div>
                 {promoApplied && (
                   <span className="flex items-center gap-1.5 text-sm font-bold mt-3">
-                    <Check className="w-4 h-4" /> {discountPercent}% discount applied
+                    <Check className="w-4 h-4" /> {discount.codeLabel} applied
                   </span>
                 )}
                 {promoNote && <span className="block text-sm text-[#666] mt-3">{promoNote}</span>}
@@ -904,7 +903,7 @@ export default function EventDetailPage({
                   </div>
                   {discountRate > 0 && (
                     <div className="flex justify-between text-[#666]">
-                      <span>{promoApplied ? `Discount (${discountPercent}%)` : 'Sale discount'}</span>
+                      <span>{promoApplied ? `Discount (${discount.codeShort})` : 'Sale discount'}</span>
                       <span>−{formatPrecise(totals.discount)}</span>
                     </div>
                   )}
