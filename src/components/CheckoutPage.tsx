@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, MapPin, Clock, Check,
   ShieldCheck, Globe, Calendar, Loader2, Minus, Plus, AlertCircle, Lock,
-  Copy, ImageUp, Smartphone,
+  Copy, ImageUp, Smartphone, CreditCard,
 } from 'lucide-react';
 import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, findPromo, promoPackagesNote,
@@ -522,6 +522,22 @@ export default function CheckoutPage({
                 >
                   <Lock className="w-4 h-4" /> Continue to Stripe — pay {formatMoney(totals.total)}
                 </button>
+
+                {/* Most declines can be fixed by the buyer, so say how here. */}
+                <div className="flex items-start gap-2.5 bg-white border border-[#e4e4e4] p-3.5 mt-4 text-xs text-[#666] leading-relaxed">
+                  <CreditCard className="w-4 h-4 shrink-0 mt-0.5 text-black" />
+                  <p>
+                    <span className="font-bold text-black">Card declined?</span>{' '}
+                    Turn on international e-commerce payments in your banking app, try a credit card, or{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('easypaisa')}
+                      className="font-bold text-black underline underline-offset-2 cursor-pointer hover:opacity-60 transition-opacity"
+                    >
+                      use another payment method
+                    </button>.
+                  </p>
+                </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e4e4e4] mt-6 pt-5 text-xs text-[#8a8a8a]">
                   <span className="flex items-center gap-1.5">
