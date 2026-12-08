@@ -40,9 +40,11 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; even
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
   // Standard (PKR 3,000) and Standard Group (PKR 11,000) only.
   ['DAKHLAY26', { rate: 0.4, eventIds: ['wp-607', 'wp-700'], tiers: ['standard', 'standard-group'] }],
-  // TYOT – Ten Years of Toshi, Karachi: PKR 500 off every package
+  // TYOT – Ten Years of Toshi, Karachi: PKR 500 off every package with
+  // NAV500 or ALY500
   // (Standard PKR 2,999 → 2,499, Duo PKR 4,999 → 4,499, and so on).
   ['NAV500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
+  ['ALY500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above
