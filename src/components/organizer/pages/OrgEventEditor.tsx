@@ -7,6 +7,7 @@ import { ImageUrlField, MediaPickButton } from "../../admin/media/ImageField";
 import { useOrg } from "../OrganizerContext";
 import { Hint } from "../orgUi";
 import { looseName } from "../../../organizerLookup";
+import { fixedPrice } from "../../../seedLiveEvents";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -133,7 +134,9 @@ function ticketRowsFrom(e: any, cur: string): TicketRow[] {
     return e.ticketOptions.map((o: any) => ({
       id: String(o.id || ""),
       name: String(o.name || ""),
-      price: priceIn(o.price, cur),
+      // An impossibly low saved price shows the price in code, so saving
+      // the event repairs it.
+      price: priceIn(fixedPrice(String(e.id || ""), Number(o.price), String(o.id || "")), cur),
       quantity: o.capacity ? String(o.capacity) : "",
       salesEnd: toLocalInput(o.salesEnd),
       groupSize: o.groupSize > 1 ? String(o.groupSize) : "",

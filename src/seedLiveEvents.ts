@@ -115,3 +115,18 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
   },
 ];
+
+/** Under this a saved ticket price (USD) is a mistake, not a price: e.g. a
+ *  USD price saved as rupees, Rs 11 for a PKR 2,999 ticket. */
+export const MIN_TICKET_USD = 0.5;
+
+/** A saved price, or, when it is impossibly low and the event is defined
+ *  above, the price written here: that ticket type's (tierId), else the
+ *  event's "from" price. Checkout does the same (CODE_TICKET_PRICES in
+ *  api/_lib/stripePayment.ts). */
+export function fixedPrice(eventId: string, saved: number, tierId?: string): number {
+  if (!(saved > 0) || saved >= MIN_TICKET_USD) return saved;
+  const seed = SEED_LIVE_EVENTS.find((s) => s.id === eventId);
+  const code = tierId ? seed?.ticketOptions?.find((o) => o.id === tierId)?.price : seed?.price;
+  return code || saved;
+}

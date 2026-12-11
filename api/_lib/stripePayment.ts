@@ -224,6 +224,24 @@ export function wordPressEventDetails(event: {
 
 const DEFAULT_TIER_NAMES: Record<string, string> = { general: 'General admission', vip: 'VIP', elite: 'Elite' };
 
+/** Under this a saved ticket price (USD) is a mistake, not a price: e.g. a
+ *  USD price saved as rupees, Rs 11 for a PKR 2,999 ticket. Same as
+ *  MIN_TICKET_USD in src/seedLiveEvents.ts. */
+const MIN_TICKET_USD = 0.5;
+
+/** Ticket prices (USD) of events defined in code: charged instead of a saved
+ *  price under MIN_TICKET_USD. Must match ticketOptions in
+ *  src/seedLiveEvents.ts (the site shows the same, see fixedPrice() there). */
+const CODE_TICKET_PRICES: Record<string, Record<string, number>> = {
+  'tyot-ten-years-of-toshi-karachi-2026': {
+    'standard-girls': 2999 / 280,
+    'duo-couple': 4999 / 280,
+    'group-of-3': 9999 / 280,
+    'vip-girl-balcony': 7999 / 280,
+    'vip-duo-balcony': 14999 / 280,
+  },
+};
+
 /** Pricing for an event from jazbaentertainment.com, read live from WordPress
  *  through the same mapper that builds the public listing. */
 async function fetchWordPressEventPricing(eventId: string): Promise<EventPricing> {
@@ -281,8 +299,10 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
   if (options.length) {
     for (const o of options) {
       if (!o || typeof o.id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(o.id) || !(Number(o.price) > 0)) continue;
+      const saved = Number(o.price);
+      const fallback = saved < MIN_TICKET_USD ? CODE_TICKET_PRICES[eventId]?.[o.id] : undefined;
       tiers[o.id] = {
-        price: Number(o.price),
+        price: fallback || saved,
         name: String(o.name || o.id).slice(0, 80),
         ...(Number(o.offerPrice) > 0 ? { offerPrice: Number(o.offerPrice) } : {}),
         capacity: Math.max(0, Math.floor(Number(o.capacity) || 0)),
@@ -338,7 +358,7 @@ export async function priceOrder(input: {
   if (!selected) throw new PaymentError('That ticket package is not available for this event.');
   // A package priced under $0.50 (about PKR 140) is a pricing mistake (e.g. a
   // USD price saved as rupees): never sell it at that price.
-  if (selected.price < 0.5) {
+  if (selected.price < MIN_TICKET_USD) {
     console.error(`Refusing checkout: ${input.eventId}/${input.tier} is priced at $${selected.price}.`);
     throw new PaymentError(`${selected.name} tickets aren't on sale right now. Please try again shortly.`, 409);
   }

@@ -48,9 +48,9 @@ import { EventGridSkeleton, DetailPageSkeleton } from './components/Skeletons';
 import HowItWorks from './components/HowItWorks';
 import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
-import { SEED_LIVE_EVENTS } from './seedLiveEvents';
+import { SEED_LIVE_EVENTS, fixedPrice } from './seedLiveEvents';
 import { sameOrganizerName } from './organizerLookup';
-import { EventItem, TicketTier, eventPath, getAvailableTiers, isPastEvent, withEventSlugs } from './types';
+import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isPastEvent, withEventSlugs } from './types';
 import { getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
 
@@ -597,6 +597,16 @@ function AppShell() {
           for (const [k, v] of Object.entries(saved)) {
             const codeOwned = CODE_OWNED.has(k) && !(portalWhereWhen && !['id', 'slug', 'type', 'category'].includes(k));
             if (!codeOwned && filled(v)) merged[k] = v;
+          }
+          // An impossibly low saved price (a USD price saved as rupees) shows
+          // the price in code instead, the one checkout charges.
+          if (Array.isArray(merged.ticketOptions)) {
+            merged.ticketOptions = (merged.ticketOptions as TicketOption[]).map((o) => ({ ...o, price: fixedPrice(seed.id, Number(o.price), o.id) }));
+          }
+          merged.price = fixedPrice(seed.id, Number(merged.price));
+          const savedTierPrices = merged.tierPrices as EventItem['tierPrices'];
+          if (savedTierPrices?.general !== undefined) {
+            merged.tierPrices = { ...savedTierPrices, general: fixedPrice(seed.id, Number(savedTierPrices.general)) };
           }
           // The loader's stock photo is a placeholder, not a real banner.
           if (String(saved.image || '').includes('images.unsplash.com')) merged.image = seed.image;
