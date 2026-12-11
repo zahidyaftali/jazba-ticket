@@ -31,10 +31,10 @@ const FIREBASE = {
 };
 
 // Promo codes: the share taken off the order (or, with pkrOff, a fixed number
-// of rupees off each package) and, when set, the only events and ticket
-// packages (tier ids) the code works on. Must stay identical to PROMO_CODES in
-// src/types.ts.
-export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; eventIds?: string[]; tiers?: string[] }>([
+// of rupees off each package, or with pkrOffByTier a set amount per package)
+// and, when set, the only events and ticket packages (tier ids) the code works
+// on. Must stay identical to PROMO_CODES in src/types.ts.
+export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrOffByTier?: Record<string, number>; eventIds?: string[]; tiers?: string[] }>([
   ['EVENT18', { rate: 0.18 }],
   ['HAMILTON18', { rate: 0.18 }],
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
@@ -45,6 +45,14 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; even
   // (Standard PKR 2,999 → 2,499, Duo PKR 4,999 → 4,499, and so on).
   ['NAV500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
   ['ALY500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
+  // TYOTFAM: PKR 500 off Standard (Girls) and Duo / Couple, PKR 1,000 off the
+  // VIP Girl Pass (Balcony) and VIP Duo Balcony Pass. Group of 3 not included.
+  ['TYOTFAM', {
+    rate: 0,
+    eventIds: ['tyot-ten-years-of-toshi-karachi-2026'],
+    tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
+    pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
+  }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above
@@ -91,7 +99,8 @@ export function promoRate(code: string, eventId: string, tier: string, price = 0
   if (!promo) return 0;
   if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return 0;
   if (promo.tiers && !promo.tiers.includes(tier)) return 0;
-  if (promo.pkrOff) return price > 0 ? Math.min(1, promo.pkrOff / USD_RATES.PKR / price) : 0;
+  const pkrOff = promo.pkrOffByTier ? promo.pkrOffByTier[tier] || 0 : promo.pkrOff || 0;
+  if (promo.pkrOffByTier || promo.pkrOff) return pkrOff && price > 0 ? Math.min(1, pkrOff / USD_RATES.PKR / price) : 0;
   return promo.rate;
 }
 

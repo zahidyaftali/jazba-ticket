@@ -241,11 +241,13 @@ export function defaultTier(tiers: AvailableTier[]): TicketTier {
 }
 
 /** A promo code: the share taken off the order (or, with pkrOff, a fixed
- *  number of rupees off each package) and, when set, the only events and
- *  ticket packages (tier ids) it works on. */
+ *  number of rupees off each package, or with pkrOffByTier a set amount per
+ *  package) and, when set, the only events and ticket packages (tier ids) it
+ *  works on. */
 export interface PromoCode {
   rate: number;
   pkrOff?: number;
+  pkrOffByTier?: Record<string, number>;
   eventIds?: string[];
   tiers?: TicketTier[];
 }
@@ -267,6 +269,14 @@ export const PROMO_CODES = new Map<string, PromoCode>([
   // (Standard PKR 2,999 → 2,499, Duo PKR 4,999 → 4,499, and so on).
   ['NAV500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
   ['ALY500', { rate: 0, pkrOff: 500, eventIds: ['tyot-ten-years-of-toshi-karachi-2026'] }],
+  // TYOTFAM: PKR 500 off Standard (Girls) and Duo / Couple, PKR 1,000 off the
+  // VIP Girl Pass (Balcony) and VIP Duo Balcony Pass. Group of 3 not included.
+  ['TYOTFAM', {
+    rate: 0,
+    eventIds: ['tyot-ten-years-of-toshi-karachi-2026'],
+    tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
+    pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
+  }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above
@@ -300,8 +310,14 @@ export function findPromo(code: string, eventId: string): PromoCode | undefined 
 export function promoRate(code: string, eventId: string, tier: TicketTier, price = 0): number {
   const promo = findPromo(code, eventId);
   if (!promo || (promo.tiers && !promo.tiers.includes(tier))) return 0;
-  if (promo.pkrOff) return price > 0 ? Math.min(1, promo.pkrOff / PKR_PER_USD / price) : 0;
+  const pkrOff = promoPkrOff(promo, tier);
+  if (promo.pkrOffByTier || promo.pkrOff) return pkrOff && price > 0 ? Math.min(1, pkrOff / PKR_PER_USD / price) : 0;
   return promo.rate;
+}
+
+/** The rupees a fixed-amount code takes off this package (0 for a % code). */
+function promoPkrOff(promo: PromoCode, tier: TicketTier): number {
+  return promo.pkrOffByTier ? promo.pkrOffByTier[tier] || 0 : promo.pkrOff || 0;
 }
 
 /** When an accepted code doesn't cover the chosen package, a note naming the
@@ -398,7 +414,8 @@ export function orderDiscount(code: string, eventId: string, tier?: AvailableTie
   const saleOff = saleRate(eventId, tier);
   const codeRate = promoRate(code, eventId, tier?.tier ?? '', tier?.price ?? 0);
   const usesCode = codeRate > saleOff;
-  const pkrOff = usesCode ? findPromo(code, eventId)?.pkrOff || 0 : 0;
+  const promo = usesCode ? findPromo(code, eventId) : undefined;
+  const pkrOff = promo ? promoPkrOff(promo, tier?.tier ?? '') : 0;
   const percent = `${Math.round(codeRate * 100)}%`;
   return {
     rate: usesCode ? codeRate : saleOff,
