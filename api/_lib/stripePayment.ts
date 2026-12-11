@@ -336,6 +336,12 @@ export async function priceOrder(input: {
   const event = await fetchEventPricing(input.eventId, input.idToken);
   const selected = Object.prototype.hasOwnProperty.call(event.tiers, input.tier) ? event.tiers[input.tier] : undefined;
   if (!selected) throw new PaymentError('That ticket package is not available for this event.');
+  // A package priced under $0.50 (about PKR 140) is a pricing mistake (e.g. a
+  // USD price saved as rupees): never sell it at that price.
+  if (selected.price < 0.5) {
+    console.error(`Refusing checkout: ${input.eventId}/${input.tier} is priced at $${selected.price}.`);
+    throw new PaymentError(`${selected.name} tickets aren't on sale right now. Please try again shortly.`, 409);
+  }
   if (salesHaveEnded(selected.salesEnd, now)) throw new PaymentError(`Sales for ${selected.name} tickets have ended.`, 409);
 
   const limited = !!event.capacity || Object.values(event.tiers).some((t) => (t.capacity || 0) > 0);

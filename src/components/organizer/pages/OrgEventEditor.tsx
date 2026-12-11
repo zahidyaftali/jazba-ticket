@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { AlertTriangle, ArrowLeft, Loader2, PlusCircle, Send, Trash2 } from "lucide-react";
 import { categories } from "../../../data";
 import { notifyOrganizerEmail, saveOrganizerEvent } from "../../../services/organizerService";
-import { EditorPanel, Field, addRowBtnCls, fromUsd, inputCls, labelCls, toUsd } from "../../admin/ui";
+import { EditorPanel, Field, addRowBtnCls, convertMoney, fromUsd, inputCls, labelCls, toUsd } from "../../admin/ui";
 import { ImageUrlField, MediaPickButton } from "../../admin/media/ImageField";
 import { useOrg } from "../OrganizerContext";
 import { Hint } from "../orgUi";
@@ -223,6 +223,19 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       [list[i], list[j]] = [list[j], list[i]];
       return { ...f, tickets: list };
     });
+  // Switching "Prices in" converts the prices already typed, so they keep
+  // their value: USD 10.71 becomes PKR 2,999, never PKR 10.71.
+  const changeCurrency = (next: string) =>
+    setForm((f) => ({
+      ...f,
+      priceCurrency: next,
+      tickets: f.tickets.map((t) => {
+        const n = Number(t.price);
+        if (!(n > 0) || f.priceCurrency === next) return t;
+        const v = convertMoney(n, f.priceCurrency, next);
+        return { ...t, price: String(next === "PKR" ? Math.round(v) : Math.round(v * 100) / 100) };
+      }),
+    }));
 
   const payload = () => {
     const [y, m, d] = form.isoDate ? form.isoDate.split("-").map(Number) : [0, 0, 0];
@@ -312,6 +325,15 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   const save = async (mode: "draft" | "submit" | "save") => {
     setError("");
     if (!form.title.trim()) return setError("Give your event a title first.");
+    // A price this low (under $0.50, about PKR 140) can't be charged and is
+    // almost always the currency set wrong, e.g. "10.71" saved as PKR.
+    const tooCheap = canEditTickets
+      ? form.tickets.find((t) => t.name.trim() && Number(t.price) > 0 && toUsd(Number(t.price), form.priceCurrency) < 0.5)
+      : undefined;
+    if (tooCheap)
+      return setError(
+        `${tooCheap.name.trim()} is ${form.priceCurrency} ${tooCheap.price}, below the lowest price we can charge. Check the price and the “Prices in” currency.`,
+      );
     if (mode === "submit" || (mode === "save" && status !== "draft")) {
       const missing = missingForReview(form, canEditTickets);
       if (missing.length) return setError(`Before ${mode === "submit" ? "sending for review" : "saving"}, add ${missing.join(", ")}.`);
@@ -664,7 +686,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
           ) : (
           <EditorPanel title="Tickets">
             <Field label="Prices in">
-              <select className={inputCls} value={form.priceCurrency} onChange={(e) => set("priceCurrency", e.target.value)}>
+              <select className={inputCls} value={form.priceCurrency} onChange={(e) => changeCurrency(e.target.value)}>
                 <option value="GBP">British pounds (GBP)</option>
                 <option value="USD">US dollars (USD)</option>
                 <option value="PKR">Pakistani rupees (PKR)</option>
