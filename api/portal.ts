@@ -6,6 +6,7 @@
 // turned into functions).
 import adminMedia from './_routes/admin-media.js';
 import adminPayments from './_routes/admin-payments.js';
+import adminPromos from './_routes/admin-promos.js';
 import adminSecurityRules from './_routes/admin-security-rules.js';
 import adminUsers from './_routes/admin-users.js';
 import availability from './_routes/availability.js';
@@ -19,6 +20,7 @@ import organizerPortal from './_routes/organizer-portal.js';
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-media': adminMedia,
   'admin-payments': adminPayments,
+  'admin-promos': adminPromos,
   'admin-security-rules': adminSecurityRules,
   'admin-users': adminUsers,
   availability,

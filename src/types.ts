@@ -240,14 +240,22 @@ export function defaultTier(tiers: AvailableTier[]): TicketTier {
   return (standard || cheapest)?.tier || 'general';
 }
 
+export type PromoCurrency = 'PKR' | 'GBP' | 'USD';
+
+/** What a code takes off one ticket: a percentage, or an amount of money. */
+export type PromoOff = { type: 'percent'; value: number } | { type: 'amount'; value: number; currency: PromoCurrency };
+
 /** A promo code: the share taken off the order (or, with pkrOff, a fixed
  *  number of rupees off each package, or with pkrOffByTier a set amount per
  *  package) and, when set, the only events and ticket packages (tier ids) it
- *  works on. */
+ *  works on. Codes from the database use `off` (the same on every package) or
+ *  `offByTier` (a discount per package) instead of the first three. */
 export interface PromoCode {
   rate: number;
   pkrOff?: number;
   pkrOffByTier?: Record<string, number>;
+  off?: PromoOff;
+  offByTier?: Record<string, PromoOff>;
   eventIds?: string[];
   tiers?: TicketTier[];
 }
@@ -255,6 +263,24 @@ export interface PromoCode {
 /** Rupees per US dollar — prices are stored in USD. Same as USD_RATES.PKR in
  *  api/_lib/currencyRates.ts and the PK rate in src/currency.ts. */
 const PKR_PER_USD = 280;
+
+/** Same as USD_RATES in api/_lib/currencyRates.ts. */
+const PROMO_RATES: Record<PromoCurrency, number> = { USD: 1, GBP: 0.78, PKR: PKR_PER_USD };
+
+/** The share of a ticket's price (USD) a discount takes off. Must stay
+ *  identical to offRate() in api/_lib/promoCodes.ts. */
+export function offRate(off: PromoOff | null | undefined, price: number): number {
+  if (!off || !(off.value > 0)) return 0;
+  if (off.type === 'percent') return Math.min(100, off.value) / 100;
+  return price > 0 ? Math.min(1, off.value / PROMO_RATES[off.currency] / price) : 0;
+}
+
+/** "PKR 500", "£5" or "20%". */
+export function offLabel(off: PromoOff): string {
+  if (off.type === 'percent') return `${off.value}%`;
+  const symbol = { PKR: 'PKR ', GBP: '£', USD: '$' }[off.currency];
+  return `${symbol}${off.value.toLocaleString('en-US')}`;
+}
 
 /** Must stay identical to PROMO_CODES in api/_lib/stripePayment.ts, which
  *  sets the price actually charged. */
@@ -284,22 +310,27 @@ export const PROMO_CODES = new Map<string, PromoCode>([
  *  OWN_CODES_ONLY in api/_lib/stripePayment.ts. */
 export const OWN_CODES_ONLY = ['tyot-ten-years-of-toshi-karachi-2026'];
 
-/** The promo behind a code when it works on this event (on any package). */
-/** An organiser's own code, after the server confirmed it works on this
- *  event (see checkPromoCode in services/organizerToolsService.ts). From then
- *  on it behaves like the built-in codes on this page; the payment server
- *  checks it again before charging. */
-export function registerPromo(code: string, promo: PromoCode): void {
+/** Codes from the database the server has confirmed, by event: the same code
+ *  can give a different discount on another event. */
+const CHECKED_PROMOS = new Map<string, PromoCode>();
+const checkedKey = (code: string, eventId: string) => `${eventId}|${code}`;
+
+/** A code from the event's edit page or an organiser's own, after the server
+ *  confirmed it works on this event (see checkPromoCode in
+ *  services/organizerToolsService.ts). From then on it behaves like the
+ *  built-in codes on this page; the payment server checks it again before
+ *  charging. */
+export function registerPromo(code: string, eventId: string, promo: PromoCode): void {
   const clean = code.trim().toUpperCase();
-  const existing = PROMO_CODES.get(clean);
-  if (existing && !existing.eventIds) return; // never shadow a built-in site-wide code
-  const eventIds = [...new Set([...(existing?.eventIds || []), ...(promo.eventIds || [])])];
-  PROMO_CODES.set(clean, { ...promo, eventIds });
+  if (PROMO_CODES.has(clean)) return; // never shadow a built-in code
+  CHECKED_PROMOS.set(checkedKey(clean, eventId), promo);
 }
 
+/** The promo behind a code when it works on this event (on any package). */
 export function findPromo(code: string, eventId: string): PromoCode | undefined {
-  const promo = PROMO_CODES.get(code.trim().toUpperCase());
-  if (!promo) return undefined;
+  const clean = code.trim().toUpperCase();
+  const promo = PROMO_CODES.get(clean);
+  if (!promo) return CHECKED_PROMOS.get(checkedKey(clean, eventId));
   if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return undefined;
   return promo;
 }
@@ -310,6 +341,7 @@ export function findPromo(code: string, eventId: string): PromoCode | undefined 
 export function promoRate(code: string, eventId: string, tier: TicketTier, price = 0): number {
   const promo = findPromo(code, eventId);
   if (!promo || (promo.tiers && !promo.tiers.includes(tier))) return 0;
+  if (promo.off || promo.offByTier) return offRate(promoOffFor(promo, tier), price);
   const pkrOff = promoPkrOff(promo, tier);
   if (promo.pkrOffByTier || promo.pkrOff) return pkrOff && price > 0 ? Math.min(1, pkrOff / PKR_PER_USD / price) : 0;
   return promo.rate;
@@ -318,6 +350,15 @@ export function promoRate(code: string, eventId: string, tier: TicketTier, price
 /** The rupees a fixed-amount code takes off this package (0 for a % code). */
 function promoPkrOff(promo: PromoCode, tier: TicketTier): number {
   return promo.pkrOffByTier ? promo.pkrOffByTier[tier] || 0 : promo.pkrOff || 0;
+}
+
+/** The discount a code takes off this package, when it's an amount of money
+ *  or comes from the database. */
+function promoOffFor(promo: PromoCode, tier: TicketTier): PromoOff | undefined {
+  if (promo.offByTier) return promo.offByTier[tier];
+  if (promo.off) return promo.off;
+  const pkrOff = promoPkrOff(promo, tier);
+  return pkrOff ? { type: 'amount', value: pkrOff, currency: 'PKR' } : undefined;
 }
 
 /** When an accepted code doesn't cover the chosen package, a note naming the
@@ -415,7 +456,8 @@ export function orderDiscount(code: string, eventId: string, tier?: AvailableTie
   const codeRate = promoRate(code, eventId, tier?.tier ?? '', tier?.price ?? 0);
   const usesCode = codeRate > saleOff;
   const promo = usesCode ? findPromo(code, eventId) : undefined;
-  const pkrOff = promo ? promoPkrOff(promo, tier?.tier ?? '') : 0;
+  const off = promo ? promoOffFor(promo, tier?.tier ?? '') : undefined;
+  const amountOff = off?.type === 'amount' ? offLabel(off) : '';
   const percent = `${Math.round(codeRate * 100)}%`;
   return {
     rate: usesCode ? codeRate : saleOff,
@@ -423,9 +465,9 @@ export function orderDiscount(code: string, eventId: string, tier?: AvailableTie
     /** True when the promo code sets the price (it beats the sale). */
     usesCode,
     /** The code's discount as buyers read it: "18% discount" or "PKR 500 off each package". */
-    codeLabel: pkrOff ? `PKR ${pkrOff.toLocaleString('en-US')} off each package` : `${percent} discount`,
+    codeLabel: amountOff ? `${amountOff} off each package` : `${percent} discount`,
     /** Short form for the totals line: "18%" or "PKR 500 each". */
-    codeShort: pkrOff ? `PKR ${pkrOff.toLocaleString('en-US')} each` : percent,
+    codeShort: amountOff ? `${amountOff} each` : percent,
     /** Shown under the promo box when a sale is running and a code was entered. */
     note: !sale || codeRate === 0
       ? ''

@@ -28,7 +28,7 @@ export async function afterNewCardOrder(
   order: VerifiedCheckoutSession,
 ): Promise<void> {
   const m = session.metadata || {};
-  if (m.promo) await countPromoUse(sa, m.promo).catch(() => undefined);
+  if (m.promo) await countPromoUse(sa, m.promo, order.eventId).catch(() => undefined);
   if (!mail || !order.eventId || order.eventId.startsWith('wp-')) return;
   try {
     const ev = await getDocument(sa, `events/${order.eventId}`);

@@ -5,7 +5,7 @@ import { EMAIL_RE } from './sendEmail.js';
 import { newOrderId } from './orderId.js';
 import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wordpressEvents.js';
 import { availabilityForCheckout, salesHaveEnded } from './availability.js';
-import { lookupStoredPromo, type DbPromo } from './promoCodes.js';
+import { lookupStoredPromo, storedPromoRate, type DbPromo } from './promoCodes.js';
 import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
 
 // Shared by the Vercel serverless functions (api/create-checkout-session.ts,
@@ -117,8 +117,9 @@ export function orderDiscountRate(
 ): { rate: number; code: string; sale: number } {
   const sale = saleRate(eventId, pricing, now);
   let codeRate = promoRate(promoCode, eventId, tier, pricing.price);
-  // An organiser's own code (checked against the database beforehand).
-  if (!codeRate && stored && (!stored.tiers.length || stored.tiers.includes(tier))) codeRate = stored.rate;
+  // A code from the event's edit page or an organiser's own (checked against
+  // the database beforehand).
+  if (!codeRate && stored) codeRate = storedPromoRate(stored, tier, pricing.price);
   return codeRate > sale ? { rate: codeRate, code: promoCode, sale: 0 } : { rate: sale, code: '', sale };
 }
 

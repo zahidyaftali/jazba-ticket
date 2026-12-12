@@ -1,12 +1,13 @@
 // POST /api/promo-check  { code, eventId }
-// Public: does an organiser's discount code work on this event right now?
+// Public: does a stored discount code (the event's own, or an organiser's)
+// work on this event right now?
 // Answers with the discount and the ticket types it covers, so the event
 // page and checkout can show the new total. The payment server checks the
 // code again before charging (see priceOrder in _lib/stripePayment.ts).
 import { HttpError } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
 import { getDocument } from '../_lib/firestoreAdmin.js';
-import { PROMO_CODE_RE, lookupStoredPromo, tooManyPromoChecks } from '../_lib/promoCodes.js';
+import { PROMO_CODE_RE, lookupStoredPromo, tooManyPromoChecks, type DbPromo } from '../_lib/promoCodes.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -39,8 +40,17 @@ export default async function handler(req: any, res: any) {
       res.status(200).json({ ok: false, reason: (check as { reason: string }).reason });
       return;
     }
-    const { promo } = check as { ok: true; promo: { code: string; rate: number; tiers: string[]; label: string } };
-    res.status(200).json({ ok: true, code: promo.code, rate: promo.rate, tiers: promo.tiers, label: promo.label });
+    const { promo } = check as { ok: true; promo: DbPromo };
+    res.status(200).json({
+      ok: true,
+      code: promo.code,
+      off: promo.off,
+      offByTier: promo.offByTier,
+      tiers: promo.tiers,
+      label: promo.label,
+      // Read by pages opened before amounts existed; 0 when it isn't one percentage.
+      rate: promo.off?.type === 'percent' ? promo.off.value / 100 : 0,
+    });
   } catch (err: any) {
     if (!(err instanceof HttpError)) console.error('promo-check failed:', err?.message || err);
     res.status(err instanceof HttpError ? err.status : 502).json({ error: err instanceof HttpError ? err.message : 'Could not check that code.' });

@@ -4,18 +4,59 @@
 // organizerId 'admin', works on any event), inside its dates, until its use
 // limit, and only for the ticket types it names. Codes written into the
 // code itself (PROMO_CODES in stripePayment.ts) are checked first.
+//
+// Codes an admin adds on an event's edit page belong to that event alone and
+// are stored in promoCodes/<eventId>__<CODE> (see eventPromos.ts), so the
+// same code can exist on several events with different discounts.
+import { USD_RATES } from './currencyRates.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, incrementField, type DocData } from './firestoreAdmin.js';
 
 export const PROMO_CODE_RE = /^[A-Z0-9]{3,24}$/;
 
+export const PROMO_CURRENCIES = ['PKR', 'GBP', 'USD'] as const;
+export type PromoCurrency = (typeof PROMO_CURRENCIES)[number];
+
+/** What a code takes off one ticket: a percentage, or an amount of money. */
+export type PromoOff = { type: 'percent'; value: number } | { type: 'amount'; value: number; currency: PromoCurrency };
+
 export interface DbPromo {
   code: string;
-  rate: number;
+  /** The discount on every ticket type it covers (null when offByTier is set). */
+  off: PromoOff | null;
+  /** A different discount per ticket type; types not listed get nothing. */
+  offByTier: Record<string, PromoOff> | null;
   /** Ticket types it covers; empty = all. */
   tiers: string[];
   label: string;
 }
+
+/** A stored discount, or null when it isn't a usable one. */
+function readOff(raw: any): PromoOff | null {
+  const value = Number(raw?.value);
+  if (!(value > 0)) return null;
+  if (raw.type === 'percent') return value <= 100 ? { type: 'percent', value } : null;
+  if (raw.type === 'amount' && PROMO_CURRENCIES.includes(raw.currency)) return { type: 'amount', value, currency: raw.currency };
+  return null;
+}
+
+/** The share of a ticket's price (USD) a discount takes off. Must stay
+ *  identical to offRate() in src/types.ts. */
+export function offRate(off: PromoOff | null | undefined, price: number): number {
+  if (!off || !(off.value > 0)) return 0;
+  if (off.type === 'percent') return Math.min(100, off.value) / 100;
+  return price > 0 ? Math.min(1, off.value / USD_RATES[off.currency] / price) : 0;
+}
+
+/** The share a stored code takes off this ticket type (0 = not covered). */
+export function storedPromoRate(promo: DbPromo, tier: string, price: number): number {
+  if (promo.offByTier) return Object.prototype.hasOwnProperty.call(promo.offByTier, tier) ? offRate(promo.offByTier[tier], price) : 0;
+  if (promo.tiers.length && !promo.tiers.includes(tier)) return 0;
+  return offRate(promo.off, price);
+}
+
+/** Where a code made for one event is stored. */
+export const eventPromoPath = (eventId: string, code: string) => `promoCodes/${eventId}__${code}`;
 
 export type PromoCheck = { ok: true; promo: DbPromo } | { ok: false; reason: string };
 
@@ -33,14 +74,24 @@ export function checkStoredPromo(doc: DocData | null, eventId: string, eventOrga
   if (Number.isFinite(ends) && now >= ends) return { ok: false, reason: 'That code has expired.' };
   const max = Math.max(0, Math.floor(Number(doc.maxUses) || 0));
   if (max > 0 && (Number(doc.uses) || 0) >= max) return { ok: false, reason: 'That code has been used up.' };
-  const pct = Math.floor(Number(doc.percentOff) || 0);
-  if (pct < 1 || pct > 100) return { ok: false, reason: 'That code isn’t valid.' };
+  let offByTier: Record<string, PromoOff> | null = null;
+  if (doc.offByTier && typeof doc.offByTier === 'object') {
+    offByTier = {};
+    for (const [tier, raw] of Object.entries(doc.offByTier)) {
+      const tierOff = readOff(raw);
+      if (tierOff) offByTier[tier] = tierOff;
+    }
+  }
+  // Organisers' codes hold a whole percentage instead.
+  const off = offByTier ? null : readOff(doc.off) || readOff({ type: 'percent', value: Math.floor(Number(doc.percentOff) || 0) });
+  if (offByTier ? !Object.keys(offByTier).length : !off) return { ok: false, reason: 'That code isn’t valid.' };
   return {
     ok: true,
     promo: {
       code: String(doc.code || doc.id || ''),
-      rate: pct / 100,
-      tiers: Array.isArray(doc.tiers) ? doc.tiers.filter((t: unknown) => typeof t === 'string') : [],
+      off,
+      offByTier,
+      tiers: offByTier ? Object.keys(offByTier) : Array.isArray(doc.tiers) ? doc.tiers.filter((t: unknown) => typeof t === 'string') : [],
       label: String(doc.label || ''),
     },
   };
@@ -54,15 +105,17 @@ export async function lookupStoredPromo(
 ): Promise<PromoCheck> {
   const clean = code.trim().toUpperCase();
   if (!PROMO_CODE_RE.test(clean)) return { ok: false, reason: 'That code isn’t valid.' };
-  const doc = await getDocument(sa, `promoCodes/${clean}`);
+  // The event's own code wins over an organiser's code with the same name.
+  const doc = (await getDocument(sa, eventPromoPath(eventId, clean))) || (await getDocument(sa, `promoCodes/${clean}`));
   return checkStoredPromo(doc, eventId, eventOrganizerId);
 }
 
-/** Count one more use of a stored code (after a paid order). Codes that
- *  aren't stored are left alone. */
-export async function countPromoUse(sa: ServiceAccount | null, code: string): Promise<void> {
+/** Count one more use of a stored code (after a paid order on `eventId`).
+ *  Codes that aren't stored are left alone. */
+export async function countPromoUse(sa: ServiceAccount | null, code: string, eventId: string): Promise<void> {
   const clean = code.trim().toUpperCase();
   if (!PROMO_CODE_RE.test(clean)) return;
+  if (eventId && (await incrementField(sa, eventPromoPath(eventId, clean), 'uses', 1).catch(() => false))) return;
   await incrementField(sa, `promoCodes/${clean}`, 'uses', 1).catch(() => false);
 }
 

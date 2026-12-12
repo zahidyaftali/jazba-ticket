@@ -29,14 +29,24 @@ import {
   btnPrimary,
   downloadCsv,
   inputCls,
-  labelCls,
   money,
-  fmtDateTime,
   selectCls,
   tdCls,
   thCls,
 } from "../ui";
 import { ImageUrlField, MediaPickButton } from "../media/ImageField";
+import {
+  EventPackagesPanel,
+  blankPackage,
+  convertRows,
+  packageRows,
+  packagesError,
+  packagesFromRows,
+  priceCurrencyOf,
+  savedPackages,
+  type PackageRow,
+} from "./EventPackages";
+import { EventPromoCodesPanel } from "./EventPromoCodes";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -56,13 +66,10 @@ const BLANK_EVENT_FORM = {
   bannerImage: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=800&auto=crop",
   layoutImage: "",
   capacity: 1000,
-  price: 85,
   type: "upcoming" as "top" | "for-you" | "near-by" | "upcoming",
   status: "draft" as "draft" | "published" | "cancelled" | "completed",
 
   // ---- Event page content (each hides its section when left empty) ----
-  priceVip: "",
-  priceElite: "",
   highlightsText: "",
   agenda: [] as AgendaEntry[],
   lineup: [] as LineupEntry[],
@@ -612,7 +619,7 @@ function to24h(text: string): string {
 }
 
 function EventEditor({ eventId }: { eventId?: string }) {
-  const { data, allEvents, loading, navigate, notify, fail, reload } = useAdmin();
+  const { data, allEvents, loading, navigate, notify, fail, reload, access, currency } = useAdmin();
   const editing = allEvents.find((e) => e.source === "site" && e.id === eventId);
   // Approved organisers with their own login: an event can be handed to one
   // of them, and they then run it (and see its tickets) in their portal.
@@ -632,6 +639,21 @@ function EventEditor({ eventId }: { eventId?: string }) {
     : organizerLogins.some((o) => o.userId === currentOwner)
       ? currentOwner || ""
       : "";
+  // Ticket packages are only written when they were changed here, so saving
+  // anything else leaves an event's prices exactly as they are.
+  const [packages, setPackages] = useState<PackageRow[]>(() => (eventId ? [] : [blankPackage("General admission")]));
+  const [priceCurrency, setPriceCurrency] = useState<string>(currency);
+  const [packagesTouched, setPackagesTouched] = useState(false);
+  const soldByPackage = useMemo(() => {
+    const sold: Record<string, number> = {};
+    for (const b of data.bookings) {
+      if (b.eventId !== eventId || b.bookingStatus === "cancelled") continue;
+      if (b.paymentStatus !== "paid" && b.paymentMethod !== "complimentary") continue;
+      const id = b.tier || b.ticketType || "general";
+      sold[id] = (sold[id] || 0) + (Number(b.quantity) || 1);
+    }
+    return sold;
+  }, [data.bookings, eventId]);
   const [lineupArtistPick, setLineupArtistPick] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -661,13 +683,10 @@ function EventEditor({ eventId }: { eventId?: string }) {
       bannerImage: evt.bannerImage || evt.image || BLANK_EVENT_FORM.bannerImage,
       layoutImage: evt.layoutImage || "",
       capacity: evt.capacity || 1000,
-      price: evt.price || 0,
       type: evt.type || "upcoming",
       // Events defined in code are live on the site, so their first save keeps them published.
       status: evt.status || (SEED_LIVE_EVENTS.some((s) => s.id === evt.id) ? "published" : "draft"),
 
-      priceVip: evt.tierPrices?.vip ? String(evt.tierPrices.vip) : "",
-      priceElite: evt.tierPrices?.elite ? String(evt.tierPrices.elite) : "",
       highlightsText: (evt.highlights || []).join("\n"),
       agenda: evt.agenda || [],
       lineup: evt.lineup || [],
@@ -682,8 +701,11 @@ function EventEditor({ eventId }: { eventId?: string }) {
       managedBy: organizerLogins.some((o) => o.userId === evt.organizerId) ? evt.organizerId : "",
       coPresentersText: (evt.coPresenters || []).map((p: { name: string }) => p.name).join("\n"),
     });
+    const pricedIn = priceCurrencyOf(evt, currency);
+    setPriceCurrency(pricedIn);
+    setPackages(packageRows(savedPackages(evt), pricedIn));
     setLoadedId(eventId);
-  }, [eventId, editing, loadedId, organizerLogins]);
+  }, [eventId, editing, loadedId, organizerLogins, currency]);
 
   if (eventId && !editing) {
     return (
@@ -759,14 +781,23 @@ function EventEditor({ eventId }: { eventId?: string }) {
       fail("Event title and venue are required.");
       return;
     }
+    const codeOptions = SEED_LIVE_EVENTS.find((s) => s.id === eventId)?.ticketOptions;
+    const writePackages = !eventId || packagesTouched;
+    const ticketOptions = packagesFromRows(packages, priceCurrency);
+    const packageProblem = !writePackages
+      ? ""
+      : packagesError(packages, priceCurrency) ||
+        // With none saved, the event page would go back to the ones in code.
+        (!ticketOptions.length && codeOptions?.length ? "This event needs at least one ticket package." : "");
+    if (packageProblem) {
+      setFormError(packageProblem);
+      fail(packageProblem);
+      return;
+    }
 
     // Assemble the event page content — empty fields save as empty
     // arrays/strings so their sections stay hidden on the event page.
-    const vip = Number(eventForm.priceVip);
-    const elite = Number(eventForm.priceElite);
     const {
-      priceVip: _pv,
-      priceElite: _pe,
       highlightsText: _h,
       transportText: _t,
       parkingText: _p,
@@ -805,39 +836,42 @@ function EventEditor({ eventId }: { eventId?: string }) {
       agenda: eventForm.agenda.filter((a) => a.time.trim() || a.title.trim()),
       lineup: eventForm.lineup.filter((l) => l.name.trim()),
       faqs: eventForm.faqs.filter((f) => f.question.trim()),
-      tierPrices: {
-        general: Number(eventForm.price) || 0,
-        ...(vip > 0 ? { vip } : {}),
-        ...(elite > 0 ? { elite } : {}),
-      },
     };
 
-    // Preserve ticketOptions defined on the event (not editable via this form).
-    // A saved copy of an event defined in code that lacks them takes the
-    // code's ticket types, so checkout (which reads the saved copy) sells
-    // the same packages the event page shows.
-    const codeOptions = SEED_LIVE_EVENTS.find((s) => s.id === eventId)?.ticketOptions;
-    const savedOptions = (editing as any)?.ticketOptions;
-    const ticketOptionsPatch = Array.isArray(savedOptions) && savedOptions.length > 0
-      ? { ticketOptions: savedOptions }
-      : Array.isArray(codeOptions) && codeOptions.length > 0
-        ? { ticketOptions: JSON.parse(JSON.stringify(codeOptions)) }
-        : {};
+    const fromPrice = ticketOptions.length ? Math.min(...ticketOptions.map((o) => o.price)) : 0;
+    const before = editing as any;
+    const tickets = writePackages
+      ? // Older screens read price and tierPrices; ticketOptions is what's sold.
+        { ticketOptions, price: fromPrice, tierPrices: { general: fromPrice }, priceCurrency }
+      : {
+          price: before.price || 0,
+          tierPrices: before.tierPrices || { general: before.price || 0 },
+          // A saved copy of an event defined in code that lacks its packages
+          // takes the code's, so checkout (which reads the saved copy) sells
+          // the same ones the event page shows.
+          ...(before.ticketOptions?.length
+            ? { ticketOptions: before.ticketOptions }
+            : codeOptions?.length
+              ? { ticketOptions: JSON.parse(JSON.stringify(codeOptions)) }
+              : {}),
+        };
 
     setSaving(true);
     try {
       if (eventId) {
         const publishing = payload.status === "published";
-        await updateEvent(eventId, { ...payload, ...ticketOptionsPatch, ...(publishing ? { everPublished: true } : {}) });
+        await updateEvent(eventId, { ...payload, ...tickets, ...(publishing ? { everPublished: true } : {}) });
         // An organiser's event approved from the editor: tell them it's live.
         if (publishing && editing?.status === "pending") notifyOrganizerEmail("event-decision", { eventId });
         notify("Event updated successfully.");
+        await reload();
+        navigate("/admin/events");
       } else {
-        await createEvent(payload);
-        notify("Event created successfully.");
+        const created = await createEvent({ ...payload, ...tickets });
+        notify("Event created. You can add its promo codes now.");
+        await reload();
+        navigate(`/admin/events/edit/${encodeURIComponent(created.id)}`);
       }
-      await reload();
-      navigate("/admin/events");
     } catch {
       setFormError("Failed to save event.");
       fail("Failed to save event.");
@@ -903,6 +937,25 @@ function EventEditor({ eventId }: { eventId?: string }) {
               </Field>
             </div>
           </EditorPanel>
+
+          <EventPackagesPanel
+            rows={packages}
+            currency={priceCurrency}
+            capacity={Number(eventForm.capacity) || 0}
+            soldByPackage={soldByPackage}
+            onRows={(rows) => {
+              setPackages(rows);
+              setPackagesTouched(true);
+            }}
+            onCurrency={(next) => {
+              setPackages(convertRows(packages, priceCurrency, next));
+              setPriceCurrency(next);
+            }}
+          />
+
+          {access?.full && (
+            <EventPromoCodesPanel eventId={eventId} packages={savedPackages(editing)} currency={priceCurrency} unsavedPackages={packagesTouched} />
+          )}
 
           {/* Everything below is optional — empty content keeps its section hidden on the public event page. */}
 
@@ -1153,50 +1206,6 @@ function EventEditor({ eventId }: { eventId?: string }) {
             </Field>
           </EditorPanel>
 
-          {Array.isArray((editing as any)?.ticketOptions) && (editing as any).ticketOptions.length > 0 ? (
-          <EditorPanel title="Ticket types" sub="This event has its own ticket types, set in the organiser portal — that’s what buyers see.">
-            <ul className="divide-y divide-[#f2f2f2] border border-[#e4e4e4]">
-              {(editing as any).ticketOptions.map((o: any) => (
-                <li key={o.id} className="px-3 py-2.5 text-sm flex items-start justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="font-bold block">{o.name}</span>
-                    <span className="text-[11px] text-[#8a8a8a]">
-                      {[o.capacity ? `${o.capacity} for sale` : "", o.salesEnd ? `sales end ${fmtDateTime(o.salesEnd)}` : "", o.groupSize > 1 ? `${o.groupSize} people` : ""]
-                        .filter(Boolean)
-                        .join(" · ") || "No limit"}
-                    </span>
-                  </span>
-                  <span className="font-bold shrink-0">{money(Number(o.price) || 0)}</span>
-                </li>
-              ))}
-            </ul>
-            {(editing as any).organizerId && (
-              <a
-                href={`/organizer?as=${encodeURIComponent((editing as any).organizerId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-bold underline"
-              >
-                Change ticket types in the organiser’s portal
-              </a>
-            )}
-          </EditorPanel>
-          ) : (
-          <EditorPanel title="Ticket packages" sub="Leave VIP / Elite empty to hide that package on the event page and checkout.">
-            <Field label="General price (USD)">
-              <input type="number" className={inputCls} value={eventForm.price} onChange={(e) => set("price", Number(e.target.value))} />
-            </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="VIP (USD)">
-                <input type="number" className={inputCls} value={eventForm.priceVip} onChange={(e) => set("priceVip", e.target.value)} placeholder="Optional" />
-              </Field>
-              <Field label="Elite (USD)">
-                <input type="number" className={inputCls} value={eventForm.priceElite} onChange={(e) => set("priceElite", e.target.value)} placeholder="Optional" />
-              </Field>
-            </div>
-          </EditorPanel>
-          )}
-
           <EditorPanel title="Event highlights" sub="Shown as ticks under the description — one per line. Leave empty to hide.">
             <textarea
               className={`${inputCls} h-24`}
@@ -1209,7 +1218,6 @@ function EventEditor({ eventId }: { eventId?: string }) {
           <button type="submit" disabled={saving} className={`${btnPrimary} w-full py-3.5 text-sm`}>
             {saving ? "Saving…" : eventId ? "Save changes" : "Create event"}
           </button>
-          <label className={`${labelCls} text-center`}>All prices in USD — the site converts for each visitor.</label>
         </div>
       </form>
     </div>

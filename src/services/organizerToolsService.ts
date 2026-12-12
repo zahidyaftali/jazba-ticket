@@ -178,7 +178,12 @@ export async function checkPromoCode(code: string, eventId: string): Promise<{ o
   try {
     const data = await post('/api/promo-check', { code: clean, eventId }, false);
     if (!data.ok) return { ok: false, reason: data.reason || 'That code isn’t valid.' };
-    registerPromo(clean, { rate: Number(data.rate) || 0, eventIds: [eventId], ...(data.tiers?.length ? { tiers: data.tiers } : {}) });
+    registerPromo(clean, eventId, {
+      rate: Number(data.rate) || 0,
+      ...(data.off ? { off: data.off } : {}),
+      ...(data.offByTier ? { offByTier: data.offByTier } : {}),
+      ...(data.tiers?.length ? { tiers: data.tiers } : {}),
+    });
     return { ok: true };
   } catch (err: any) {
     return { ok: false, reason: err?.message || 'That code isn’t valid.' };
