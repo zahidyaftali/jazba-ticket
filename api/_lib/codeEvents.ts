@@ -1,0 +1,89 @@
+// Events written in code, shared by the site (src/seedLiveEvents.ts) and the
+// server (checkout prices in stripePayment.ts, link previews in seedEvents.ts,
+// and their database copies, see api/_routes/sync-code-events.ts). No runtime
+// imports, so both sides can load it.
+import type { EventItem, TicketOption } from '../../src/types';
+
+/** Shaam-e-Jazba: Mehak Ali Live is three events, one per city, each with its
+ *  own date and venue and the same banner, packages and offers. The student
+ *  code JAZBA20 (PROMO_CODES in src/types.ts and stripePayment.ts) works on
+ *  all three. */
+const MEHAK_ALI_DATES = [
+  { city: 'Karachi', id: 'shaam-e-jazba-mehak-ali-karachi-2027', day: 16, venue: 'Club432, Commercial Lane, Zamzama', short: 'Club432, Zamzama' },
+  { city: 'Islamabad', id: 'shaam-e-jazba-mehak-ali-islamabad-2027', day: 23, venue: 'PNCA, F-5/1', short: 'PNCA' },
+  { city: 'Lahore', id: 'shaam-e-jazba-mehak-ali-lahore-2027', day: 30, venue: 'Alhamra Cultural Complex, Gaddafi Stadium', short: 'Alhamra Cultural Complex' },
+];
+
+// Not "vip" ids: a VIP id gets a random seat number printed on its ticket
+// (isSeatedTier in src/types.ts).
+const MEHAK_ALI_PACKAGES: TicketOption[] = [
+  { id: 'silver', name: 'Silver (STD)', note: 'Standard', price: 2350 / 280 },
+  { id: 'silver-group-of-4', name: 'Group of 4 (STD)', note: '4 people, Standard', price: 8200 / 280, groupSize: 4 },
+  { id: 'gold', name: 'Gold (VIP)', note: 'VIP', price: 5050 / 280 },
+  { id: 'gold-group-of-4', name: 'Group of 4 (VIP)', note: '4 people, VIP', price: 18010 / 280, groupSize: 4 },
+];
+
+const MEHAK_ALI_BANNER =
+  'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/shaam-e-jazba-mehak-ali-banner-jpg-LTDiL6CtE30LPcxRBWcikJJDOeppRk.webp';
+
+const MULTI_DATE_OFFER = 'To attend 2 or all 3 venues, just pay 50% extra: book your first date here, then DM us to book another date at 50% off.';
+
+function mehakAliEvent(show: (typeof MEHAK_ALI_DATES)[number]): EventItem {
+  const others = MEHAK_ALI_DATES.filter((d) => d !== show).map((d) => `${d.city} on ${d.day} January`);
+  const allDates = MEHAK_ALI_DATES.map((d) => `${d.city} (Sat ${d.day} Jan)`).join(', ');
+  const location = `${show.venue}, ${show.city}`;
+  return {
+    id: show.id,
+    slug: `shaam-e-jazba-mehak-ali-${show.city.toLowerCase()}`,
+    // Titles must differ: the site keeps one event per title.
+    title: `Shaam-e-Jazba: Mehak Ali Live – ${show.city}`,
+    image: MEHAK_ALI_BANNER,
+    category: 'music',
+    date: `${show.day} Jan`,
+    year: '2027',
+    fullDate: `${show.day} January 2027`,
+    location,
+    time: 'Time to be announced',
+    price: 2350 / 280,
+    type: 'top',
+    description:
+      `Jazba Entertainment presents Shaam-e-Jazba, an evening of live music with Mehak Ali at ${location}, on Saturday ${show.day} January 2027. ` +
+      `Shaam-e-Jazba also plays ${others.join(' and ')}. If you miss your date, you can attend another venue and date. ${MULTI_DATE_OFFER}`,
+    highlights: [
+      `Mehak Ali live at ${show.short}, ${show.city}`,
+      'Silver PKR 2,350 · Gold (VIP) PKR 5,050 · Groups of 4 from PKR 8,200',
+      'Miss your date? Attend another venue and date',
+      'Attend 2 or all 3 venues for just 50% extra per date',
+      'Tickets sold on Jazba Tickets',
+    ],
+    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '', bio: 'Shaam-e-Jazba, live on tour.' }],
+    venueInfo: { mapUrl: location, transport: [], parking: [] },
+    gallery: ['/images/events/shaam-e-jazba-poster.jpg'],
+    faqs: [
+      { question: 'How much are tickets?', answer: 'Silver (STD) PKR 2,350, Group of 4 (STD) PKR 8,200, Gold (VIP) PKR 5,050 and Group of 4 (VIP) PKR 18,010. A Group of 4 ticket lets in 4 people.' },
+      { question: 'What if I miss my date?', answer: `You can attend another Shaam-e-Jazba venue and date instead: ${allDates} 2027.` },
+      { question: 'Can I attend more than one date?', answer: `Yes. ${MULTI_DATE_OFFER}` },
+      { question: 'Who can I call about tickets?', answer: '+92 329 5777014 or +44 7779 007636. More at www.jazbaentertainment.com.' },
+    ],
+    organizerName: 'Jazba Entertainment',
+    organizerBio: 'Presenting live music, memorable performances and exceptional event experiences.',
+    organizerImage: '/images/jazba-entertainment-logo.png',
+    ticketOptions: MEHAK_ALI_PACKAGES.map((o) => ({ ...o })),
+    tierPrices: { general: 2350 / 280 },
+  };
+}
+
+export const MEHAK_ALI_EVENTS: EventItem[] = MEHAK_ALI_DATES.map(mehakAliEvent);
+
+/** Events whose database copy the server saves when it's missing (see
+ *  api/_routes/sync-code-events.ts), so checkout, the door scanner and the
+ *  admin all find them. */
+export const CODE_EVENTS: EventItem[] = [...MEHAK_ALI_EVENTS];
+
+/** Events replaced in code: their database copy is taken off sale (status
+ *  draft) by the same sync. `heirs` are the code events that replace it: a
+ *  new copy of one takes its organiser, so whoever ran it runs them. */
+export const RETIRED_EVENTS: { id: string; heirs: string[] }[] = [
+  // The single Shaam-e-Jazba event for all three cities.
+  { id: 'shaam-e-jazba-mehak-ali-live-2027', heirs: MEHAK_ALI_EVENTS.map((e) => e.id) },
+];

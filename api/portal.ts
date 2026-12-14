@@ -16,6 +16,7 @@ import promoCheck from './_routes/promo-check.js';
 import doorStaff from './_routes/door-staff.js';
 import organizerNotify from './_routes/organizer-notify.js';
 import organizerPortal from './_routes/organizer-portal.js';
+import syncCodeEvents from './_routes/sync-code-events.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-media': adminMedia,
@@ -30,6 +31,7 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'door-staff': doorStaff,
   'organizer-notify': organizerNotify,
   'organizer-portal': organizerPortal,
+  'sync-code-events': syncCodeEvents,
 };
 
 /** The route name from ?route=, or else from the request path (/api/<name>). */

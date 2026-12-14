@@ -709,6 +709,10 @@ function AppShell() {
         <Route path="/events" element={<ExplorerView events={events} eventsLoaded={eventsLoaded} />} />
         <Route path="/events/:slug" element={<EventDetailView events={events} eventsLoaded={eventsLoaded} />} />
         <Route path="/tyotkarachi" element={<Navigate to="/events/tyotkarachi" replace />} />
+        {/* Shaam-e-Jazba was one event for all three cities, now one per city:
+            its old links list the three. */}
+        <Route path="/events/shaam-e-jazba-mehak-ali" element={<Navigate to="/events?q=Mehak%20Ali" replace />} />
+        <Route path="/events/shaam-e-jazba-mehak-ali-live-2027" element={<Navigate to="/events?q=Mehak%20Ali" replace />} />
         <Route
           path="/checkout"
           element={<CheckoutView events={events} eventsLoaded={eventsLoaded} currentUser={currentUser} authChecked={authChecked} />}

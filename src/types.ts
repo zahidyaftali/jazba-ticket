@@ -303,6 +303,12 @@ export const PROMO_CODES = new Map<string, PromoCode>([
     tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
     pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
   }],
+  // JAZBA20, the student discount: 20% off every package of Shaam-e-Jazba:
+  // Mehak Ali Live in Karachi, Islamabad and Lahore, and no other event.
+  ['JAZBA20', {
+    rate: 0.2,
+    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
+  }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above
@@ -483,6 +489,20 @@ export function computeOrderTotals(unitPrice: number, quantity: number, discount
   const subtotal = unitPrice * quantity;
   const discount = subtotal * discountRate;
   return { subtotal, discount, total: subtotal - discount };
+}
+
+/** A category chip on the home and events pages (src/data.ts). */
+export interface CategoryItem {
+  id: string;
+  name: string;
+  iconType: 'music' | 'theater' | 'sports' | 'festivals' | 'conferences' | 'exhibitions';
+}
+
+/** A question on the help pages (src/data.ts). */
+export interface FAQItem {
+  id: string;
+  question: string;
+  answer: string;
 }
 
 export interface EventItem {

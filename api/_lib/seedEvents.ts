@@ -1,3 +1,6 @@
+// The .js extension is required: Vercel runs these as native ESM.
+import { MEHAK_ALI_EVENTS } from './codeEvents.js';
+
 /** Preview data for code-backed seed events (not in Firestore or WordPress). */
 export interface SeedEventPreview {
   slug: string;
@@ -15,11 +18,11 @@ export const SEED_EVENT_PREVIEWS: SeedEventPreview[] = [
     image:
       'https://pmntmpxh58pvsuhh.public.blob.vercel-storage.com/media/events/event-banner-TyGnn6yZdm8hmlq6PEJY8LAgFrUxHt.webp',
   },
-  {
-    slug: 'shaam-e-jazba-mehak-ali',
-    title: 'Shaam-e-Jazba: Mehak Ali Live',
-    description:
-      'Karachi 16 Jan · Islamabad 23 Jan · Lahore 30 Jan 2027. Mehak Ali live on tour, presented by Jazba Entertainment. Tickets on sale soon, from PKR 2,500.',
-    image: 'https://jazbatickets.com/images/events/shaam-e-jazba-banner.jpg',
-  },
+  // Shaam-e-Jazba: Mehak Ali Live, one event per city.
+  ...MEHAK_ALI_EVENTS.map((e) => ({
+    slug: e.slug || e.id,
+    title: e.title,
+    description: `Sat ${e.fullDate} · ${e.location} — Mehak Ali live, presented by Jazba Entertainment. Tickets from PKR 2,350, groups of 4 from PKR 8,200.`,
+    image: e.image,
+  })),
 ];

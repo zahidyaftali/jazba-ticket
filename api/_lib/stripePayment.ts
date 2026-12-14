@@ -7,6 +7,7 @@ import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wo
 import { availabilityForCheckout, salesHaveEnded } from './availability.js';
 import { lookupStoredPromo, storedPromoRate, type DbPromo } from './promoCodes.js';
 import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
+import { CODE_EVENTS } from './codeEvents.js';
 
 // Shared by the Vercel serverless functions (api/create-checkout-session.ts,
 // api/get-checkout-session.ts) and the Vite dev-server middleware
@@ -52,6 +53,12 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrO
     eventIds: ['tyot-ten-years-of-toshi-karachi-2026'],
     tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
     pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
+  }],
+  // JAZBA20, the student discount: 20% off every package of Shaam-e-Jazba:
+  // Mehak Ali Live in Karachi, Islamabad and Lahore, and no other event.
+  ['JAZBA20', {
+    rate: 0.2,
+    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
   }],
 ]);
 
@@ -232,7 +239,8 @@ const MIN_TICKET_USD = 0.5;
 
 /** Ticket prices (USD) of events defined in code: charged instead of a saved
  *  price under MIN_TICKET_USD. Must match ticketOptions in
- *  src/seedLiveEvents.ts (the site shows the same, see fixedPrice() there). */
+ *  src/seedLiveEvents.ts (the site shows the same, see fixedPrice() there);
+ *  the events in codeEvents.ts are read from there. */
 const CODE_TICKET_PRICES: Record<string, Record<string, number>> = {
   'tyot-ten-years-of-toshi-karachi-2026': {
     'standard-girls': 2999 / 280,
@@ -241,6 +249,9 @@ const CODE_TICKET_PRICES: Record<string, Record<string, number>> = {
     'vip-girl-balcony': 7999 / 280,
     'vip-duo-balcony': 14999 / 280,
   },
+  ...Object.fromEntries(
+    CODE_EVENTS.map((e) => [e.id, Object.fromEntries((e.ticketOptions || []).map((o) => [o.id, o.price]))]),
+  ),
 };
 
 /** Pricing for an event from jazbaentertainment.com, read live from WordPress
@@ -327,7 +338,9 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
     details: {
       date: dateLabel(fsValue(f.fullDate), fsValue(f.date), fsValue(f.year)),
       time: String(fsValue(f.time) || ''),
-      venue: String(fsValue(f.location) || ''),
+      // Events saved from the admin editor keep venue and city, not one
+      // location line (same fallback as normalizeEvent() on the site).
+      venue: String(fsValue(f.location) || [fsValue(f.venue), fsValue(f.city)].filter(Boolean).join(', ')),
       image: String(fsValue(f.image) || ''),
       category: String(fsValue(f.category) || ''),
     },
