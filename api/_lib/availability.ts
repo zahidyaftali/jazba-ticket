@@ -6,6 +6,7 @@
 // counts its quantity (a group package counts once, like at checkout).
 import { serviceAccountFromEnv, type ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
+import { packageSalesEnd } from './codeEvents.js';
 
 export interface TierAvailability {
   /** 0 = no limit of its own. */
@@ -41,19 +42,22 @@ export function salesHaveEnded(salesEnd: unknown, now = Date.now()): boolean {
   return Number.isFinite(t) && t <= now;
 }
 
-/** The ticket types an event sells: its own list, else General/VIP/Elite. */
+/** The ticket types an event sells: its own list, else General/VIP/Elite.
+ *  salesEnd includes the event's closing in code (SALES_CLOSED in codeEvents.ts). */
 export function eventTiers(event: DocData): Array<{ id: string; capacity: number; salesEnd: string }> {
+  const eventId = String(event.id || '');
   const options = Array.isArray(event.ticketOptions) ? event.ticketOptions : [];
   if (options.length) {
     return options
       .filter((o: any) => o && typeof o.id === 'string' && Number(o.price) > 0)
-      .map((o: any) => ({ id: o.id, capacity: Math.max(0, Math.floor(Number(o.capacity) || 0)), salesEnd: typeof o.salesEnd === 'string' ? o.salesEnd : '' }));
+      .map((o: any) => ({ id: o.id, capacity: Math.max(0, Math.floor(Number(o.capacity) || 0)), salesEnd: packageSalesEnd(eventId, typeof o.salesEnd === 'string' ? o.salesEnd : '') }));
   }
   const tp = event.tierPrices || {};
+  const salesEnd = packageSalesEnd(eventId);
   const out: Array<{ id: string; capacity: number; salesEnd: string }> = [];
-  if ((Number(tp.general) || Number(event.price)) > 0) out.push({ id: 'general', capacity: 0, salesEnd: '' });
-  if (Number(tp.vip) > 0) out.push({ id: 'vip', capacity: 0, salesEnd: '' });
-  if (Number(tp.elite) > 0) out.push({ id: 'elite', capacity: 0, salesEnd: '' });
+  if ((Number(tp.general) || Number(event.price)) > 0) out.push({ id: 'general', capacity: 0, salesEnd });
+  if (Number(tp.vip) > 0) out.push({ id: 'vip', capacity: 0, salesEnd });
+  if (Number(tp.elite) > 0) out.push({ id: 'elite', capacity: 0, salesEnd });
   return out;
 }
 

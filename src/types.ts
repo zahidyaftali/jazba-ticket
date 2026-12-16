@@ -1,3 +1,6 @@
+// Events whose sales are stopped in code (shared with the payment server).
+import { packageSalesEnd } from '../api/_lib/codeEvents';
+
 // ---- Admin-managed page-content structures (single event page) ----
 export interface AgendaEntry {
   time: string;
@@ -198,22 +201,26 @@ export function tierSalesEnded(t: { salesEnd?: string }, now = Date.now()): bool
 
 /** The ticket packages this site's checkout sells for the event, in display
  *  order. General falls back to the event's base price so every admin-created
- *  event stays sellable. Events sold on a partner's site return none. */
+ *  event stays sellable. Events sold on a partner's site return none. A
+ *  package's salesEnd includes the event's closing in code (packageSalesEnd). */
 export function getAvailableTiers(event: EventItem): AvailableTier[] {
   if (event.externalTicketUrl) return [];
   if (event.ticketOptions?.length) {
     return event.ticketOptions
       .filter((o) => o.price > 0)
-      .map((o) => ({
-        tier: o.id,
-        price: o.price,
-        name: o.name,
-        note: o.note || '',
-        ...(o.offerPrice ? { offerPrice: o.offerPrice } : {}),
-        ...(o.groupSize ? { groupSize: o.groupSize } : {}),
-        ...(o.capacity ? { capacity: o.capacity } : {}),
-        ...(o.salesEnd ? { salesEnd: o.salesEnd } : {}),
-      }));
+      .map((o) => {
+        const salesEnd = packageSalesEnd(event.id, o.salesEnd);
+        return {
+          tier: o.id,
+          price: o.price,
+          name: o.name,
+          note: o.note || '',
+          ...(o.offerPrice ? { offerPrice: o.offerPrice } : {}),
+          ...(o.groupSize ? { groupSize: o.groupSize } : {}),
+          ...(o.capacity ? { capacity: o.capacity } : {}),
+          ...(salesEnd ? { salesEnd } : {}),
+        };
+      });
   }
   const tp = event.tierPrices;
   const list: AvailableTier[] = [];
@@ -221,13 +228,21 @@ export function getAvailableTiers(event: EventItem): AvailableTier[] {
   if (general > 0) list.push({ tier: 'general', price: general, ...DEFAULT_TIER_META.general });
   if (tp?.vip && tp.vip > 0) list.push({ tier: 'vip', price: tp.vip, ...DEFAULT_TIER_META.vip });
   if (tp?.elite && tp.elite > 0) list.push({ tier: 'elite', price: tp.elite, ...DEFAULT_TIER_META.elite });
-  return list;
+  const salesEnd = packageSalesEnd(event.id);
+  return salesEnd ? list.map((t) => ({ ...t, salesEnd })) : list;
+}
+
+/** Every package's sales have ended: the event stays listed but sells nothing. */
+export function salesClosed(event: EventItem, now = Date.now()): boolean {
+  const tiers = getAvailableTiers(event);
+  return tiers.length > 0 && tiers.every((t) => tierSalesEnded(t, now));
 }
 
 /** Whether tickets can be bought right now, here or on a partner's site.
- *  An event with no ticket types and no partner link is "on sale soon". */
+ *  An event with no ticket types and no partner link is "on sale soon"; one
+ *  whose packages have all stopped selling has its sales closed. */
 export function ticketsOnSale(event: EventItem): boolean {
-  return !!event.externalTicketUrl || getAvailableTiers(event).length > 0;
+  return !!event.externalTicketUrl || (getAvailableTiers(event).length > 0 && !salesClosed(event));
 }
 
 /** The ticket picked before the buyer chooses one: the standard single

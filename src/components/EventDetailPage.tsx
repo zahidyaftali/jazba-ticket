@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { ContentSectionView } from './EventContent';
 import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote,
-  orderDiscount, salePrice, salePriceLabel, eventFromPrice, ticketsOnSale,
+  orderDiscount, salePrice, salePriceLabel, eventFromPrice, salesClosed, ticketsOnSale,
 } from '../types';
 import { SaleBanner, SaleTag } from './SaleBadge';
 import { motion, AnimatePresence } from 'motion/react';
@@ -971,7 +971,7 @@ export default function EventDetailPage({
                       <MapPin className="w-3.5 h-3.5 shrink-0" /> {evt.location}
                     </span>
                     <span className="font-bold text-sm flex items-center gap-1.5 shrink-0 pl-3">
-                      {ticketsOnSale(evt) ? <>From {formatFrom(eventFromPrice(evt))} <SaleTag eventId={evt.id} /></> : "On sale soon"} <ArrowRight className="w-4 h-4" />
+                      {ticketsOnSale(evt) ? <>From {formatFrom(eventFromPrice(evt))} <SaleTag eventId={evt.id} /></> : salesClosed(evt) ? "Sales closed" : "On sale soon"} <ArrowRight className="w-4 h-4" />
                     </span>
                   </div>
                 </div>

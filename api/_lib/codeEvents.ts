@@ -87,3 +87,29 @@ export const RETIRED_EVENTS: { id: string; heirs: string[] }[] = [
   // The single Shaam-e-Jazba event for all three cities.
   { id: 'shaam-e-jazba-mehak-ali-live-2027', heirs: MEHAK_ALI_EVENTS.map((e) => e.id) },
 ];
+
+/** Events whose ticket sales are stopped here, and since when. Every package
+ *  stops selling then, whatever its saved copy says: the site shows "Sales
+ *  ended", checkout and Easypaisa refuse it, and availability (organiser
+ *  portal) shows it closed. The event itself stays listed. Admins can still
+ *  issue complimentary tickets. */
+const SALES_CLOSED = new Map<string, string>([
+  // TYOT – Ten Years of Toshi, Karachi: sales stopped on 16 Dec 2026.
+  ['tyot-ten-years-of-toshi-karachi-2026', '2026-12-16T04:00:00.000Z'],
+]);
+
+/** When a package's sales end: its own time, or the event's in SALES_CLOSED
+ *  when that comes first. '' = they don't. */
+export function packageSalesEnd(eventId: string, own?: string): string {
+  const closed = SALES_CLOSED.get(eventId);
+  if (!closed) return own || '';
+  const ownEnd = own ? Date.parse(own) : NaN;
+  return Number.isFinite(ownEnd) && ownEnd < Date.parse(closed) ? own! : closed;
+}
+
+/** Events put back on the site (status published) by the same sync, once:
+ *  the sync marks the copy with `key`, so an admin's later choice stands. */
+export const RELISTED_EVENTS: { id: string; key: string }[] = [
+  // TYOT stays listed, with its sales closed (SALES_CLOSED above).
+  { id: 'tyot-ten-years-of-toshi-karachi-2026', key: 'tyot-sales-closed-2026-12-16' },
+];

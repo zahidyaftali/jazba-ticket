@@ -7,7 +7,7 @@ import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wo
 import { availabilityForCheckout, salesHaveEnded } from './availability.js';
 import { lookupStoredPromo, storedPromoRate, type DbPromo } from './promoCodes.js';
 import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
-import { CODE_EVENTS } from './codeEvents.js';
+import { CODE_EVENTS, packageSalesEnd } from './codeEvents.js';
 
 // Shared by the Vercel serverless functions (api/create-checkout-session.ts,
 // api/get-checkout-session.ts) and the Vite dev-server middleware
@@ -318,14 +318,16 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
         name: String(o.name || o.id).slice(0, 80),
         ...(Number(o.offerPrice) > 0 ? { offerPrice: Number(o.offerPrice) } : {}),
         capacity: Math.max(0, Math.floor(Number(o.capacity) || 0)),
-        salesEnd: typeof o.salesEnd === 'string' ? o.salesEnd : '',
+        // Includes the event's closing in code (SALES_CLOSED in codeEvents.ts).
+        salesEnd: packageSalesEnd(eventId, typeof o.salesEnd === 'string' ? o.salesEnd : ''),
       };
     }
   } else {
     const general = Number(tp.general) || basePrice;
-    if (general > 0) tiers.general = { price: general, name: DEFAULT_TIER_NAMES.general };
-    if (Number(tp.vip) > 0) tiers.vip = { price: Number(tp.vip), name: DEFAULT_TIER_NAMES.vip };
-    if (Number(tp.elite) > 0) tiers.elite = { price: Number(tp.elite), name: DEFAULT_TIER_NAMES.elite };
+    const salesEnd = packageSalesEnd(eventId);
+    if (general > 0) tiers.general = { price: general, name: DEFAULT_TIER_NAMES.general, salesEnd };
+    if (Number(tp.vip) > 0) tiers.vip = { price: Number(tp.vip), name: DEFAULT_TIER_NAMES.vip, salesEnd };
+    if (Number(tp.elite) > 0) tiers.elite = { price: Number(tp.elite), name: DEFAULT_TIER_NAMES.elite, salesEnd };
   }
 
   // The page redirects an id link to its readable /events/<slug> URL.

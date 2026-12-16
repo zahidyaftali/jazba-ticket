@@ -50,7 +50,7 @@ import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
 import { SEED_LIVE_EVENTS, fixedPrice } from './seedLiveEvents';
 import { sameOrganizerName } from './organizerLookup';
-import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isPastEvent, withEventSlugs } from './types';
+import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isPastEvent, salesClosed, withEventSlugs } from './types';
 import { getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
 
@@ -377,9 +377,10 @@ function CheckoutView({
     return <Navigate to={`/events/${encodeURIComponent(eventParam)}`} replace />;
   }
 
-  // Past events, partner-sold events and events with no tickets on sale yet
-  // can't be booked here — the event page explains where to get tickets.
-  if (isPastEvent(event) || getAvailableTiers(event).length === 0) {
+  // Past events, partner-sold events, events with no tickets on sale yet and
+  // events whose sales have closed can't be booked here — the event page
+  // explains where to get tickets.
+  if (isPastEvent(event) || getAvailableTiers(event).length === 0 || salesClosed(event)) {
     return <Navigate to={eventPath(event)} replace />;
   }
 
