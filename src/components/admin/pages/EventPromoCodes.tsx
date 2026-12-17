@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Loader2, PlusCircle, Tag, Trash2 } from "lucide-react";
-import { PROMO_CODES, findPromo, offLabel, offRate, type PromoCode, type PromoCurrency, type PromoOff, type TicketOption } from "../../../types";
+import { PROMO_CODES, promoForEvent, offLabel, offRate, type PromoCode, type PromoCurrency, type PromoOff, type TicketOption } from "../../../types";
 import { MIN_TICKET_USD } from "../../../seedLiveEvents";
 import {
   createEventPromo, deleteEventPromo, listEventPromos, setEventPromoActive, updateEventPromo,
@@ -209,7 +209,7 @@ export function EventPromoCodesPanel({
       () => undefined, // the code is on screen to select by hand
     );
 
-  const builtIn = eventId ? [...PROMO_CODES.keys()].flatMap((code) => (findPromo(code, eventId) ? [{ code, promo: findPromo(code, eventId)! }] : [])) : [];
+  const builtIn = eventId ? [...PROMO_CODES.keys()].flatMap((code) => { const promo = promoForEvent(code, eventId); return promo ? [{ code, promo }] : []; }) : [];
   const canAdd = !!eventId && packages.length > 0 && !!list;
 
   return (

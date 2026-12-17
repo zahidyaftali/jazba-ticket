@@ -6,7 +6,7 @@ import {
 import { Link } from 'react-router-dom';
 import { ContentSectionView } from './EventContent';
 import {
-  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote,
+  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote, promoTimingReason,
   orderDiscount, salePrice, salePriceLabel, eventFromPrice, salesClosed, ticketsOnSale,
 } from '../types';
 import { SaleBanner, SaleTag } from './SaleBadge';
@@ -120,6 +120,13 @@ export default function EventDetailPage({
     if (findPromo(clean, event.id)) {
       setAppliedPromo(clean);
       setPromoError('');
+      return;
+    }
+    // A built-in code before or after its dates (e.g. an early-bird offer).
+    const timing = promoTimingReason(clean, event.id);
+    if (timing) {
+      setPromoError(timing);
+      setAppliedPromo('');
       return;
     }
     // An organiser's own code: the server checks it, then it works here.

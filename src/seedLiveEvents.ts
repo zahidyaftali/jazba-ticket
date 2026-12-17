@@ -19,7 +19,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
     date: '18 Dec',
     year: '2026',
     fullDate: '18 December 2026',
-    location: 'Padel X, Block 2, Clifton, Karachi',
+    location: 'Karachi',
     time: '6:30 PM to 11:00 PM',
     price: 2999 / 280,
     description:
@@ -40,7 +40,7 @@ export const SEED_LIVE_EVENTS: EventItem[] = [
       { name: 'Toshi', role: 'Headliner', avatar: '', bio: 'A decade of music, live in Karachi.' },
     ],
     venueInfo: {
-      mapUrl: 'Padel X, Block 2, Clifton, Karachi',
+      mapUrl: 'Karachi',
       transport: [],
       parking: [],
     },

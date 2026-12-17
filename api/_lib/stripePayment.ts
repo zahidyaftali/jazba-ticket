@@ -35,7 +35,7 @@ const FIREBASE = {
 // of rupees off each package, or with pkrOffByTier a set amount per package)
 // and, when set, the only events and ticket packages (tier ids) the code works
 // on. Must stay identical to PROMO_CODES in src/types.ts.
-export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrOffByTier?: Record<string, number>; eventIds?: string[]; tiers?: string[] }>([
+export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrOffByTier?: Record<string, number>; eventIds?: string[]; tiers?: string[]; startsAt?: string; endsAt?: string }>([
   ['EVENT18', { rate: 0.18 }],
   ['HAMILTON18', { rate: 0.18 }],
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
@@ -59,6 +59,15 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrO
   ['JAZBA20', {
     rate: 0.2,
     eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
+  }],
+  // EARLYBIRD20, the early-bird offer: 20% off every package of Shaam-e-Jazba:
+  // Mehak Ali Live in all 3 cities, from Fri 18 Dec 2026 00:00 until the end
+  // of Mon 28 Dec 2026, Pakistan time.
+  ['EARLYBIRD20', {
+    rate: 0.2,
+    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
+    startsAt: '2026-12-18T00:00:00+05:00',
+    endsAt: '2026-12-29T00:00:00+05:00',
   }],
 ]);
 
@@ -101,10 +110,14 @@ export function isSeatedTier(tier: string): boolean {
  *  the code is unknown or doesn't cover that event or package. A pkrOff code
  *  becomes the share those rupees are of the package's price (USD). Same as
  *  promoRate() in src/types.ts. */
-export function promoRate(code: string, eventId: string, tier: string, price = 0): number {
+export function promoRate(code: string, eventId: string, tier: string, price = 0, now = Date.now(), startNow = now): number {
   const promo = PROMO_CODES.get(code.trim().toUpperCase());
   if (!promo) return 0;
   if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return 0;
+  // Outside the code's dates (an early-bird offer before it starts or after
+  // it ends). Easypaisa orders get an hour's grace at the end (`now` set
+  // back), never an hour less at the start (`startNow`, the real time).
+  if ((promo.startsAt && startNow < Date.parse(promo.startsAt)) || (promo.endsAt && now >= Date.parse(promo.endsAt))) return 0;
   if (promo.tiers && !promo.tiers.includes(tier)) return 0;
   const pkrOff = promo.pkrOffByTier ? promo.pkrOffByTier[tier] || 0 : promo.pkrOff || 0;
   if (promo.pkrOffByTier || promo.pkrOff) return pkrOff && price > 0 ? Math.min(1, pkrOff / USD_RATES.PKR / price) : 0;
@@ -121,9 +134,10 @@ export function orderDiscountRate(
   pricing: { price: number; offerPrice?: number },
   now = Date.now(),
   stored: DbPromo | null = null,
+  startNow = now,
 ): { rate: number; code: string; sale: number } {
   const sale = saleRate(eventId, pricing, now);
-  let codeRate = promoRate(promoCode, eventId, tier, pricing.price);
+  let codeRate = promoRate(promoCode, eventId, tier, pricing.price, now, startNow);
   // A code from the event's edit page or an organiser's own (checked against
   // the database beforehand).
   if (!codeRate && stored) codeRate = storedPromoRate(stored, tier, pricing.price);
@@ -406,7 +420,7 @@ export async function priceOrder(input: {
       console.error('Promo code lookup failed:', err?.message || err);
     }
   }
-  const discount = orderDiscountRate(input.promoCode, input.eventId, input.tier, selected, now, stored);
+  const discount = orderDiscountRate(input.promoCode, input.eventId, input.tier, selected, now, stored, Math.max(now, Date.now()));
   const amountUsd = computeTotalUsd(selected.price, input.quantity, discount.rate);
   return { event, selected, discount, amountUsd };
 }

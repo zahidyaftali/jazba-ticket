@@ -273,6 +273,9 @@ export interface PromoCode {
   offByTier?: Record<string, PromoOff>;
   eventIds?: string[];
   tiers?: TicketTier[];
+  /** Built-in codes: works from startsAt until (not including) endsAt. */
+  startsAt?: string;
+  endsAt?: string;
 }
 
 /** Rupees per US dollar — prices are stored in USD. Same as USD_RATES.PKR in
@@ -324,6 +327,15 @@ export const PROMO_CODES = new Map<string, PromoCode>([
     rate: 0.2,
     eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
   }],
+  // EARLYBIRD20, the early-bird offer: 20% off every package of Shaam-e-Jazba:
+  // Mehak Ali Live in all 3 cities, from Fri 18 Dec 2026 00:00 until the end
+  // of Mon 28 Dec 2026, Pakistan time.
+  ['EARLYBIRD20', {
+    rate: 0.2,
+    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
+    startsAt: '2026-12-18T00:00:00+05:00',
+    endsAt: '2026-12-29T00:00:00+05:00',
+  }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above
@@ -347,13 +359,30 @@ export function registerPromo(code: string, eventId: string, promo: PromoCode): 
   CHECKED_PROMOS.set(checkedKey(clean, eventId), promo);
 }
 
-/** The promo behind a code when it works on this event (on any package). */
-export function findPromo(code: string, eventId: string): PromoCode | undefined {
+/** The promo behind a code when it covers this event, whatever the date
+ *  (the admin lists built-in codes with their dates). */
+export function promoForEvent(code: string, eventId: string): PromoCode | undefined {
   const clean = code.trim().toUpperCase();
   const promo = PROMO_CODES.get(clean);
   if (!promo) return CHECKED_PROMOS.get(checkedKey(clean, eventId));
   if (promo.eventIds ? !promo.eventIds.includes(eventId) : OWN_CODES_ONLY.includes(eventId)) return undefined;
   return promo;
+}
+
+/** Why a built-in code that covers this event can't be used right now
+ *  ('' when it can). Same wording as stored codes (api/_lib/promoCodes.ts). */
+export function promoTimingReason(code: string, eventId: string, now = Date.now()): string {
+  const promo = promoForEvent(code, eventId);
+  if (!promo) return '';
+  if (promo.startsAt && now < Date.parse(promo.startsAt)) return 'That code can’t be used yet.';
+  if (promo.endsAt && now >= Date.parse(promo.endsAt)) return 'That code has expired.';
+  return '';
+}
+
+/** The promo behind a code when it works on this event (on any package) now. */
+export function findPromo(code: string, eventId: string, now = Date.now()): PromoCode | undefined {
+  const promo = promoForEvent(code, eventId);
+  return promo && !promoTimingReason(code, eventId, now) ? promo : undefined;
 }
 
 /** The discount a code gives on an event's package (0.18 = 18%), or 0 when

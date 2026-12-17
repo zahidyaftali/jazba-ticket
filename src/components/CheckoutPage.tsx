@@ -5,7 +5,7 @@ import {
   Copy, ImageUp, Smartphone, CreditCard,
 } from 'lucide-react';
 import {
-  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, findPromo, promoPackagesNote,
+  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, findPromo, promoPackagesNote, promoTimingReason,
   orderDiscount, salePrice,
 } from '../types';
 import { SaleBanner } from './SaleBadge';
@@ -156,6 +156,13 @@ export default function CheckoutPage({
     if (findPromo(clean, event.id)) {
       setAppliedPromo(clean);
       setPromoError('');
+      return;
+    }
+    // A built-in code before or after its dates (e.g. an early-bird offer).
+    const timing = promoTimingReason(clean, event.id);
+    if (timing) {
+      setPromoError(timing);
+      setAppliedPromo('');
       return;
     }
     // An organiser's own code: checked by the server first.
