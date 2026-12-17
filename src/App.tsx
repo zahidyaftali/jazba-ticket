@@ -170,16 +170,11 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
     <>
       <HeroSection
         events={liveEvents}
-        onSearch={() => {}}
-        onSelectDateFilter={() => {}}
-        onBookArtist={() => navigate('/artists')}
-        onSearchSubmit={({ query, venue, ticketClass, dateOffset, city }) => {
+        loading={!eventsLoaded}
+        onSearchSubmit={({ query, city }) => {
           const p = new URLSearchParams();
           if (query) p.set('q', query);
           if (city) p.set('city', city);
-          if (venue) p.set('venue', venue);
-          if (ticketClass) p.set('class', ticketClass);
-          if (dateOffset !== null && dateOffset !== undefined) p.set('date', String(dateOffset));
           const qs = p.toString();
           navigate(qs ? `/events?${qs}` : '/events');
         }}

@@ -460,6 +460,12 @@ button:active { transform: scale(0.985); }
 /* Above-the-glow content in decorated sections */
 .jz-above { position: relative; z-index: 1; }
 
+/* Home hero slider: the active event's bar fills up, then the next slide
+   shows (HeroSection listens for the end of this animation). */
+.jz-hero-fill { transform: scaleX(0); transform-origin: left center; animation: jzHeroFill 7s linear forwards; }
+@keyframes jzHeroFill { to { transform: scaleX(1); } }
+#hero-section select { border-bottom-color: rgba(255, 255, 255, 0.4) !important; color: #fff; }
+
 @media print {
   .jz-reveal { opacity: 1 !important; transform: none !important; }
   .jz-glow, .jz-doodles { display: none !important; }
@@ -470,6 +476,8 @@ button:active { transform: scale(0.985); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   div.cursor-pointer.bg-white[class*="rounded"]:hover,
   a.bg-white[class*="rounded"]:hover { transform: none; }
+  /* No autoplay: the active slide's bar just shows full */
+  .jz-hero-fill { transform: none; }
 }
 
 /* ---------------------------------------------------------------
