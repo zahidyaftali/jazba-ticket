@@ -42,12 +42,18 @@ export interface OrganizerEventStats {
   venue: string;
   capacity: number;
   ticketsSold: number;
+  /** Paid through Jazba (online and Jazba's own sales), less refunds —
+   *  what payouts are worked out from. Door sales are left out. */
   revenueUsd: number;
   orders: number;
   passes: number;
   checkedIn: number;
   /** Free tickets (guest list / complimentary) among ticketsSold. */
   complimentary: number;
+  /** Tickets sold at the door by the organiser's team (among ticketsSold),
+   *  and what was taken for them (USD) — money the organiser already has. */
+  doorSold: number;
+  doorRevenueUsd: number;
   tiers: OrganizerTierStats[];
   /** Tickets left per ticket type, sales-end status — same as the checkout. */
   availability: EventAvailability;
@@ -108,7 +114,13 @@ export interface OrganizerOrder {
   amountLocal: number;
   createdAt: string;
   status: 'paid' | 'pending' | 'failed' | 'cancelled';
-  source: 'online' | 'admin' | 'organizer';
+  source: 'online' | 'admin' | 'organizer' | 'door';
+  /** Door sales: 'cash' or 'card' ('' for every other order). */
+  doorPayment: '' | 'cash' | 'card';
+  /** Who holds the money: Jazba, or the organiser (their door sales). */
+  collectedBy: 'jazba' | 'organizer';
+  /** A paid card order with money left to refund. */
+  canRefund: boolean;
   complimentary: boolean;
   phone: string;
   promoCode: string;
@@ -214,7 +226,17 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         amountLocal: Number(b.amountLocal) || 0,
         createdAt: String(b.createdAt || b.bookingDate || ''),
         status: orderStatus(b),
-        source: b.source === 'admin' ? ('admin' as const) : b.source === 'organizer' ? ('organizer' as const) : ('online' as const),
+        source:
+          b.source === 'admin'
+            ? ('admin' as const)
+            : b.source === 'organizer'
+              ? ('organizer' as const)
+              : b.source === 'door'
+                ? ('door' as const)
+                : ('online' as const),
+        doorPayment: b.source !== 'door' ? ('' as const) : b.paymentMethod === 'card-in-person' ? ('card' as const) : ('cash' as const),
+        collectedBy: b.source === 'door' && b.collectedBy !== 'jazba' ? ('organizer' as const) : ('jazba' as const),
+        canRefund: b.paymentMethod === 'stripe' && b.paymentStatus === 'paid' && b.refundStatus !== 'refunded',
         // No money taken: guest list passes and orders a 100% code covered.
         complimentary: b.paymentMethod === 'complimentary' || b.paymentMethod === 'free',
         phone: String(b.billingPhone || ''),
@@ -231,6 +253,8 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
 
   const stats: OrganizerEventStats[] = events.map((e) => {
     const sold = orders.filter((o) => o.eventId === e.id && o.status === 'paid');
+    const viaJazba = sold.filter((o) => o.collectedBy === 'jazba');
+    const atDoor = sold.filter((o) => o.collectedBy === 'organizer');
     const tiers = new Map<string, OrganizerTierStats>();
     for (const o of sold) {
       const t = tiers.get(o.tierName) || { name: o.tierName, sold: 0, revenueUsd: 0 };
@@ -249,11 +273,13 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
       venue: [e.venue, e.city].filter(Boolean).join(', '),
       capacity: Number(e.capacity) || 0,
       ticketsSold: sold.reduce((s, o) => s + o.quantity, 0),
-      revenueUsd: sold.reduce((s, o) => s + Math.max(0, o.amountUsd - o.refundedUsd), 0),
+      revenueUsd: viaJazba.reduce((s, o) => s + Math.max(0, o.amountUsd - o.refundedUsd), 0),
       orders: sold.length,
       passes: passes.length,
       checkedIn: passes.filter((t) => t.status === 'scanned').length,
       complimentary: sold.filter((o) => o.complimentary).reduce((s, o) => s + o.quantity, 0),
+      doorSold: atDoor.reduce((s, o) => s + o.quantity, 0),
+      doorRevenueUsd: atDoor.reduce((s, o) => s + o.amountUsd, 0),
       tiers: [...tiers.values()],
       availability: buildAvailability(e, eventBookings),
       waitlist: waitlistDocs.filter((w) => w.eventId === e.id && w.status !== 'notified').length,

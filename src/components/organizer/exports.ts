@@ -22,6 +22,7 @@ export function paidAmount(o: OrganizerOrder): string | number {
 
 export function orderType(o: OrganizerOrder): string {
   if (o.complimentary) return o.source === "online" ? "Free (100% code)" : "Free / issued";
+  if (o.source === "door") return `Door sale (${o.doorPayment === "card" ? "card" : "cash"})`;
   return o.source === "online" ? "Online" : "Issued";
 }
 

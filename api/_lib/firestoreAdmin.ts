@@ -44,6 +44,13 @@ export interface CreateWrite {
   data: Record<string, unknown>;
 }
 
+export interface PatchWrite extends CreateWrite {
+  /** Fields to remove (left out of `data`). */
+  deleteFields?: string[];
+  /** Only if the document is unchanged since this time (getDocumentVersion). */
+  ifUpdateTime?: string;
+}
+
 /** Create documents all together, or none of them: fails with 'exists'
  *  when any of them is already there (so a repeat call changes nothing). */
 export async function createDocuments(sa: ServiceAccount | null, writes: CreateWrite[]): Promise<'created' | 'exists'> {
@@ -121,7 +128,7 @@ export async function incrementFields(sa: ServiceAccount | null, path: string, b
  *  deletes. */
 export async function commitWrites(
   sa: ServiceAccount | null,
-  writes: Array<{ create?: CreateWrite; set?: CreateWrite; patch?: CreateWrite; remove?: string }>,
+  writes: Array<{ create?: CreateWrite; set?: CreateWrite; patch?: PatchWrite; remove?: string }>,
 ): Promise<void> {
   if (!writes.length) return;
   const { docs, auth } = await endpoint(sa);
@@ -137,8 +144,13 @@ export async function commitWrites(
             : w.patch
               ? {
                   update: { name: `${base}/${w.patch.path}`, fields: toFirestoreFields(w.patch.data) },
-                  updateMask: { fieldPaths: Object.keys(w.patch.data).filter((k) => w.patch!.data[k] !== undefined).map(maskPath) },
-                  currentDocument: { exists: true },
+                  updateMask: {
+                    fieldPaths: [
+                      ...Object.keys(w.patch.data).filter((k) => w.patch!.data[k] !== undefined),
+                      ...(w.patch.deleteFields || []).filter((k) => !(k in w.patch!.data)),
+                    ].map(maskPath),
+                  },
+                  currentDocument: w.patch.ifUpdateTime ? { updateTime: w.patch.ifUpdateTime } : { exists: true },
                 }
             : w.create
               ? { update: { name: `${base}/${w.create.path}`, fields: toFirestoreFields(w.create.data) }, currentDocument: { exists: false } }
@@ -148,8 +160,12 @@ export async function commitWrites(
     });
     if (!res.ok) {
       const data: any = await res.json().catch(() => ({}));
-      console.error('Firestore commit failed:', res.status, data?.error?.status, data?.error?.message);
-      throw new HttpError(data?.error?.status === 'ALREADY_EXISTS' ? 'exists' : 'Could not save to the database.', data?.error?.status === 'ALREADY_EXISTS' ? 409 : 502);
+      const status = String(data?.error?.status || '');
+      console.error('Firestore commit failed:', res.status, status, data?.error?.message);
+      if (status === 'ALREADY_EXISTS') throw new HttpError('exists', 409);
+      // A precondition (ifUpdateTime) failed: someone changed it meanwhile.
+      if (status === 'FAILED_PRECONDITION') throw new HttpError('changed', 409);
+      throw new HttpError('Could not save to the database.', 502);
     }
   }
 }
@@ -194,6 +210,20 @@ export async function deleteDocument(sa: ServiceAccount | null, path: string): P
     console.error('Firestore delete failed:', res.status, path);
     throw new HttpError('Could not update the database.', 502);
   }
+}
+
+/** One document and the time it was last written, for a change that must
+ *  not overwrite someone else's (commitWrites patch with ifUpdateTime). */
+export async function getDocumentVersion(sa: ServiceAccount | null, path: string): Promise<{ doc: DocData; updateTime: string } | null> {
+  const { docs, auth } = await endpoint(sa);
+  const res = await fetch(`${docs}/${path.split('/').map(encodeURIComponent).join('/')}`, { headers: { Authorization: auth } });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    console.error('Firestore get failed:', res.status, path);
+    throw new HttpError('Could not read the database.', 502);
+  }
+  const raw: any = await res.json();
+  return { doc: docFrom(raw), updateTime: String(raw.updateTime || '') };
 }
 
 /** One document by path ("organizers/abc"), or null when it doesn't exist. */

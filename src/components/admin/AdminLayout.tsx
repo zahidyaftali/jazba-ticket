@@ -13,6 +13,7 @@ import {
   ScanLine,
   Settings,
   History,
+  Inbox,
   ChevronsLeft,
   ChevronsRight,
   Menu,
@@ -25,7 +26,9 @@ import {
   CircleCheck,
   CircleX,
 } from "lucide-react";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import brandMark from "../../../assets/images/Favicon.png";
+import { db } from "../../firebase";
 import { DISPLAY_CURRENCIES, useAdmin } from "./AdminContext";
 import { Avatar, overline } from "./ui";
 
@@ -103,6 +106,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => setMobileOpen(false), [route]);
 
+  // Organisers' requests waiting for a decision, live (full admins only).
+  const [openRequests, setOpenRequests] = useState(0);
+  const seesRequests = canOpen("requests");
+  useEffect(() => {
+    if (!seesRequests) return;
+    return onSnapshot(
+      query(collection(db, "requests"), where("status", "==", "open")),
+      (snap) => setOpenRequests(snap.size),
+      // Rules not published yet: no count rather than an error.
+      () => setOpenRequests(0),
+    );
+  }, [seesRequests]);
+
   const toggleCollapsed = () => {
     const next = !collapsed;
     setCollapsed(next);
@@ -175,6 +191,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             { label: "Add new", to: "/admin/organizers/new" },
           ],
         },
+        { id: "requests", label: "Requests", icon: Inbox, to: "/admin/requests", count: openRequests },
         { id: "media", label: "Media", icon: Images, to: "/admin/media" },
       ],
     },

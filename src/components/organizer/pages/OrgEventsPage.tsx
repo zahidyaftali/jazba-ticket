@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { deleteOrganizerEvent, notifyOrganizerEmail, saveOrganizerEvent, setEventVisibility } from "../../../services/organizerService";
 import { resendOrganizerTicket } from "../../../services/organizerToolsService";
+import type { OrganizerOrder } from "../../../services/organizerService";
+import { RefundDrawer } from "../RefundDrawer";
 import { EventItem, getAvailableTiers } from "../../../types";
 import {
   Badge,
@@ -199,6 +201,7 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
   const show = useMoney();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refunding, setRefunding] = useState<OrganizerOrder | null>(null);
   const event = events.find((e) => e.id === eventId);
   const stats = report?.events.find((e) => e.id === eventId);
   const orders = useMemo(() => (report?.orders || []).filter((o) => o.eventId === eventId), [report, eventId]);
@@ -525,16 +528,28 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email, order…" />
         </Toolbar>
-        <OrdersTable orders={shown} total={orders.length} loading={reportLoading} onResend={resend} />
+        <OrdersTable orders={shown} total={orders.length} loading={reportLoading} onResend={resend} onRefund={setRefunding} />
+        <React.Fragment key={refunding?.id || "none"}>
+          <RefundDrawer order={refunding} onClose={() => setRefunding(null)} />
+        </React.Fragment>
       </div>
     </div>
   );
 }
 
 export function OrdersTable({
-  orders, total, loading, showEvent = false, onResend,
-}: { orders: any[]; total: number; loading: boolean; showEvent?: boolean; onResend?: (orderId: string) => void }) {
+  orders, total, loading, showEvent = false, onResend, onRefund,
+}: {
+  orders: any[];
+  total: number;
+  loading: boolean;
+  showEvent?: boolean;
+  onResend?: (orderId: string) => void;
+  /** Refund (or ask for a refund of) a paid card order. */
+  onRefund?: (order: any) => void;
+}) {
   const show = useMoney();
+  const actions = !!(onResend || onRefund);
   return (
     <>
       <DataTable
@@ -547,7 +562,7 @@ export function OrdersTable({
             <th className={thCls}>Paid</th>
             <th className={thCls}>Status</th>
             <th className={thCls}>Date</th>
-            {onResend && <th className={thCls}></th>}
+            {actions && <th className={thCls}></th>}
           </>
         }
       >
@@ -572,25 +587,34 @@ export function OrdersTable({
             </td>
             <td className={tdCls}>
               {o.status === "paid" ? (
-                <Badge tone="positive">{o.complimentary ? "Free" : o.source === "admin" || o.source === "organizer" ? "Issued" : "Paid"}</Badge>
+                <Badge tone="positive">
+                  {o.complimentary ? "Free" : o.source === "door" ? `Door · ${o.doorPayment === "card" ? "card" : "cash"}` : o.source === "admin" || o.source === "organizer" ? "Issued" : "Paid"}
+                </Badge>
               ) : (
                 <Badge tone={o.status === "cancelled" || o.status === "failed" ? "negative" : "warning"}>{o.status}</Badge>
               )}
             </td>
             <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(o.createdAt)}</td>
-            {onResend && (
+            {actions && (
               <td className={`${tdCls} text-right`}>
-                {o.buyerEmail && o.status !== "cancelled" && (
-                  <button type="button" className="text-[11px] font-bold underline cursor-pointer whitespace-nowrap" onClick={() => onResend(o.id)} title="Email the ticket again">
-                    Resend ticket
-                  </button>
-                )}
+                <span className="inline-flex flex-col items-end gap-1">
+                  {onResend && o.buyerEmail && o.status !== "cancelled" && (
+                    <button type="button" className="text-[11px] font-bold underline cursor-pointer whitespace-nowrap" onClick={() => onResend(o.id)} title="Email the ticket again">
+                      Resend ticket
+                    </button>
+                  )}
+                  {onRefund && o.canRefund && (
+                    <button type="button" className="text-[11px] font-bold underline cursor-pointer whitespace-nowrap text-[#7a2f2f]" onClick={() => onRefund(o)} title="Refund this order">
+                      Refund
+                    </button>
+                  )}
+                </span>
               </td>
             )}
           </tr>
         ))}
         {orders.length === 0 && (
-          <EmptyRow colSpan={(showEvent ? 7 : 6) + (onResend ? 1 : 0)} title={loading ? "Loading orders…" : total ? "No orders match" : "No orders yet"} sub={total || loading ? undefined : "Orders appear here as soon as tickets sell."} />
+          <EmptyRow colSpan={(showEvent ? 7 : 6) + (actions ? 1 : 0)} title={loading ? "Loading orders…" : total ? "No orders match" : "No orders yet"} sub={total || loading ? undefined : "Orders appear here as soon as tickets sell."} />
         )}
       </DataTable>
       <TableFooter shown={orders.length} total={total} noun="orders" />

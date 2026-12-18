@@ -6,6 +6,8 @@ import { CurrencyPicker } from "../orgUi";
 import { OrdersTable } from "./OrgEventsPage";
 import { guestListRows, orderRows } from "../exports";
 import { resendOrganizerTicket } from "../../../services/organizerToolsService";
+import type { OrganizerOrder } from "../../../services/organizerService";
+import { RefundDrawer } from "../RefundDrawer";
 
 /** Every order across the organiser's events. */
 export default function OrgOrdersPage() {
@@ -20,6 +22,7 @@ export default function OrgOrdersPage() {
   };
   const [q, setQ] = useState("");
   const [eventId, setEventId] = useState("");
+  const [refunding, setRefunding] = useState<OrganizerOrder | null>(null);
   const orders = report?.orders || [];
   const n = q.trim().toLowerCase();
   const shown = orders.filter(
@@ -63,7 +66,10 @@ export default function OrgOrdersPage() {
             ))}
           </select>
         </Toolbar>
-        <OrdersTable orders={shown} total={orders.length} loading={reportLoading} showEvent onResend={resend} />
+        <OrdersTable orders={shown} total={orders.length} loading={reportLoading} showEvent onResend={resend} onRefund={setRefunding} />
+        <React.Fragment key={refunding?.id || "none"}>
+          <RefundDrawer order={refunding} onClose={() => setRefunding(null)} />
+        </React.Fragment>
       </div>
     </div>
   );

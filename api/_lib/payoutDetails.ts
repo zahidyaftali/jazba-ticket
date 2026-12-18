@@ -99,7 +99,7 @@ export function maskPayout(p: Partial<PayoutDetails> | null | undefined): string
 /** The organiser's profile and where their private details live. The
  *  portal knows an organiser by their login (uid); a profile an admin made
  *  first and gave a login later has its own id, which the details use. */
-async function resolveOrganizer(sa: ServiceAccount, id: string): Promise<{ privId: string; org: DocData | null }> {
+export async function resolveOrganizer(sa: ServiceAccount, id: string): Promise<{ privId: string; org: DocData | null }> {
   const direct = await getDocument(sa, `organizers/${id}`);
   if (direct) return { privId: direct.id, org: direct };
   const [byLogin] = await queryDocuments(sa, 'organizers', [{ field: 'userId', op: 'EQUAL', value: id }]);

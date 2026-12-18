@@ -56,10 +56,18 @@ export const deleteStaffLogin = (uid: string, organizerId = '') => organizerTool
 
 // ── Tickets the organiser issues ──────────────────────────────────────────
 
+/** Issued at once (orderId) or, without the permission, sent to the Jazba
+ *  team as a request (requested). */
+export interface IssueResult {
+  orderId?: string;
+  emailed?: boolean;
+  requested?: boolean;
+  requestId?: string;
+}
 export const issueOrganizerTicket = (
   input: { eventId: string; tier: string; quantity: number; name: string; email: string; phone?: string; note?: string; send: boolean },
   organizerId = '',
-) => organizerTool<{ orderId: string; emailed: boolean }>('issue-ticket', input, organizerId);
+) => organizerTool<IssueResult>('issue-ticket', input, organizerId);
 export const resendOrganizerTicket = (orderId: string, to = '', organizerId = '') =>
   organizerTool<{ sentTo: string }>('resend-ticket', { orderId, to }, organizerId);
 export const cancelOrganizerTicket = (orderId: string, organizerId = '') => organizerTool('cancel-ticket', { orderId }, organizerId);
@@ -235,7 +243,97 @@ export interface OrganizerPrivate {
   feePercent?: number;
   reviewNote?: string;
   updatedAt?: string;
+  /** What the organiser may do themselves (set by the Jazba team, on the server). */
+  access?: Partial<OrganizerAccess> & { updatedAt?: string; updatedBy?: string };
 }
+
+// ── Permissions and requests (api/_lib/organizerAccess.ts) ────────────────
+
+export type AccessMode = 'request' | 'direct';
+
+export interface OrganizerAccess {
+  tickets: AccessMode;
+  comps: AccessMode;
+  refunds: AccessMode;
+  doorSales: boolean;
+}
+
+export const DEFAULT_ACCESS: OrganizerAccess = { tickets: 'request', comps: 'request', refunds: 'request', doorSales: false };
+
+/** The same reading of the saved value as the server's cleanAccess(). */
+export function accessOf(saved: OrganizerPrivate['access'] | null | undefined): OrganizerAccess {
+  const a: any = saved || {};
+  const mode = (v: unknown): AccessMode => (v === 'direct' ? 'direct' : 'request');
+  return { tickets: mode(a.tickets), comps: mode(a.comps), refunds: mode(a.refunds), doorSales: a.doorSales === true };
+}
+
+export const ACCESS_AREAS: { key: Exclude<keyof OrganizerAccess, 'doorSales'>; label: string; note: string }[] = [
+  { key: 'tickets', label: 'Ticket types, prices and capacity', note: 'On events already on sale. Before an event first goes on sale, the organiser sets these freely — Jazba reviews the whole event anyway.' },
+  { key: 'comps', label: 'Guest list and complimentary tickets', note: 'Issuing free tickets, and cancelling ones they issued.' },
+  { key: 'refunds', label: 'Refunds', note: 'Full, less the 10% admin fee, or a set amount, on card orders. The money comes back out of the organiser’s takings.' },
+];
+
+export const setOrganizerAccess = (organizerId: string, access: OrganizerAccess) =>
+  organizerTool<{ access: OrganizerAccess; changed: boolean }>('access-set', { access }, organizerId);
+
+export interface TicketSetupInput {
+  eventId: string;
+  ticketOptions: Record<string, unknown>[];
+  capacity: number;
+  priceCurrency: string;
+}
+
+/** Applied at once, or sent to the Jazba team for approval (requestId). */
+export const saveEventTickets = (input: TicketSetupInput, organizerId = '') =>
+  organizerTool<{ changed: boolean; applied: boolean; requestId?: string; lines: string[] }>('tickets-save', { ...input }, organizerId);
+
+export interface OrgRefundInput {
+  orderId: string;
+  mode: 'full' | 'less-fee' | 'custom';
+  /** custom: in the order's own currency. */
+  amount?: number;
+  cancel: boolean;
+  reason: string;
+}
+
+export const refundOrganizerOrder = (input: OrgRefundInput, organizerId = '') =>
+  organizerTool<{ done?: boolean; result?: { refunded: number; currency: string; cancelled: boolean }; requested?: boolean; requestId?: string }>(
+    'refund',
+    { ...input },
+    organizerId,
+  );
+
+export type RequestType = 'tickets' | 'comps' | 'refund';
+export type RequestStatus = 'open' | 'processing' | 'approved' | 'declined' | 'withdrawn';
+
+export interface OrgRequest {
+  id: string;
+  type: RequestType;
+  status: RequestStatus;
+  organizerId: string;
+  organizerName?: string;
+  eventId: string;
+  eventTitle: string;
+  orderId?: string;
+  summary: string;
+  lines?: string[];
+  by: string;
+  createdAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  decisionNote?: string;
+  result?: string;
+  processingAt?: string;
+}
+
+export const REQUEST_TYPE_LABELS: Record<RequestType, string> = { tickets: 'Ticket change', comps: 'Guest tickets', refund: 'Refund' };
+
+export const listOrgRequests = (organizerId = '') =>
+  organizerTool<{ requests: OrgRequest[] }>('requests-list', {}, organizerId).then((r) => r.requests || []);
+export const withdrawOrgRequest = (requestId: string, organizerId = '') => organizerTool('request-withdraw', { requestId }, organizerId);
+/** Admin: approve (and carry out) or decline. */
+export const decideOrgRequest = (requestId: string, approve: boolean, note: string) =>
+  organizerTool<{ status: RequestStatus; result: string }>('request-decide', { requestId, approve, note });
 
 export async function getOrganizerPrivate(organizerId: string): Promise<OrganizerPrivate | null> {
   try {

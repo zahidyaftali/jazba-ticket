@@ -247,7 +247,7 @@ export function PayoutsPanel({
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
         <div>
-          {row("Gross ticket sales", show(e.gross))}
+          {row("Sales through Jazba, less refunds", show(e.gross))}
           {row(`Jazba fee (${Number(org.feePercent) || 0}%)`, `− ${show(e.fee)}`)}
           {row("Organiser’s share", show(e.net))}
           {row("Paid out", `− ${show(e.paid)}`)}

@@ -6,15 +6,20 @@
 import { HttpError, type Account } from './adminAuth.js';
 import { createAuthUser, deleteAuthUser, setAuthPassword, type ServiceAccount } from './firebaseAuthUsers.js';
 import {
-  commitWrites, createDocuments, deleteDocument, getDocument, patchDocument, queryDocuments, type DocData,
+  commitWrites, createDocuments, deleteDocument, getDocument, getDocumentVersion, patchDocument, queryDocuments, type DocData,
 } from './firestoreAdmin.js';
 import { eventAvailability, eventTiers } from './availability.js';
 import { newOrderId } from './orderId.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
-import { ADMIN_INBOX, SITE, eventDateLine, layout, para } from './organizerEmails.js';
+import { ADMIN_INBOX, SITE, eventDateLine, layout, para, row } from './organizerEmails.js';
 import { savePayoutDetails, verifyPayoutDetails } from './payoutDetails.js';
 import { activityForOrganizer, logActivity } from './activityLog.js';
+import {
+  PROCESSING_TIMEOUT_MS, accessFor, applyTicketSetup, cleanTicketSetup, createRequest, describeTicketChanges, emailDecision, listRequests,
+  setAccess, soldCounts, ticketFingerprint, ticketSetupProblem, type RequestType,
+} from './organizerAccess.js';
+import { formatMinor, refundOrder, type RefundMode } from './refunds.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const UID_RE = /^[A-Za-z0-9]{1,128}$/;
@@ -45,12 +50,12 @@ async function ownEvents(sa: ServiceAccount, organizerId: string, ids: unknown):
   return clean;
 }
 
-function tierName(ev: DocData, tier: string): string {
+export function tierName(ev: DocData, tier: string): string {
   const opt = Array.isArray(ev.ticketOptions) ? ev.ticketOptions.find((o: any) => o?.id === tier) : null;
   return String(opt?.name || DEFAULT_TIER_NAMES[tier] || tier);
 }
 
-function eventDetails(ev: DocData) {
+export function eventDetails(ev: DocData) {
   return {
     title: String(ev.title || 'Event'),
     date: String(ev.fullDate || [ev.date, ev.year].filter(Boolean).join(' ') || ''),
@@ -101,7 +106,7 @@ export async function listStaff(sa: ServiceAccount, organizerId: string) {
 
 // ── Issuing tickets ───────────────────────────────────────────────────────
 
-async function emailTicket(mail: MailConfig, booking: DocData, ev: DocData, to: string, message: string) {
+export async function emailTicket(mail: MailConfig, booking: DocData, ev: DocData, to: string, message: string) {
   const d = eventDetails(ev);
   const t = parseTicket(
     {
@@ -117,7 +122,14 @@ async function emailTicket(mail: MailConfig, booking: DocData, ev: DocData, to: 
       orderId: booking.id,
       seat: booking.seat || '',
       code: booking.id,
-      amount: booking.paymentMethod === 'complimentary' ? 'Complimentary' : booking.paymentMethod === 'free' ? 'Free' : '',
+      amount:
+        booking.paymentMethod === 'complimentary'
+          ? 'Complimentary'
+          : booking.paymentMethod === 'free'
+            ? 'Free'
+            : booking.source === 'door' && typeof booking.amountText === 'string'
+              ? `${booking.amountText}, paid at the door`
+              : '',
       message,
       image: d.image,
     },
@@ -128,7 +140,9 @@ async function emailTicket(mail: MailConfig, booking: DocData, ev: DocData, to: 
   await sendEmail(mail, { to: t.to, subject, html, attachments: [pdf, ...inline], replyTo: ADMIN_INBOX });
 }
 
-export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, organizerId: string, by: string, body: any) {
+/** A guest ticket as asked for, checked (also before a request is sent, so
+ *  the Jazba team isn't asked for something that can't be done). */
+async function checkIssueInput(sa: ServiceAccount, organizerId: string, body: any) {
   const ev = await ownEvent(sa, organizerId, body.eventId);
   if (ev.status === 'cancelled') throw new HttpError('This event is cancelled.');
   const tier = str(body.tier, 64);
@@ -148,7 +162,11 @@ export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, o
   if (left !== null && quantity > left) {
     throw new HttpError(left <= 0 ? 'That ticket type is sold out.' : `Only ${left} left of that ticket type.`, 409);
   }
+  return { ev, tier, quantity, name, email, phone, note, send: !!body.send && !!email };
+}
 
+export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, organizerId: string, by: string, body: any) {
+  const { ev, tier, quantity, name, email, phone, note } = await checkIssueInput(sa, organizerId, body);
   const d = eventDetails(ev);
   const now = new Date();
   let orderId = newOrderId('JZ');
@@ -242,6 +260,261 @@ export async function cancelIssuedTicket(sa: ServiceAccount, organizerId: string
   return { cancelled: true };
 }
 
+// ── Organiser permissions and requests (api/_lib/organizerAccess.ts) ─────
+
+/** An event is "live" once it has been on sale: changing what buyers pay
+ *  then needs the organiser's 'direct' permission or Jazba's approval. */
+const hasBeenOnSale = (ev: DocData) => ev.status === 'published' || ev.status === 'completed' || ev.everPublished === true;
+
+async function saveTickets(sa: ServiceAccount, mail: MailConfig | null, account: Account, organizerId: string, body: any) {
+  const ev = await ownEvent(sa, organizerId, body.eventId);
+  if (ev.status === 'cancelled') throw new HttpError('This event is cancelled.');
+  const setup = cleanTicketSetup(ev, body);
+  const lines = describeTicketChanges(ev, setup);
+  if (!lines.length) return { changed: false, applied: false, lines };
+  const bookings = await queryDocuments(sa, 'bookings', [{ field: 'eventId', op: 'EQUAL', value: ev.id }]);
+  const problem = ticketSetupProblem(setup, soldCounts(bookings));
+  if (problem) throw new HttpError(problem, 409);
+  const title = String(ev.title || 'Event');
+  const by = account.email || account.uid;
+  const live = hasBeenOnSale(ev);
+  const direct = account.isAdmin || !live || (await accessFor(sa, organizerId)).tickets === 'direct';
+  if (!direct) {
+    const req = await createRequest(sa, mail, account, {
+      type: 'tickets',
+      organizerId,
+      ev,
+      summary: `Change the tickets for “${title}”`,
+      lines,
+      payload: { ticketOptions: setup.ticketOptions, capacity: setup.capacity, priceCurrency: setup.priceCurrency },
+      fingerprint: ticketFingerprint(ev),
+    });
+    return { changed: true, applied: false, requestId: req.id, lines };
+  }
+  await applyTicketSetup(sa, ev, setup, by);
+  await logActivity(sa, {
+    by,
+    byUid: account.uid,
+    actor: account.isAdmin ? 'admin' : 'organizer',
+    action: 'event.tickets',
+    summary: `Changed the tickets for “${title}”: ${lines.join('; ')}`,
+    eventId: ev.id,
+    organizerId,
+  });
+  // On sale already: the Jazba team hears about every price change.
+  if (live && !account.isAdmin && mail) {
+    await sendEmail(mail, {
+      to: ADMIN_INBOX,
+      subject: `Tickets changed on a live event — ${title}`,
+      html: layout(
+        `Tickets changed: ${title}`,
+        para(`${by} changed the tickets on this event, which is on sale (they’re allowed to without approval).`) +
+          `<ul style="font-size:14px;line-height:1.6;padding-left:18px">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
+        { label: 'Open the event', href: `${SITE}/admin/events` },
+      ),
+    }).catch((err: any) => console.error('Ticket change notice failed:', err?.message || err));
+  }
+  return { changed: true, applied: true, lines };
+}
+
+async function guestTickets(sa: ServiceAccount, mail: MailConfig | null, account: Account, organizerId: string, body: any) {
+  const by = account.email || account.uid;
+  if (account.isAdmin || (await accessFor(sa, organizerId)).comps === 'direct') return issueTicket(sa, mail, organizerId, by, body);
+  const input = await checkIssueInput(sa, organizerId, body);
+  const tierLabel = tierName(input.ev, input.tier);
+  const req = await createRequest(sa, mail, account, {
+    type: 'comps',
+    organizerId,
+    ev: input.ev,
+    summary: `Issue ${input.quantity} × ${tierLabel} to ${input.name}${input.email ? ` (${input.email})` : ''} for “${String(input.ev.title || 'Event')}”`,
+    lines: [input.note ? `Note: ${input.note}` : '', input.send ? 'Email the ticket to the guest' : 'Don’t email it — the organiser hands it out'].filter(Boolean),
+    payload: {
+      eventId: input.ev.id,
+      tier: input.tier,
+      quantity: input.quantity,
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      note: input.note,
+      send: input.send,
+    },
+  });
+  return { requested: true, requestId: req.id };
+}
+
+function refundChoice(body: any, booking: DocData): { mode: RefundMode; amount?: number; reason: string; cancel: boolean; label: string } {
+  const mode: RefundMode = body.mode === 'less-fee' || body.mode === 'custom' ? body.mode : 'full';
+  const reason = str(body.reason, 300);
+  if (!reason) throw new HttpError('Say why you’re refunding — the buyer sees it in their email.');
+  const currency = String(booking.currency || 'USD').toUpperCase();
+  let amount: number | undefined;
+  if (mode === 'custom') {
+    amount = Math.round(Number(body.amount) * 100) / 100;
+    if (!(amount > 0)) throw new HttpError('Enter the amount to refund.');
+    const paid = Number(booking.amountLocal) || 0;
+    if (paid > 0 && amount > paid) throw new HttpError(`That’s more than the order paid (${formatMinor(Math.round(paid * 100), currency)}).`);
+  }
+  const label =
+    mode === 'full' ? 'a full refund' : mode === 'less-fee' ? 'a refund less the 10% admin fee' : `a refund of ${formatMinor(Math.round(amount! * 100), currency)}`;
+  return { mode, amount, reason, cancel: body.cancel !== false, label };
+}
+
+async function refundForOrganizer(sa: ServiceAccount, mail: MailConfig | null, account: Account, organizerId: string, body: any) {
+  const { booking, ev } = await ownOrder(sa, organizerId, body.orderId);
+  if (booking.paymentMethod !== 'stripe') {
+    throw new HttpError(`Only card orders can be refunded from the portal. For order ${booking.id}, email ${ADMIN_INBOX}.`);
+  }
+  if (booking.paymentStatus !== 'paid') throw new HttpError('This order isn’t paid, so there’s nothing to refund.');
+  if (booking.refundStatus === 'refunded') throw new HttpError('This order has been refunded in full already.');
+  const choice = refundChoice(body, booking);
+  const by = account.email || account.uid;
+  if (account.isAdmin || (await accessFor(sa, organizerId)).refunds === 'direct') {
+    const secretKey = process.env.STRIPE_SECRET_KEY;
+    if (!secretKey) throw new HttpError('Card payments aren’t set up on the server.', 500);
+    const result = await refundOrder(
+      sa,
+      mail,
+      secretKey,
+      { uid: account.uid, email: by, actor: account.isAdmin ? 'admin' : 'organizer' },
+      { orderId: booking.id, mode: choice.mode, amount: choice.amount, cancel: choice.cancel, notify: true, reason: choice.reason },
+    );
+    if (!account.isAdmin && mail) {
+      await sendEmail(mail, {
+        to: ADMIN_INBOX,
+        subject: `Organiser refund — ${formatMinor(Math.round(result.refunded * 100), result.currency)} — order ${booking.id}`,
+        html: layout(
+          'An organiser made a refund',
+          para(`${by} refunded order ${booking.id} for “${String(ev.title || '')}” from their portal (they’re allowed to without approval).`) +
+            `<table style="border-collapse:collapse;width:100%">${[
+              row('Refunded', formatMinor(Math.round(result.refunded * 100), result.currency)),
+              row('Tickets cancelled', result.cancelled ? 'Yes' : 'No'),
+              row('Reason', choice.reason),
+            ].join('')}</table>`,
+        ),
+      }).catch((err: any) => console.error('Organiser refund notice failed:', err?.message || err));
+    }
+    return { done: true, result };
+  }
+  const buyer = String(booking.billingName || booking.billingEmail || 'the buyer');
+  const req = await createRequest(sa, mail, account, {
+    type: 'refund',
+    organizerId,
+    ev,
+    orderId: booking.id,
+    summary: `Give order ${booking.id} (${buyer}) ${choice.label}${choice.cancel ? ' and cancel its tickets' : ''}`,
+    lines: [
+      `Reason (the buyer sees this): ${choice.reason}`,
+      `Order: ${Number(booking.quantity) || 1} × ${String(booking.tierName || booking.ticketType || 'Ticket')}`,
+      Number(booking.amountLocal) > 0 ? `Paid: ${formatMinor(Math.round(Number(booking.amountLocal) * 100), String(booking.currency || 'USD'))}` : '',
+    ].filter(Boolean),
+    payload: { orderId: booking.id, mode: choice.mode, amount: choice.amount ?? null, cancel: choice.cancel, reason: choice.reason },
+  });
+  return { requested: true, requestId: req.id };
+}
+
+async function withdrawRequest(sa: ServiceAccount, account: Account, organizerId: string, body: any) {
+  const id = str(body.requestId, 80);
+  const r = id && /^REQ-[A-Za-z0-9-]+$/.test(id) ? await getDocument(sa, `requests/${id}`) : null;
+  if (!r || r.organizerId !== organizerId) throw new HttpError('Request not found.', 404);
+  if (r.status !== 'open') throw new HttpError('This request has already been dealt with.', 409);
+  const by = account.email || account.uid;
+  await patchDocument(sa, `requests/${id}`, { status: 'withdrawn', decidedAt: new Date().toISOString(), decidedBy: by, decisionNote: 'Withdrawn' });
+  await logActivity(sa, {
+    by,
+    byUid: account.uid,
+    actor: account.isAdmin ? 'admin' : 'organizer',
+    action: 'request.withdraw',
+    summary: `Withdrew the request: ${String(r.summary || '')}`,
+    orderId: String(r.orderId || ''),
+    eventId: String(r.eventId || ''),
+    organizerId,
+  });
+  return { withdrawn: true };
+}
+
+/** An admin approves (and so carries out) or declines a request. */
+async function decideRequest(sa: ServiceAccount, mail: MailConfig | null, account: Account, body: any) {
+  if (!account.isAdmin) throw new HttpError('Only the Jazba team can approve requests.', 403);
+  const id = str(body.requestId, 80);
+  const found = id && /^REQ-[A-Za-z0-9-]+$/.test(id) ? await getDocumentVersion(sa, `requests/${id}`) : null;
+  if (!found) throw new HttpError('Request not found.', 404);
+  const r = found.doc;
+  const stuck = r.status === 'processing' && Date.now() - Date.parse(String(r.processingAt || '')) > PROCESSING_TIMEOUT_MS;
+  if (r.status !== 'open' && !stuck) {
+    throw new HttpError(r.status === 'processing' ? 'Someone is approving this request right now.' : 'This request has already been dealt with.', 409);
+  }
+  const approve = body.approve === true;
+  const note = str(body.note, 500);
+  const by = account.email || account.uid;
+  const organizerId = String(r.organizerId || '');
+  const type = r.type as RequestType;
+  if (!approve && !note) throw new HttpError('Say why it’s declined — the organiser sees this.');
+
+  // Claim it first, so a second click (or a second admin) can't carry it out twice.
+  try {
+    await commitWrites(sa, [{ patch: { path: `requests/${id}`, data: { status: 'processing', processingAt: new Date().toISOString(), processingBy: by }, ifUpdateTime: found.updateTime } }]);
+  } catch (err: any) {
+    if (err instanceof HttpError && err.message === 'changed') throw new HttpError('Someone else is dealing with this request. Refresh the list.', 409);
+    throw err;
+  }
+
+  let result = '';
+  if (approve) {
+    try {
+      const p: any = r.payload || {};
+      if (type === 'tickets') {
+        const ev = await getDocument(sa, `events/${String(r.eventId || '')}`);
+        if (!ev) throw new HttpError('The event no longer exists.', 404);
+        if (ticketFingerprint(ev) !== r.fingerprint) {
+          throw new HttpError('The tickets on this event have changed since this request was sent. Decline it and ask the organiser to send it again.', 409);
+        }
+        const setup = cleanTicketSetup(ev, p);
+        const bookings = await queryDocuments(sa, 'bookings', [{ field: 'eventId', op: 'EQUAL', value: ev.id }]);
+        const problem = ticketSetupProblem(setup, soldCounts(bookings));
+        if (problem) throw new HttpError(problem, 409);
+        await applyTicketSetup(sa, ev, setup, `${by} (request ${id} from ${String(r.by || '')})`);
+        result = 'the new tickets are live';
+      } else if (type === 'comps') {
+        const issued = await issueTicket(sa, mail, organizerId, `${by} (request ${id} from ${String(r.by || '')})`, p);
+        result = `order ${issued.orderId}${issued.emailed ? `, emailed to ${String(p.email || '')}` : ''}`;
+      } else if (type === 'refund') {
+        const secretKey = process.env.STRIPE_SECRET_KEY;
+        if (!secretKey) throw new HttpError('Stripe is not configured on the server.', 500);
+        const done = await refundOrder(
+          sa,
+          mail,
+          secretKey,
+          { uid: account.uid, email: by, actor: 'admin' },
+          { orderId: String(p.orderId || ''), mode: p.mode, amount: p.amount ?? undefined, cancel: p.cancel !== false, notify: true, reason: String(p.reason || '') },
+        );
+        result = `${formatMinor(Math.round(done.refunded * 100), done.currency)} refunded${done.cancelled ? ', tickets cancelled' : ''}`;
+      } else {
+        throw new HttpError('Unknown kind of request.');
+      }
+    } catch (err) {
+      // Not done: back to waiting, so it can be tried again or declined.
+      await patchDocument(sa, `requests/${id}`, { status: 'open', processingAt: '', processingBy: '' }).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  const now = new Date().toISOString();
+  await patchDocument(sa, `requests/${id}`, { status: approve ? 'approved' : 'declined', decidedAt: now, decidedBy: by, decisionNote: note, result });
+  await logActivity(sa, {
+    by,
+    byUid: account.uid,
+    actor: 'admin',
+    action: approve ? 'request.approve' : 'request.decline',
+    summary: `${approve ? 'Approved' : 'Declined'}: ${String(r.summary || '')}${result ? ` — ${result}` : ''}`,
+    orderId: String(r.orderId || ''),
+    eventId: String(r.eventId || ''),
+    organizerId,
+    details: note ? { note, request: id } : { request: id },
+  });
+  await emailDecision(sa, mail, r, approve, note, result);
+  return { status: approve ? 'approved' : 'declined', result };
+}
+
 // ── Waitlist ──────────────────────────────────────────────────────────────
 
 export async function notifyWaitlist(sa: ServiceAccount, mail: MailConfig | null, organizerId: string, body: any) {
@@ -308,6 +581,8 @@ function activitySummary(action: string, body: any, result: any): string | null 
     case 'staff-delete':
       return 'Removed a door staff login';
     case 'issue-ticket':
+      // A request logs itself (organizerAccess.createRequest).
+      if (!result?.orderId) return null;
       return `Issued ${Number(body.quantity) || 1} ticket${Number(body.quantity) === 1 ? '' : 's'} to ${s(body.name) || s(body.email)} (order ${s(result?.orderId, 40)})`;
     case 'resend-ticket':
       return `Resent the ticket for order ${s(body.orderId, 40)} to ${s(result?.sentTo, 120)}`;
@@ -341,6 +616,8 @@ export async function runOrganizerTool(sa: ServiceAccount, mail: MailConfig | nu
 }
 
 async function runAction(sa: ServiceAccount, mail: MailConfig | null, account: Account, body: any): Promise<unknown> {
+  // Admin → Requests: the request says whose it is.
+  if (body.action === 'request-decide') return decideRequest(sa, mail, account, body);
   const organizerId = targetOrganizer(account, body);
   const by = account.email || account.uid;
   switch (body.action) {
@@ -421,16 +698,34 @@ async function runAction(sa: ServiceAccount, mail: MailConfig | null, account: A
       return { events };
     }
 
-    // Tickets are issued and cancelled by the Jazba team only. Organisers
-    // see their orders and passes, and can resend a pass to its holder.
+    // Guest tickets: issued at once by the Jazba team or an organiser
+    // allowed to; otherwise sent to the Jazba team as a request.
     case 'issue-ticket':
-      if (!account.isAdmin) throw new HttpError('Tickets are issued by the Jazba team. Email info@jazbatickets.com to request complimentary tickets.', 403);
-      return issueTicket(sa, mail, organizerId, by, body);
+      return guestTickets(sa, mail, account, organizerId, body);
     case 'resend-ticket':
       return resendTicket(sa, mail, organizerId, body);
     case 'cancel-ticket':
-      if (!account.isAdmin) throw new HttpError('Only the Jazba team can cancel a ticket. Email info@jazbatickets.com.', 403);
+      if (!account.isAdmin && (await accessFor(sa, organizerId)).comps !== 'direct') {
+        throw new HttpError('Only the Jazba team can cancel a ticket. Email info@jazbatickets.com.', 403);
+      }
       return cancelIssuedTicket(sa, organizerId, body);
+
+    // Permissions, ticket changes, refunds and requests (organizerAccess.ts).
+    case 'access-get':
+      return { access: await accessFor(sa, organizerId) };
+    case 'access-set':
+      return setAccess(sa, mail, account, organizerId, body.access);
+    case 'tickets-save':
+      return saveTickets(sa, mail, account, organizerId, body);
+    case 'refund':
+      return refundForOrganizer(sa, mail, account, organizerId, body);
+    case 'requests-list': {
+      const requests = await listRequests(sa, organizerId);
+      if (account.isAdmin) return { requests };
+      return { requests: requests.map((r) => ({ ...r, byUid: '', decidedBy: r.decidedBy && r.decidedBy !== r.by ? 'Jazba team' : r.decidedBy || '', processingBy: '' })) };
+    }
+    case 'request-withdraw':
+      return withdrawRequest(sa, account, organizerId, body);
     case 'waitlist-notify':
       return notifyWaitlist(sa, mail, organizerId, body);
     case 'waitlist-remove':

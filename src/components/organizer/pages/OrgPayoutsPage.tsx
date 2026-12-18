@@ -32,7 +32,7 @@ export default function OrgPayoutsPage() {
       {error && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{error}</p>}
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatTile label="Ticket sales so far" value={loading ? "…" : show(e.gross)} sub="Paid orders, less refunds" />
+        <StatTile label="Ticket sales so far" value={loading ? "…" : show(e.gross)} sub="Paid through Jazba, less refunds (door sales apart)" />
         <StatTile
           label={fee ? `Your share (after ${fee}% Jazba fee)` : "Your share"}
           value={loading ? "…" : show(e.net)}

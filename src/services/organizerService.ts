@@ -202,11 +202,15 @@ export interface OrganizerEventStats {
   venue: string;
   capacity: number;
   ticketsSold: number;
+  /** Paid through Jazba, less refunds (payouts come from this). Door sales are apart. */
   revenueUsd: number;
   orders: number;
   passes: number;
   checkedIn: number;
   complimentary?: number;
+  /** Sold at the door by the organiser's team, and what they took (USD). */
+  doorSold?: number;
+  doorRevenueUsd?: number;
   tiers: OrganizerTierStats[];
   /** Tickets left per type and sales-end status (same as the checkout). */
   availability?: import('./organizerToolsService').EventAvailability;
@@ -243,7 +247,13 @@ export interface OrganizerOrder {
   amountLocal: number;
   createdAt: string;
   status: 'paid' | 'pending' | 'failed' | 'cancelled';
-  source: 'online' | 'admin' | 'organizer';
+  source: 'online' | 'admin' | 'organizer' | 'door';
+  /** Door sales: 'cash' or 'card'. */
+  doorPayment?: '' | 'cash' | 'card';
+  /** Who holds the money: Jazba, or the organiser (their door sales). */
+  collectedBy?: 'jazba' | 'organizer';
+  /** A paid card order with money left to refund. */
+  canRefund?: boolean;
   complimentary?: boolean;
   phone?: string;
   promoCode?: string;

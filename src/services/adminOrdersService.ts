@@ -2,7 +2,13 @@
 // order actions that move money, done on the server.
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import type { ActivityEntry } from './organizerToolsService';
+import type { ActivityEntry, OrgRequest } from './organizerToolsService';
+
+/** Organisers' requests, newest first (full admins only, by the rules). */
+export async function fetchRequests(max = 300): Promise<OrgRequest[]> {
+  const snap = await getDocs(query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(max)));
+  return snap.docs.map((d) => ({ ...(d.data() as OrgRequest), id: d.id }));
+}
 
 /** The newest activity log entries across the site (full admins only —
  *  the Firestore rules refuse anyone else). */

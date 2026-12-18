@@ -140,8 +140,13 @@ export interface Booking {
   amountLocal?: number;
   eventVenue?: string;
   eventTime?: string;
-  /** 'admin' when issued from the admin portal; unset for online checkout. */
+  /** 'admin' when issued from the admin portal, 'organizer' for an
+   *  organiser's guest ticket, 'door' for a door sale; unset online. */
   source?: string;
+  /** Door sales: who took the money — the organiser's team, or Jazba. */
+  collectedBy?: 'organizer' | 'jazba';
+  /** Door sales: the login that sold it. */
+  soldBy?: string;
   issuedBy?: string;
   note?: string;
   emailedAt?: string;

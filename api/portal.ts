@@ -15,6 +15,7 @@ import myTicket from './_routes/my-ticket.js';
 import organizerTools from './_routes/organizer-tools.js';
 import promoCheck from './_routes/promo-check.js';
 import doorStaff from './_routes/door-staff.js';
+import door from './_routes/door.js';
 import freeOrder from './_routes/free-order.js';
 import organizerNotify from './_routes/organizer-notify.js';
 import organizerPortal from './_routes/organizer-portal.js';
@@ -32,6 +33,7 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'organizer-tools': organizerTools,
   'promo-check': promoCheck,
   'door-staff': doorStaff,
+  door,
   'free-order': freeOrder,
   'organizer-notify': organizerNotify,
   'organizer-portal': organizerPortal,

@@ -19,6 +19,17 @@ export interface SettlementMoney {
   due: number;
 }
 
+/** Sold at the door and paid to the organiser's own team there (cash or
+ *  their card machine): not part of what Jazba holds or pays out. */
+export interface SettlementDoor {
+  currency: string;
+  orders: number;
+  tickets: number;
+  cash: number;
+  card: number;
+  total: number;
+}
+
 export interface Settlement {
   organizerName: string;
   eventTitle: string;
@@ -27,6 +38,7 @@ export interface Settlement {
   generatedAt: string;
   feePercent: number;
   money: SettlementMoney[];
+  door: SettlementDoor[];
   /** Tickets still valid from paid orders. */
   ticketsSold: number;
   free: { orders: number; tickets: number };
@@ -59,6 +71,7 @@ export function buildSettlement(input: {
 }): Settlement {
   const fee = Math.max(0, Math.min(100, Number(input.feePercent) || 0));
   const byCur = new Map<string, SettlementMoney>();
+  const doorByCur = new Map<string, SettlementDoor>();
   const byType = new Map<string, Settlement["byType"][number]>();
   const byCode = new Map<string, Settlement["byCode"][number]>();
   const s: Settlement = {
@@ -69,6 +82,7 @@ export function buildSettlement(input: {
     generatedAt: new Date().toISOString(),
     feePercent: fee,
     money: [],
+    door: [],
     ticketsSold: 0,
     free: { orders: 0, tickets: 0 },
     pending: { orders: 0, tickets: 0 },
@@ -104,13 +118,26 @@ export function buildSettlement(input: {
     const cur = (o.currency || "USD").toUpperCase();
     const amount = orderAmount(o);
     const refunded = Math.min(amount, Math.max(0, o.refundedLocal || 0));
-    const m = byCur.get(cur) || { currency: cur, orders: 0, gross: 0, refunds: 0, refundedOrders: 0, net: 0, fee: 0, due: 0 };
-    m.orders += 1;
-    m.gross += amount;
-    m.refunds += refunded;
-    if (refunded > 0) m.refundedOrders += 1;
-    byCur.set(cur, m);
-    if (!live && refunded < amount) s.keptOnCancelled += 1;
+    if (o.collectedBy === "organizer") {
+      // The organiser's team holds this money: listed apart, never in the payout.
+      if (live) {
+        const d = doorByCur.get(cur) || { currency: cur, orders: 0, tickets: 0, cash: 0, card: 0, total: 0 };
+        d.orders += 1;
+        d.tickets += o.quantity;
+        if (o.doorPayment === "card") d.card += amount;
+        else d.cash += amount;
+        d.total += amount;
+        doorByCur.set(cur, d);
+      }
+    } else {
+      const m = byCur.get(cur) || { currency: cur, orders: 0, gross: 0, refunds: 0, refundedOrders: 0, net: 0, fee: 0, due: 0 };
+      m.orders += 1;
+      m.gross += amount;
+      m.refunds += refunded;
+      if (refunded > 0) m.refundedOrders += 1;
+      byCur.set(cur, m);
+      if (!live && refunded < amount) s.keptOnCancelled += 1;
+    }
 
     if (live) {
       s.ticketsSold += o.quantity;
@@ -137,6 +164,9 @@ export function buildSettlement(input: {
       return { ...m, gross, refunds, net, fee: feeAmount, due: round(net - feeAmount, m.currency) };
     })
     .sort((a, b) => b.gross - a.gross);
+  s.door = [...doorByCur.values()]
+    .map((d) => ({ ...d, cash: round(d.cash, d.currency), card: round(d.card, d.currency), total: round(d.total, d.currency) }))
+    .sort((a, b) => b.total - a.total);
   s.byType = [...byType.values()].sort((a, b) => b.tickets - a.tickets);
   s.byCode = [...byCode.values()].sort((a, b) => b.tickets - a.tickets);
   return s;
@@ -159,6 +189,14 @@ export function settlementRows(s: Settlement): (string | number)[][] {
     [],
     ["Currency", "Paid orders", "Ticket sales", "Refunds", "Net sales", `Jazba fee (${s.feePercent}%)`, "Due to organiser"],
     ...s.money.map((m) => [m.currency, m.orders, m.gross, m.refunds ? -m.refunds : 0, m.net, m.fee ? -m.fee : 0, m.due]),
+    ...(s.door.length
+      ? [
+          [],
+          ["Sold at the door (collected by your team, not paid out by Jazba)"],
+          ["Currency", "Orders", "Tickets", "Cash", "Card", "Total"],
+          ...s.door.map((d) => [d.currency, d.orders, d.tickets, d.cash, d.card, d.total]),
+        ]
+      : []),
     [],
     ["Tickets sold (valid)", s.ticketsSold],
     ["Free tickets (guest list / 100% codes)", s.free.tickets],
@@ -166,7 +204,7 @@ export function settlementRows(s: Settlement): (string | number)[][] {
     ["Checked in", `${s.checkedIn} of ${s.passes}`],
     ...(s.keptOnCancelled ? [["Cancelled orders where some money was kept", s.keptOnCancelled]] : []),
     [],
-    ["Ticket type", "Tickets", "Net sales"],
+    [s.door.length ? "Ticket type (door sales included)" : "Ticket type", "Tickets", "Net sales"],
     ...s.byType.map((t) => [t.name, t.tickets, amountsText(t.amounts)]),
   ];
   if (s.byCode.length) {
@@ -191,6 +229,13 @@ export function printSettlement(s: Settlement): boolean {
       (m) => `<tr><td>${esc(m.currency)}</td><td class="n">${m.orders}</td><td class="n">${esc(money(m.gross, m.currency))}</td>
         <td class="n">${m.refunds ? "−" + esc(money(m.refunds, m.currency)) : "—"}</td><td class="n">${esc(money(m.net, m.currency))}</td>
         <td class="n">${m.fee ? "−" + esc(money(m.fee, m.currency)) : "—"}</td><td class="n b">${esc(money(m.due, m.currency))}</td></tr>`,
+    )
+    .join("");
+  const doorRows = s.door
+    .map(
+      (d) => `<tr><td>${esc(d.currency)}</td><td class="n">${d.orders}</td><td class="n">${d.tickets}</td>
+        <td class="n">${d.cash ? esc(money(d.cash, d.currency)) : "—"}</td><td class="n">${d.card ? esc(money(d.card, d.currency)) : "—"}</td>
+        <td class="n b">${esc(money(d.total, d.currency))}</td></tr>`,
     )
     .join("");
   const typeRows = s.byType.map((t) => `<tr><td>${esc(t.name)}</td><td class="n">${t.tickets}</td><td class="n">${esc(amountsText(t.amounts))}</td></tr>`).join("");
@@ -219,6 +264,8 @@ export function printSettlement(s: Settlement): boolean {
 <h2>Money</h2>
 <table><thead><tr><th>Currency</th><th class="n">Paid orders</th><th class="n">Ticket sales</th><th class="n">Refunds</th><th class="n">Net sales</th><th class="n">Jazba fee</th><th class="n">Due to organiser</th></tr></thead>
 <tbody>${moneyRows || `<tr><td colspan="7" class="muted">No paid orders yet.</td></tr>`}</tbody></table>
+${doorRows ? `<h2>Sold at the door</h2><p class="note">Paid to your team at the door (cash or your own card machine), so not part of what Jazba pays out.</p>
+<table><thead><tr><th>Currency</th><th class="n">Orders</th><th class="n">Tickets</th><th class="n">Cash</th><th class="n">Card</th><th class="n">Total</th></tr></thead><tbody>${doorRows}</tbody></table>` : ""}
 <dl>
   <dt>Tickets sold</dt><dd>${s.ticketsSold}</dd>
   <dt>Free tickets</dt><dd>${s.free.tickets}</dd>
@@ -226,7 +273,7 @@ export function printSettlement(s: Settlement): boolean {
   ${s.pending.tickets ? `<dt>Awaiting payment</dt><dd>${s.pending.tickets} (not included)</dd>` : ""}
   ${s.keptOnCancelled ? `<dt>Cancelled, money partly kept</dt><dd>${s.keptOnCancelled} order(s)</dd>` : ""}
 </dl>
-<h2>By ticket type</h2>
+<h2>By ticket type${s.door.length ? " (door sales included)" : ""}</h2>
 <table><thead><tr><th>Ticket type</th><th class="n">Tickets</th><th class="n">Net sales</th></tr></thead><tbody>${typeRows || `<tr><td colspan="3" class="muted">None</td></tr>`}</tbody></table>
 ${codeRows ? `<h2>Discount codes</h2><table><thead><tr><th>Code</th><th class="n">Orders</th><th class="n">Tickets</th><th class="n">Net sales</th></tr></thead><tbody>${codeRows}</tbody></table>` : ""}
 <p class="note">Amounts are added up in the currency each buyer paid in. Net sales are ticket sales less refunds; the Jazba fee is taken from net sales.

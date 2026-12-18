@@ -17,6 +17,7 @@ import MediaLibraryPage from "./admin/pages/MediaLibraryPage";
 import AccountSettingsPage from "./admin/pages/AccountSettingsPage";
 import DoorStaffPage from "./admin/pages/DoorStaffPage";
 import ActivityPage from "./admin/pages/ActivityPage";
+import RequestsPage from "./admin/pages/RequestsPage";
 
 /**
  * The admin portal (/admin/*): a WordPress-style dashboard with a collapsible
@@ -107,6 +108,9 @@ function AdminShell() {
       break;
     case "activity":
       page = <ActivityPage />;
+      break;
+    case "requests":
+      page = <RequestsPage />;
       break;
     case "settings":
       page = <AccountSettingsPage />;

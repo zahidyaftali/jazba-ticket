@@ -15,7 +15,7 @@ import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { commitWrites, getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { isValidEmail, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, layout, para, row } from './organizerEmails.js';
-import { logActivity } from './activityLog.js';
+import { logActivity, type ActivityActor } from './activityLog.js';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** The admin fee kept on a cancellation more than 24 hours after booking
@@ -122,13 +122,13 @@ async function organizerOf(sa: ServiceAccount, eventId: string): Promise<string>
   return String(ev?.organizerId || '');
 }
 
-/** Refund a card order from the admin portal (full admins only — checked by
- *  the route). */
+/** Refund a card order: from the admin portal (full admins only), or by an
+ *  organiser allowed to refund directly — both checked by the caller. */
 export async function refundOrder(
   sa: ServiceAccount,
   mail: MailConfig | null,
   secretKey: string,
-  admin: { uid: string; email: string },
+  admin: { uid: string; email: string; actor?: ActivityActor },
   req: RefundRequest,
 ): Promise<RefundResult> {
   const orderId = String(req.orderId || '');
@@ -248,7 +248,7 @@ export async function refundOrder(
   await logActivity(sa, {
     by: admin.email,
     byUid: admin.uid,
-    actor: 'admin',
+    actor: admin.actor || 'admin',
     action: amount > 0 ? 'order.refund' : 'order.cancel',
     summary: [
       amount > 0 ? `Refunded ${formatMinor(amount, currency)}${fullyRefunded ? ' (in full)' : ''}` : '',

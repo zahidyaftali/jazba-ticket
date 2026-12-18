@@ -9,12 +9,13 @@ import { useOrg } from "../OrganizerContext";
 import { Hint, eventDateText } from "../orgUi";
 
 /** Guest list, complimentary and box-office tickets — real tickets with a QR
- *  code, emailed straight to the guest. Only the Jazba team issues or cancels
- *  them (an admin opening this portal); the organiser sees the list and can
- *  email a ticket to its guest again. */
+ *  code, emailed straight to the guest. Issued at once by the Jazba team or
+ *  an organiser they've allowed to; otherwise the organiser's request goes
+ *  to the Jazba team to approve (api/_lib/organizerAccess.ts). */
 export default function OrgIssuePage() {
-  const { events, report, toolOrgId, notify, fail, reload, navigate, actingAsAdmin } = useOrg();
-  const canIssue = actingAsAdmin;
+  const { events, report, toolOrgId, notify, fail, reload, navigate, access } = useOrg();
+  /** Issue (and cancel) at once, or ask the Jazba team. */
+  const direct = access.comps === "direct";
   const issuable = events.filter((e) => e.status !== "cancelled" && e.status !== "draft");
   const preset = new URLSearchParams(window.location.search).get("event") || "";
   const [eventId, setEventId] = useState(issuable.some((e) => e.id === preset) ? preset : issuable[0]?.id || "");
@@ -33,7 +34,7 @@ export default function OrgIssuePage() {
   const [send, setSend] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ orderId: string; emailed: boolean; to: string } | null>(null);
+  const [done, setDone] = useState<{ orderId: string; emailed: boolean; to: string; requestId: string } | null>(null);
 
   const issued = (report?.orders || []).filter((o) => o.source === "organizer" || o.source === "admin");
 
@@ -55,8 +56,14 @@ export default function OrgIssuePage() {
         { eventId: event.id, tier: tierId, quantity: q, name: name.trim(), email: email.trim(), phone: phone.trim(), note: note.trim(), send: send && !!email.trim() },
         toolOrgId,
       );
-      setDone({ ...result, to: email.trim() });
-      notify(result.emailed ? `Ticket ${result.orderId} emailed to ${email.trim()}.` : `Ticket ${result.orderId} issued.`);
+      setDone({ orderId: result.orderId || "", emailed: !!result.emailed, to: email.trim(), requestId: result.requestId || "" });
+      notify(
+        result.requested
+          ? "Request sent to the Jazba team — we’ll email you when it’s approved."
+          : result.emailed
+            ? `Ticket ${result.orderId} emailed to ${email.trim()}.`
+            : `Ticket ${result.orderId} issued.`,
+      );
       setName("");
       setEmail("");
       setPhone("");
@@ -93,23 +100,22 @@ export default function OrgIssuePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={canIssue ? "Issue tickets" : "Issued tickets"}
+        title="Guest tickets"
         sub={
-          canIssue
+          direct
             ? "Guest list, complimentary or box-office tickets. Each one is a real ticket with its own QR code, checked at the door like any other."
-            : "Guest list and complimentary tickets the Jazba team has issued for your events."
+            : "Ask the Jazba team for guest list or complimentary tickets. Once approved, each one is a real ticket with its own QR code, emailed to your guest."
         }
       />
 
-      {!canIssue && (
+      {!direct && (
         <div className="bg-white border border-[#e4e4e4] p-5 flex items-start gap-3 text-sm">
           <TicketPlus className="w-5 h-5 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Tickets are issued by the Jazba team</p>
+            <p className="font-bold">Approved by the Jazba team</p>
             <p className="text-[#666] mt-1">
-              To request guest list or complimentary tickets, or to cancel one, email{" "}
-              <a className="underline font-bold text-black" href="mailto:info@jazbatickets.com">info@jazbatickets.com</a> with the event,
-              ticket type, number of tickets and guest names. You can email any ticket below to its guest again.
+              Fill in the form and send it — we usually approve within a day and email you, and the tickets then appear in the list below.
+              Follow your requests under Requests. You can email any ticket below to its guest again.
             </p>
           </div>
         </div>
@@ -120,19 +126,23 @@ export default function OrgIssuePage() {
           <div className="flex items-start gap-3">
             <CheckCircle2 className="w-6 h-6 text-[#ffed00] shrink-0" />
             <div>
-              <p className="font-display font-bold text-lg">Ticket {done.orderId} issued</p>
+              <p className="font-display font-bold text-lg">{done.requestId ? "Request sent" : `Ticket ${done.orderId} issued`}</p>
               <p className="text-sm text-white/70 mt-0.5">
-                {done.emailed ? `Emailed to ${done.to} with the QR code and a PDF.` : "Not emailed — you can send it from the list below."}
+                {done.requestId
+                  ? `Reference ${done.requestId}. We’ll email you when it’s approved.`
+                  : done.emailed
+                    ? `Emailed to ${done.to} with the QR code and a PDF.`
+                    : "Not emailed — you can send it from the list below."}
               </p>
             </div>
           </div>
           <button type="button" className="bg-[#ffed00] text-black text-xs font-bold px-4 py-2.5 cursor-pointer" onClick={() => setDone(null)}>
-            Issue another
+            {done.requestId ? "Ask for more" : "Issue another"}
           </button>
         </div>
       )}
 
-      {!canIssue ? null : issuable.length === 0 ? (
+      {issuable.length === 0 ? (
         <div className="bg-white border border-[#e4e4e4] p-8 text-center text-sm">
           <TicketPlus className="w-8 h-8 mx-auto" />
           <p className="font-bold mt-3">No events to issue tickets for yet</p>
@@ -203,12 +213,11 @@ export default function OrgIssuePage() {
               <p className="text-xs text-[#666]">{event ? eventDateText(event) : ""}</p>
               {error && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-3 py-2">{error}</p>}
               <button type="submit" disabled={busy} className={`${btnPrimary} w-full justify-center py-3`}>
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <TicketPlus className="w-4 h-4" />} Issue ticket
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <TicketPlus className="w-4 h-4" />} {direct ? "Issue ticket" : "Send request"}
               </button>
             </div>
             <p className="text-xs text-[#8a8a8a] leading-relaxed">
-              Only tickets you issue here can be cancelled here. For a refund on a paid order, email{" "}
-              <a className="underline" href="mailto:info@jazbatickets.com">info@jazbatickets.com</a>.
+              {direct ? "Tickets issued here can be cancelled from the list below. " : ""}To refund a paid order, open it under Orders.
             </p>
           </div>
         </form>
@@ -216,7 +225,7 @@ export default function OrgIssuePage() {
 
       <div className="bg-white border border-[#e4e4e4]">
         <div className="px-5 py-4 border-b border-[#f2f2f2]">
-          <h3 className="font-display font-bold text-sm">{canIssue ? "Issued tickets" : "Tickets issued for your events"}</h3>
+          <h3 className="font-display font-bold text-sm">Issued tickets</h3>
         </div>
         <DataTable
           head={
@@ -252,7 +261,7 @@ export default function OrgIssuePage() {
                         <Mail className="w-3.5 h-3.5" /> <RotateCcw className="w-3 h-3" />
                       </button>
                     )}
-                    {canIssue && (
+                    {direct && (
                       <button type="button" className="text-xs font-bold text-[#7a2f2f] hover:bg-[#f7ecec] px-2.5 py-2 cursor-pointer" onClick={() => cancel(o.id)} title="Cancel ticket">
                         <XCircle className="w-4 h-4" />
                       </button>
@@ -262,7 +271,7 @@ export default function OrgIssuePage() {
               </td>
             </tr>
           ))}
-          {issued.length === 0 && <EmptyRow colSpan={7} title="None yet" sub={canIssue ? "Tickets you issue appear here." : "Tickets the Jazba team issues for your events appear here."} />}
+          {issued.length === 0 && <EmptyRow colSpan={7} title="None yet" sub="Guest tickets for your events appear here." />}
         </DataTable>
       </div>
     </div>

@@ -13,7 +13,8 @@ export function activityArea(action: string): string {
   if (action.startsWith("tools.staff-")) return "Door staff";
   if (action.startsWith("tools.waitlist-")) return "Waitlist";
   if (action.startsWith("promo.")) return "Discount codes";
-  if (action.startsWith("access.")) return "Access";
+  if (action.startsWith("access.")) return "Permissions";
+  if (action.startsWith("request.")) return "Requests";
   return "Other";
 }
 

@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Ban,
+  Banknote,
   CalendarDays,
   Check,
   ChevronDown,
   CircleCheck,
   CircleX,
+  CreditCard,
   Download,
   Loader2,
   Lock,
@@ -14,8 +16,11 @@ import {
   Mail,
   Minus,
   Plus,
+  Search,
   SearchX,
   Share,
+  TicketPlus,
+  Undo2,
   Volume2,
   VolumeX,
   WifiOff,
@@ -29,12 +34,15 @@ import { getEventTimestamp, passPeople, peoplePerPass, ticketSeat, tierDisplayNa
 import { money } from '../components/admin/ui';
 import brandMark from '../../assets/images/Favicon.png';
 import { QrCamera } from './QrCamera';
-import { CheckInConflict, checkInPeople, checkInWithoutPasses, cleanCode, lookupCode, watchEventCheckIns, watchStaffEvents, type EventCheckIns, type OrderLookup } from './checkIn';
+import { CheckInConflict, checkInPeople, checkInWithoutPasses, cleanCode, findGuests, lookupCode, watchEventCheckIns, watchStaffEvents, type EventCheckIns, type OrderLookup } from './checkIn';
+import { doorSale, doorSetup, newSaleKey, undoCheckIn, type DoorSaleResult, type DoorSetup } from './doorApi';
 import { feedback, isSoundOn, setSoundOn, unlockAudio, useInstallPrompt, useScannerKeyboard, type Feedback } from './feedback';
 
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
 /** Shown on screen, so door staff can tell the phone runs the latest app. */
-const SCAN_VERSION = 'Version 5 · organisers';
+const SCAN_VERSION = 'Version 6 · door tools';
+/** Door staff may undo a check-in this recent (api/_lib/doorTools.ts). */
+const STAFF_UNDO_WINDOW_MS = 30 * 60 * 1000;
 const SAFE_TOP = { paddingTop: 'env(safe-area-inset-top)' } as const;
 const SAFE_BOTTOM = { paddingBottom: 'max(14px, env(safe-area-inset-bottom))' } as const;
 
@@ -486,8 +494,14 @@ interface RecentScan {
   at: number;
   code: string;
   name: string;
-  verdict: Verdict | 'admitted';
+  verdict: Verdict | 'admitted' | 'undone' | 'sold';
   detail: string;
+}
+
+/** When a pass's latest check-in happened ('' if never). */
+function lastCheckInAt(p: TicketPass): string {
+  const list = Array.isArray(p.checkIns) ? p.checkIns : [];
+  return (list.length ? list[list.length - 1]?.at : '') || p.scannedAt || '';
 }
 
 // ── Scanner ───────────────────────────────────────────────────────────────
@@ -513,6 +527,13 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
   const [phoneCount, setPhoneCount] = useState(0);
   const [manual, setManual] = useState('');
   const [sound, setSound] = useState(isSoundOn);
+  /** Pass id whose check-in is being undone. */
+  const [undoing, setUndoing] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
+  /** What the door may sell for the chosen event; reloaded after each sale. */
+  const [door, setDoor] = useState<{ eventId: string; setup: DoorSetup } | null>(null);
+  const [doorReload, setDoorReload] = useState(0);
 
   /** True from a scan until its result is closed: one ticket at a time. */
   const busy = useRef(false);
@@ -588,6 +609,23 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
   const latest = useRef({ eventMap, eventId, staffEvents });
   latest.current = { eventMap, eventId, staffEvents };
 
+  // Door sales: offered only when the server says this login may sell for
+  // this event (the organiser's permission, set by the Jazba team).
+  useEffect(() => {
+    if (!ready || !eventId) return;
+    let live = true;
+    doorSetup(eventId)
+      .then((setup) => {
+        if (live) setDoor({ eventId, setup });
+      })
+      .catch((err) => console.warn('Door sales unavailable:', err?.message || err));
+    return () => {
+      live = false;
+    };
+  }, [ready, eventId, doorReload]);
+  const doorInfo = door && door.eventId === eventId ? door.setup : null;
+  const canSell = !!doorInfo?.canSell && doorInfo.tiers.length > 0;
+
   const pushRecent = (r: Omit<RecentScan, 'key' | 'at'>) =>
     setRecent((list) => [{ ...r, key: `${Date.now()}-${Math.random()}`, at: Date.now() }, ...list].slice(0, 25));
 
@@ -633,7 +671,7 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
 
   // A handheld scanner only reads when its trigger is pulled, so a repeat is deliberate.
   const handleTriggered = useCallback((code: string) => handleCode(code, true), [handleCode]);
-  useScannerKeyboard(handleTriggered, ready && !view && !admitted && !pickerOpen);
+  useScannerKeyboard(handleTriggered, ready && !view && !admitted && !pickerOpen && !searchOpen && !saleOpen);
 
   const closeView = () => {
     setView(null);
@@ -705,6 +743,60 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
     } finally {
       setAdmitting(false);
     }
+  };
+
+  /** Take back a pass's latest check-in (someone let in by mistake). */
+  const undo = async (passId: string) => {
+    if (!view || undoing || admitting) return;
+    const pass = view.passes.find((p) => p.id === passId);
+    if (!pass) return;
+    const list = Array.isArray(pass.checkIns) ? pass.checkIns : [];
+    const inside = passPeople(pass, view.perTicket).inside;
+    const people = Math.max(1, Math.min(inside, Number(list[list.length - 1]?.people) || inside));
+    const ok = window.confirm(
+      `Undo the check-in of ${people} ${people === 1 ? 'person' : 'people'} on ticket ${pass.ticketNumber}?\n\nThe ticket can then be scanned again. This is recorded in the activity log.`,
+    );
+    if (!ok) return;
+    setUndoing(passId);
+    setAdmitError('');
+    try {
+      await undoCheckIn(passId);
+    } catch (err) {
+      feedback('bad');
+      setAdmitError(err instanceof Error ? err.message : 'Couldn’t undo the check-in. Try again.');
+      setUndoing('');
+      return;
+    }
+    feedback('ok');
+    pushRecent({ code: view.code, name: view.holder.name, verdict: 'undone', detail: `Check-in undone · ${people} ${people === 1 ? 'person' : 'people'}` });
+    try {
+      const found = await lookupCode(view.code, isStaff ? latest.current.staffEvents || [] : undefined);
+      const fresh = await buildView(view.code, found, latest.current.eventMap, latest.current.eventId, isStaff);
+      setView(fresh);
+      setAdmitCount(fresh.peopleLeft === 1 ? 1 : 0);
+      setConfirmUnpaid(false);
+    } catch {
+      setAdmitError('The check-in was undone. Scan the ticket again to see it as it is now.');
+    } finally {
+      setUndoing('');
+    }
+  };
+
+  /** A guest found by name: open their order as if it had been scanned. */
+  const pickGuest = (orderId: string) => {
+    setSearchOpen(false);
+    handleCode(orderId, true);
+  };
+
+  const doorSold = (r: DoorSaleResult, name: string) => {
+    setDoorReload((n) => n + 1);
+    if (r.admitted) setPhoneCount((c) => c + r.admitted);
+    pushRecent({
+      code: r.orderId,
+      name: name || 'Door sale',
+      verdict: 'sold',
+      detail: `Sold ${r.quantity} × ${r.tierName} · ${r.amountText} ${r.method}${r.admitted ? ` · ${r.admitted} in` : ''}`,
+    });
   };
 
   const submitManual = (e: React.FormEvent) => {
@@ -793,7 +885,7 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
         ) : (
           <>
         <div className="px-4">
-          <QrCamera paused={!!view || !!looking || !!admitted || pickerOpen} onCode={handleCode} />
+          <QrCamera paused={!!view || !!looking || !!admitted || pickerOpen || searchOpen || saleOpen} onCode={handleCode} />
         </div>
         <p className="text-center text-sm text-white/60 mt-3 px-6">Point the camera at the QR code on the ticket.</p>
 
@@ -812,6 +904,29 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
             Check
           </button>
         </form>
+
+        {(eventId || canSell) && (
+          <div className={`mx-4 mt-3 grid gap-2 ${eventId && canSell ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {eventId && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="flex items-center justify-center gap-2 border border-white/20 py-3 font-bold text-sm cursor-pointer hover:border-[#ffed00]"
+              >
+                <Search className="w-4 h-4 text-[#ffed00]" /> Find a guest
+              </button>
+            )}
+            {canSell && (
+              <button
+                type="button"
+                onClick={() => setSaleOpen(true)}
+                className="flex items-center justify-center gap-2 border border-white/20 py-3 font-bold text-sm cursor-pointer hover:border-[#ffed00]"
+              >
+                <TicketPlus className="w-4 h-4 text-[#ffed00]" /> Sell at the door
+              </button>
+            )}
+          </div>
+        )}
           </>
         )}
 
@@ -824,11 +939,20 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
             <p className={`${overline} text-white/45 mb-2`}>Scanned on this phone</p>
             <ul className="divide-y divide-white/10 border-y border-white/10">
               {recent.map((r) => {
-                const ok = r.verdict === 'admitted';
+                const ok = r.verdict === 'admitted' || r.verdict === 'sold';
+                const undone = r.verdict === 'undone';
                 return (
                   <li key={r.key} className="flex items-center gap-3 py-3">
-                    <span className={`w-8 h-8 shrink-0 flex items-center justify-center ${ok ? 'bg-[#15803d]' : 'bg-[#dc2626]'}`}>
-                      {ok ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
+                    <span className={`w-8 h-8 shrink-0 flex items-center justify-center ${ok ? 'bg-[#15803d]' : undone ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626]'}`}>
+                      {r.verdict === 'sold' ? (
+                        <TicketPlus className="w-4 h-4" />
+                      ) : ok ? (
+                        <Check className="w-4 h-4" />
+                      ) : undone ? (
+                        <Undo2 className="w-4 h-4" />
+                      ) : (
+                        <X className="w-4 h-4" />
+                      )}
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm truncate">{r.name || r.code}</p>
@@ -865,7 +989,18 @@ function Scanner({ user, role }: { user: User; role: ScanRole }) {
           admitError={admitError}
           onAdmit={admit}
           onClose={closeView}
+          staffLogin={role === 'staff'}
+          undoing={undoing}
+          onUndo={undo}
         />
+      )}
+
+      {searchOpen && (
+        <GuestSearch stats={stats} event={selected} title={selected?.title || ''} onPick={pickGuest} onClose={() => setSearchOpen(false)} />
+      )}
+
+      {saleOpen && canSell && doorInfo && (
+        <DoorSaleSheet eventId={eventId} title={selected?.title || ''} setup={doorInfo} onSold={doorSold} onClose={() => setSaleOpen(false)} />
       )}
 
       {admitted && <AdmittedScreen {...admitted} onClose={closeAdmitted} />}
@@ -914,6 +1049,9 @@ function ResultSheet({
   admitError,
   onAdmit,
   onClose,
+  staffLogin,
+  undoing,
+  onUndo,
 }: {
   view: ScanView;
   admitCount: number;
@@ -924,6 +1062,11 @@ function ResultSheet({
   admitError: string;
   onAdmit: () => void;
   onClose: () => void;
+  /** A door staff login: may undo only recent check-ins. */
+  staffLogin: boolean;
+  /** Pass id being undone, or ''. */
+  undoing: string;
+  onUndo: (passId: string) => void;
 }) {
   const tone = TONE[view.verdict];
   const Icon = tone.icon;
@@ -997,6 +1140,12 @@ function ResultSheet({
                     {view.passes.map((p) => {
                       const c = passPeople(p, view.perTicket);
                       const history = c.total > 1 && Array.isArray(p.checkIns) ? p.checkIns : [];
+                      const lastAt = Date.parse(lastCheckInAt(p));
+                      const canUndo =
+                        !!p.id &&
+                        p.status !== 'cancelled' &&
+                        c.inside > 0 &&
+                        (!staffLogin || (Number.isFinite(lastAt) && Date.now() - lastAt <= STAFF_UNDO_WINDOW_MS));
                       return (
                         <li key={p.id} className="px-3 py-2.5 text-sm">
                           <div className="flex items-center gap-3">
@@ -1024,6 +1173,17 @@ function ResultSheet({
                                 </li>
                               ))}
                             </ul>
+                          )}
+                          {canUndo && (
+                            <button
+                              type="button"
+                              onClick={() => onUndo(p.id!)}
+                              disabled={!!undoing || admitting}
+                              className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-[#a16207] underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                            >
+                              {undoing === p.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
+                              Undo {c.total > 1 && history.length > 1 ? 'last check-in' : 'check-in'}
+                            </button>
                           )}
                         </li>
                       );
@@ -1107,6 +1267,405 @@ function ResultSheet({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Close a full-screen sheet with the Escape key (keyboards, handheld scanners). */
+function useEscape(onClose: () => void, enabled = true) {
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, enabled]);
+}
+
+function SheetHeader({ title, sub, onClose }: { title: string; sub: string; onClose: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="font-display font-extrabold text-lg leading-tight">{title}</p>
+        {sub && <p className="text-xs text-[#666] truncate">{sub}</p>}
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close" className="p-2 -m-2 cursor-pointer">
+        <X className="w-5 h-5" />
+      </button>
+    </div>
+  );
+}
+
+// ── Find a guest ──────────────────────────────────────────────────────────
+
+/** The event's guest list, searched on the phone: for a guest whose ticket
+ *  won't scan (flat battery, no email). Tapping one opens their order. */
+function GuestSearch({
+  stats,
+  event,
+  title,
+  onPick,
+  onClose,
+}: {
+  stats: EventCheckIns | null;
+  event: EventItem | null;
+  title: string;
+  onPick: (orderId: string) => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState('');
+  useEscape(onClose);
+  const results = useMemo(() => (stats ? findGuests(text, stats.orders, stats.passes, event) : []), [text, stats, event]);
+  const typed = text.trim().replace(/\s+/g, '').length >= 2;
+  const noList = !!stats && stats.orders.length === 0 && stats.passes.length > 0;
+
+  return (
+    <div className="fixed inset-0 z-40 bg-white text-black flex flex-col">
+      <div className="border-b border-[#e4e4e4] px-4 pb-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
+        <div className="max-w-md mx-auto">
+          <SheetHeader title="Find a guest" sub={title} onClose={onClose} />
+          <label className="mt-3 flex items-center gap-2 border-2 border-black px-3 focus-within:border-[#a16207]">
+            <Search className="w-4 h-4 text-[#666] shrink-0" />
+            <input
+              autoFocus
+              type="search"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Name, email, phone or order number"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="search"
+              aria-label="Search the guest list"
+              className="flex-1 min-w-0 py-3 text-base outline-none bg-transparent"
+            />
+          </label>
+        </div>
+      </div>
+      <div className="flex-1 overflow-y-auto" style={SAFE_BOTTOM}>
+        <div className="max-w-md mx-auto">
+          {!stats ? (
+            <p className="px-4 py-6 text-sm text-[#666] flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading the guest list…
+            </p>
+          ) : noList ? (
+            <p className="px-4 py-6 text-sm text-[#666] leading-relaxed">
+              The guest list couldn’t be loaded on this login. Close this and type the order number from the guest’s email instead.
+            </p>
+          ) : !typed ? (
+            <p className="px-4 py-6 text-sm text-[#666] leading-relaxed">
+              Type at least two letters of the guest’s name, email or phone number, or part of the order number.
+            </p>
+          ) : results.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-[#666] leading-relaxed">
+              No order for this event matches “{text.trim()}”. Check the spelling, or try their email or phone number.
+            </p>
+          ) : (
+            <>
+              <ul className="divide-y divide-[#eee]">
+                {results.map((g) => {
+                  const b = g.booking;
+                  const tier = b.tierName || tierDisplayName(b.tier || b.ticketType || 'general', event || undefined);
+                  const status = g.cancelled
+                    ? { text: 'Cancelled', cls: 'text-[#b91c1c]' }
+                    : !g.paid
+                      ? { text: 'Not paid', cls: 'text-[#a16207]' }
+                      : g.total > 0 && g.inside >= g.total
+                        ? { text: g.total > 1 ? `All ${g.total} in` : 'In', cls: 'text-[#666]' }
+                        : g.inside > 0
+                          ? { text: `${g.inside} of ${g.total} in`, cls: 'text-[#a16207]' }
+                          : { text: g.total > 1 ? `Admits ${g.total}` : 'Not in yet', cls: 'text-[#15803d]' };
+                  return (
+                    <li key={b.id}>
+                      <button
+                        type="button"
+                        onClick={() => onPick(b.id!)}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[#f7f7f7] cursor-pointer"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold truncate">{g.name}</p>
+                          <p className="text-xs text-[#666] truncate">
+                            {Math.max(1, Number(b.quantity) || 1)} × {tier} · {b.orderId || b.bookingNumber || b.id}
+                          </p>
+                          {(b.billingEmail || b.billingPhone) && (
+                            <p className="text-xs text-[#8a8a8a] truncate">{[b.billingEmail, b.billingPhone].filter(Boolean).join(' · ')}</p>
+                          )}
+                        </div>
+                        <span className={`text-xs font-bold shrink-0 text-right ${status.cls}`}>{status.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {results.length >= 40 && <p className="px-4 py-3 text-xs text-[#666]">Showing the first 40. Type more to narrow it down.</p>}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Sell at the door ──────────────────────────────────────────────────────
+
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Record a ticket sold at the door for cash or card. The money stays with
+ *  whoever took it; the order and its tickets are made on the server and
+ *  kept in the activity log. */
+function DoorSaleSheet({
+  eventId,
+  title,
+  setup,
+  onSold,
+  onClose,
+}: {
+  eventId: string;
+  title: string;
+  setup: DoorSetup;
+  onSold: (r: DoorSaleResult, name: string) => void;
+  onClose: () => void;
+}) {
+  const firstOpen = setup.tiers.find((t) => t.left === null || t.left > 0) || setup.tiers[0];
+  const [tierId, setTierId] = useState(firstOpen?.id || '');
+  const [qty, setQty] = useState(1);
+  const [method, setMethod] = useState<'' | 'cash' | 'card'>('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [admitNow, setAdmitNow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<DoorSaleResult | null>(null);
+  /** One key per sale: kept on a retry, new for the next sale. */
+  const [saleKey, setSaleKey] = useState(newSaleKey);
+  useEscape(onClose, !busy);
+
+  const tier = setup.tiers.find((t) => t.id === tierId) || null;
+  const maxQty = tier ? Math.max(0, Math.min(20, tier.left ?? 20)) : 0;
+  // After a sale the counts reload: keep the quantity within what's left.
+  useEffect(() => {
+    if (maxQty > 0 && qty > maxQty) setQty(maxQty);
+  }, [maxQty, qty]);
+  const unit = tier?.price || 0;
+  const total = setup.currency === 'PKR' ? Math.round(unit * qty) : Math.round(unit * qty * 100) / 100;
+  const people = (tier?.groupSize || 1) * qty;
+  const emailOk = !email.trim() || EMAIL_OK.test(email.trim());
+  const canSubmit = !!tier && maxQty > 0 && qty >= 1 && qty <= maxQty && !!method && emailOk && !busy;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSubmit || !tier || !method) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await doorSale({
+        eventId,
+        tier: tier.id,
+        quantity: qty,
+        method,
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        admitNow,
+        saleKey,
+      });
+      feedback('ok');
+      setDone(r);
+      onSold(r, name.trim());
+    } catch (err) {
+      feedback('bad');
+      setError(err instanceof Error ? err.message : 'The sale wasn’t recorded. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const another = () => {
+    setDone(null);
+    setSaleKey(newSaleKey());
+    setQty(1);
+    setMethod('');
+    setName('');
+    setEmail('');
+    setPhone('');
+    setAdmitNow(true);
+    setError('');
+  };
+
+  if (done) {
+    return (
+      <div className="fixed inset-0 z-40 bg-[#15803d] text-white flex flex-col items-center justify-center text-center px-8" style={SAFE_BOTTOM}>
+        <CircleCheck className="w-20 h-20" strokeWidth={1.75} />
+        <p className="font-display font-extrabold text-3xl mt-4">Sale recorded</p>
+        <p className="text-lg font-bold mt-3">
+          {done.quantity} × {done.tierName} · {done.amountText} {done.method === 'card' ? 'by card' : 'in cash'}
+        </p>
+        <p className="mt-2 text-white/85">
+          Order <b className="text-white">{done.orderId}</b>
+        </p>
+        <p className="mt-4 bg-white/15 px-4 py-2 font-bold">
+          {done.admitted
+            ? `${done.admitted} ${done.admitted === 1 ? 'person' : 'people'} checked in`
+            : 'Not checked in yet: scan their ticket or search the order number at the door'}
+        </p>
+        {done.emailed ? (
+          <p className="mt-3 text-sm text-white/85">The ticket was emailed to the guest.</p>
+        ) : email.trim() ? (
+          <p className="mt-3 text-sm text-white/85">The ticket email couldn’t be sent. Give the guest the order number.</p>
+        ) : null}
+        <div className="mt-10 w-full max-w-xs space-y-2">
+          <button type="button" onClick={another} className="w-full bg-white text-black font-extrabold py-4 cursor-pointer">
+            Sell another
+          </button>
+          <button type="button" onClick={onClose} className="w-full border-2 border-white font-bold py-3.5 cursor-pointer">
+            Back to scanning
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const input = 'w-full border border-[#d4d4d4] px-3 py-3 text-base outline-none focus:border-black';
+  return (
+    <form onSubmit={submit} className="fixed inset-0 z-40 bg-white text-black flex flex-col">
+      <div className="border-b border-[#e4e4e4] px-4 pb-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
+        <div className="max-w-md mx-auto">
+          <SheetHeader title="Sell at the door" sub={title} onClose={onClose} />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-md mx-auto px-4 py-4 space-y-5">
+          <fieldset>
+            <legend className={`${overline} text-[#8a8a8a] mb-2`}>Ticket</legend>
+            <div className="space-y-2">
+              {setup.tiers.map((t) => {
+                const soldOut = t.left !== null && t.left <= 0;
+                const on = t.id === tierId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    disabled={soldOut}
+                    aria-pressed={on}
+                    onClick={() => setTierId(t.id)}
+                    className={`w-full flex items-center gap-3 border-2 px-3 py-3 text-left cursor-pointer disabled:cursor-default disabled:opacity-45 ${on ? 'border-black bg-[#fffbd1]' : 'border-[#e4e4e4]'}`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold truncate">{t.name}</p>
+                      <p className="text-xs text-[#666]">
+                        {t.groupSize > 1 ? `Admits ${t.groupSize} · ` : ''}
+                        {soldOut ? 'Sold out' : t.left === null ? 'Available' : `${t.left} left`}
+                      </p>
+                    </div>
+                    <span className="font-display font-extrabold text-lg shrink-0">{money(t.price, setup.currency)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div className="flex items-center gap-3">
+            <p className="flex-1 font-bold">How many?</p>
+            <button
+              type="button"
+              aria-label="One fewer"
+              onClick={() => setQty(Math.max(1, qty - 1))}
+              disabled={qty <= 1}
+              className="w-12 h-12 border-2 border-black flex items-center justify-center cursor-pointer disabled:opacity-30"
+            >
+              <Minus className="w-5 h-5" />
+            </button>
+            <span className="w-10 text-center font-display font-extrabold text-2xl" aria-live="polite">
+              {qty}
+            </span>
+            <button
+              type="button"
+              aria-label="One more"
+              onClick={() => setQty(Math.min(maxQty, qty + 1))}
+              disabled={qty >= maxQty}
+              className="w-12 h-12 border-2 border-black flex items-center justify-center cursor-pointer disabled:opacity-30"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+          </div>
+
+          <fieldset>
+            <legend className={`${overline} text-[#8a8a8a] mb-2`}>Paid by</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['cash', 'Cash', Banknote],
+                  ['card', 'Card', CreditCard],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={method === id}
+                  onClick={() => setMethod(id)}
+                  className={`h-14 border-2 border-black flex items-center justify-center gap-2 font-bold cursor-pointer ${method === id ? 'bg-black text-[#ffed00]' : 'bg-white text-black'}`}
+                >
+                  <Icon className="w-5 h-5" /> {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-[#666] mt-2">Take the payment first. Card means your own card machine: Jazba doesn’t charge the card.</p>
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className={`${overline} text-[#8a8a8a] mb-2`}>Guest (optional)</legend>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoComplete="off" maxLength={120} className={input} />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Email, to send them the ticket"
+              autoComplete="off"
+              autoCapitalize="none"
+              maxLength={200}
+              className={`${input} ${emailOk ? '' : 'border-[#b91c1c]'}`}
+            />
+            {!emailOk && <p className="text-xs font-bold text-[#b91c1c]">That email address doesn’t look right.</p>}
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" autoComplete="off" maxLength={40} className={input} />
+          </fieldset>
+
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" checked={admitNow} onChange={(e) => setAdmitNow(e.target.checked)} className="w-5 h-5 mt-0.5 accent-black" />
+            <span>
+              <span className="font-bold">Check them in now</span>
+              <span className="block text-xs text-[#666]">
+                {admitNow ? `${people} ${people === 1 ? 'person' : 'people'} counted as in.` : 'Leave unticked if they’re coming in later: scan their ticket then.'}
+              </span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="border-t border-[#e4e4e4] bg-white px-4 pt-3" style={SAFE_BOTTOM}>
+        <div className="max-w-md mx-auto">
+          {error && <p className="text-sm font-bold text-[#b91c1c] mb-3">{error}</p>}
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className={`w-full flex items-center justify-center gap-2 font-extrabold text-lg py-4 cursor-pointer disabled:cursor-default ${canSubmit ? 'bg-[#ffed00] text-black' : 'bg-[#e4e4e4] text-[#555]'}`}
+          >
+            {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" strokeWidth={3} />}
+            {!tier || maxQty === 0
+              ? 'Sold out'
+              : !method
+                ? `Total ${money(total, setup.currency)} · choose cash or card`
+                : `Record ${money(total, setup.currency)} ${method === 'card' ? 'card' : 'cash'} sale`}
+          </button>
+          <button type="button" onClick={onClose} disabled={busy} className="w-full font-bold py-3.5 mt-1 cursor-pointer disabled:opacity-50">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </form>
   );
 }
 

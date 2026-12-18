@@ -40,7 +40,10 @@ interface PackageStats {
   complimentary: number;
   unpaid: number;
   online: number;
+  /** Issued by the Jazba team or the organiser in their portal. */
   portal: number;
+  /** Sold at the door in Jazba Scan (cash or card). */
+  door: number;
   cancelled: number;
   /** Paid money by currency, e.g. { PKR: 120000, USD: 25 }. */
   revenue: Record<string, number>;
@@ -66,6 +69,7 @@ const emptyStats = (id: string, name: string, groupSize = 1): PackageStats => ({
   unpaid: 0,
   online: 0,
   portal: 0,
+  door: 0,
   cancelled: 0,
   revenue: {},
 });
@@ -86,6 +90,7 @@ function addInto(into: PackageStats, from: PackageStats) {
   into.unpaid += from.unpaid;
   into.online += from.online;
   into.portal += from.portal;
+  into.door += from.door;
   into.cancelled += from.cancelled;
   for (const [c, v] of Object.entries(from.revenue)) into.revenue[c] = (into.revenue[c] || 0) + v;
 }
@@ -150,7 +155,8 @@ export function EventSalesPage() {
         const { currency, amount } = paidAmount(b);
         p.revenue[currency] = (p.revenue[currency] || 0) + amount;
       } else p.unpaid += qty;
-      if (b.source === "admin") p.portal += qty;
+      if (b.source === "door") p.door += qty;
+      else if (b.source === "admin" || b.source === "organizer") p.portal += qty;
       else p.online += qty;
     }
 
@@ -189,11 +195,11 @@ export function EventSalesPage() {
 
   const exportCsv = (events: EventStats[]) => {
     const rows: (string | number)[][] = [
-      ["Event", "Event date", "Package", "Orders", "Tickets", "People", "Checked in", "Paid", "Complimentary", "Unpaid", "Online", "Issued in portal", "Cancelled", `Revenue (${currency})`],
+      ["Event", "Event date", "Package", "Orders", "Tickets", "People", "Checked in", "Paid", "Complimentary", "Unpaid", "Online", "Issued in portal", "Sold at the door", "Cancelled", `Revenue (${currency})`],
     ];
     for (const ev of events) {
       for (const p of [...ev.packages, ev.total]) {
-        rows.push([ev.info.title, ev.info.date, p.name, p.orders, p.tickets, p.people, p.checkedIn, p.paid, p.complimentary, p.unpaid, p.online, p.portal, p.cancelled, Math.round(revenueIn(p.revenue, currency) * 100) / 100]);
+        rows.push([ev.info.title, ev.info.date, p.name, p.orders, p.tickets, p.people, p.checkedIn, p.paid, p.complimentary, p.unpaid, p.online, p.portal, p.door, p.cancelled, Math.round(revenueIn(p.revenue, currency) * 100) / 100]);
       }
     }
     const name = events.length === 1 ? `jazba-${events[0].info.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-packages` : "jazba-tickets-by-event";
@@ -392,6 +398,7 @@ function EventDetail({ ev, onExport }: { ev: EventStats; onExport: () => void })
                   <p className="text-[11px] text-[#8a8a8a]">
                     {p.groupSize > 1 ? `Admits ${p.groupSize} per ticket` : "1 person per ticket"}
                     {p.portal > 0 && ` · ${p.portal} issued in portal`}
+                    {p.door > 0 && ` · ${p.door} sold at the door`}
                   </p>
                 </td>
                 <td className={`${tdCls} text-right font-bold text-base`}>{p.tickets.toLocaleString()}</td>
@@ -445,7 +452,7 @@ function EventDetail({ ev, onExport }: { ev: EventStats; onExport: () => void })
         <div className="px-4 py-3 border-t border-[#efefef] text-[11px] text-[#666] space-y-1">
           <p>
             <b className="text-black">{plural(t.online, "ticket")}</b> bought online · <b className="text-black">{plural(t.portal, "ticket")}</b> issued in
-            the portal.
+            the portal{t.door > 0 && <> · <b className="text-black">{plural(t.door, "ticket")}</b> sold at the door (revenue includes door takings)</>}.
             {t.cancelled > 0 && ` ${plural(t.cancelled, "ticket")} on cancelled orders ${t.cancelled === 1 ? "is" : "are"} not counted.`}
           </p>
           <p>

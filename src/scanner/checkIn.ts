@@ -207,6 +207,9 @@ export interface EventCheckIns {
   /** People the event's passes admit, cancelled ones left out. */
   total: number;
   inside: number;
+  /** The event's orders and passes, for finding a guest by name. */
+  orders: Booking[];
+  passes: TicketPass[];
 }
 
 /** Live count of people checked in for one event, across every scanner.
@@ -229,7 +232,7 @@ export function watchEventCheckIns(
       total += c.total;
       inside += c.inside;
     }
-    onChange({ total, inside });
+    onChange({ total, inside, orders: [...orders.values()], passes });
   };
   const offPasses = onSnapshot(
     query(collection(db, 'tickets'), where('eventId', '==', eventId)),
@@ -255,4 +258,49 @@ export function watchEventCheckIns(
     offPasses();
     offOrders();
   };
+}
+
+/** An order found by name, email, phone or order number on the door's guest list. */
+export interface GuestMatch {
+  booking: Booking;
+  name: string;
+  /** People in so far, and in total (cancelled passes left out). */
+  inside: number;
+  total: number;
+  cancelled: boolean;
+  paid: boolean;
+}
+
+/** Orders matching every word typed (at least 2 letters), names first A–Z. */
+export function findGuests(text: string, orders: Booking[], passes: TicketPass[], event: EventItem | null, max = 40): GuestMatch[] {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || words.join('').length < 2) return [];
+  const byOrder = new Map<string, TicketPass[]>();
+  for (const p of passes) byOrder.set(p.bookingId, [...(byOrder.get(p.bookingId) || []), p]);
+  const out: GuestMatch[] = [];
+  for (const b of orders) {
+    const phone = String(b.billingPhone || '').replace(/[^\d+]/g, '');
+    const hay = [b.billingName, b.billingEmail, b.billingPhone, phone, b.id, b.orderId, b.bookingNumber].filter(Boolean).join(' ').toLowerCase();
+    if (!words.every((w) => hay.includes(w))) continue;
+    const list = byOrder.get(b.id || '') || [];
+    const per = peoplePerPass(b, event);
+    let total = 0;
+    let inside = 0;
+    for (const p of list) {
+      if (p.status === 'cancelled') continue;
+      const c = passPeople(p, per);
+      total += c.total;
+      inside += c.inside;
+    }
+    if (!list.length) total = Math.max(1, Number(b.quantity) || 1) * per;
+    out.push({
+      booking: b,
+      name: (b.billingName || '').trim() || (b.billingEmail || '').split('@')[0] || 'Guest',
+      inside,
+      total,
+      cancelled: b.bookingStatus === 'cancelled' || (list.length > 0 && list.every((p) => p.status === 'cancelled')),
+      paid: b.paymentStatus === 'paid' || b.paymentMethod === 'complimentary',
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, max);
 }

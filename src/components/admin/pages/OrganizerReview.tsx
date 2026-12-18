@@ -43,6 +43,7 @@ import { eventPath } from "../../../types";
 import { getOrganizerPrivate, verifyPayoutDetails, type OrganizerPrivate } from "../../../services/organizerToolsService";
 import { useAdmin, type AdminEvent } from "../AdminContext";
 import { DeleteOrganizerDialog, PayoutsPanel } from "./OrganizerMoney";
+import { OrganizerPermissionsPanel } from "./OrganizerPermissions";
 import { OrganizerLoginEditor, OrganizerLoginPanel } from "./OrganizerLoginPanel";
 import { assignEventToOrganizer } from "../../../services/adminUsersService";
 import {
@@ -72,6 +73,7 @@ import {
   money,
   tdCls,
   thCls,
+  toUsd,
 } from "../ui";
 
 type Tab = "all" | OrganizerStatus;
@@ -375,7 +377,12 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
     [data.bookings, eventIds],
   );
   const paid = orders.filter((b) => b.paymentStatus === "paid" && b.bookingStatus !== "cancelled");
-  const revenue = paid.reduce((s, b) => s + (Number(b.amount ?? b.pricePaid) || 0), 0);
+  // What their sales came to through Jazba, less refunds — what payouts are
+  // worked out from (as in their portal). Door sales their team took the
+  // money for are left out: they already have it.
+  const revenue = paid
+    .filter((b) => !(b.source === "door" && b.collectedBy !== "jazba"))
+    .reduce((s, b) => s + Math.max(0, (Number(b.amount ?? b.pricePaid) || 0) - (b.refundedMinor ? toUsd(b.refundedMinor / 100, b.refundCurrency || b.currency || "USD") : 0)), 0);
   const sold = paid.reduce((s, b) => s + (Number(b.quantity) || 1), 0);
   const perEvent = (id: string) => {
     const p = paid.filter((b) => b.eventId === id);
@@ -672,6 +679,13 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
               </div>
             )}
           </Panel>
+          {selfReg && access?.full && org.userId && (
+            <OrganizerPermissionsPanel
+              organizerUid={org.userId}
+              saved={priv?.access}
+              onSaved={(next) => setPriv((p) => ({ ...(p || {}), access: { ...next, updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email || "" } }))}
+            />
+          )}
           <Panel title="Danger zone">
             <button type="button" onClick={() => setConfirmDelete(true)} className="text-xs font-bold text-[#7a2f2f] hover:bg-[#f7ecec] px-3 py-2 cursor-pointer flex items-center gap-1.5">
               <Trash2 className="w-3.5 h-3.5" /> Delete organiser profile

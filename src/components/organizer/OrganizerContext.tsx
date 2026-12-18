@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { User } from "../../firebase";
 import type { OrganizerProfile, UserProfile } from "../../services/backendService";
 import { fetchOrganizerReport, getOrganizerEvents, type OrganizerReport } from "../../services/organizerService";
-import { getOrganizerPrivate, type OrganizerPrivate } from "../../services/organizerToolsService";
+import { accessOf, getOrganizerPrivate, type OrganizerAccess, type OrganizerPrivate } from "../../services/organizerToolsService";
 import { setMediaOrganizer } from "../../services/adminMediaService";
 import { MediaScopeContext, NotifyContext } from "../admin/notify";
 
@@ -29,6 +29,8 @@ interface OrgCtx {
   toolOrgId: string;
   /** Private details: bank details, sale-email setting, fee (null while loading or none). */
   priv: OrganizerPrivate | null;
+  /** What this organiser may do themselves (an admin in their portal: everything). */
+  access: OrganizerAccess;
   setPriv: (p: OrganizerPrivate | null) => void;
   me: UserProfile | null;
   org: OrganizerProfile;
@@ -193,12 +195,18 @@ export function OrganizerProvider({
     }
   }, []);
 
+  const access = useMemo<OrganizerAccess>(
+    () => (actingAsAdmin ? { tickets: "direct", comps: "direct", refunds: "direct", doorSales: true } : accessOf(priv?.access)),
+    [actingAsAdmin, priv],
+  );
+
   const value: OrgCtx = {
     user,
     orgUid,
     actingAsAdmin,
     toolOrgId,
     priv,
+    access,
     setPriv,
     me,
     org,

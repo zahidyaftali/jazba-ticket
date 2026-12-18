@@ -329,8 +329,11 @@ service cloud.firestore {
     // every change. The Jazba fee and review notes are set by admins only.
     function isValidOrganizerPrivate(data) {
       return data.keys().hasOnly(['payout', 'notifyOnSale', 'applicationNote', 'feePercent', 'reviewNote', 'updatedAt',
-            'payoutChangedAt', 'payoutChangedBy', 'payoutVerified', 'payoutVerifiedAt', 'payoutVerifiedBy'])
+            'payoutChangedAt', 'payoutChangedBy', 'payoutVerified', 'payoutVerifiedAt', 'payoutVerifiedBy', 'access'])
         && data.get('payout', {}) is map && data.get('payout', {}).size() <= 12
+        // What the organiser may do themselves: set by the Jazba team
+        // through the server (api/_lib/organizerAccess.ts), never here.
+        && data.get('access', {}) is map
         && data.get('notifyOnSale', true) is bool
         && data.get('applicationNote', '') is string && data.get('applicationNote', '').size() <= 3000
         && data.get('updatedAt', '') is string && data.get('updatedAt', '').size() <= 64;
@@ -438,6 +441,15 @@ service cloud.firestore {
     // the organiser portal's server route.
     match /activity/{entryId} {
       allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ── Organiser requests ──────────────────────────────────────────────
+    // Ticket changes, guest tickets and refunds an organiser asks the Jazba
+    // team for (api/_lib/organizerAccess.ts). Made and decided only on the
+    // server, which checks and carries them out.
+    match /requests/{requestId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.organizerId == request.auth.uid);
       allow write: if false;
     }
 

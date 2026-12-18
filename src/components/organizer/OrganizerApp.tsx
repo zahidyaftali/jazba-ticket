@@ -16,6 +16,7 @@ import OrgWaitlistPage from "./pages/OrgWaitlistPage";
 import OrgDoorStaffPage from "./pages/OrgDoorStaffPage";
 import OrgMediaPage from "./pages/OrgMediaPage";
 import OrgActivityPage from "./pages/OrgActivityPage";
+import OrgRequestsPage from "./pages/OrgRequestsPage";
 
 /** The portal for an approved organiser (or an admin acting for one). */
 export default function OrganizerApp(props: {
@@ -71,6 +72,8 @@ function Page() {
       return <OrgPayoutsPage />;
     case "activity":
       return <OrgActivityPage />;
+    case "requests":
+      return <OrgRequestsPage />;
     case "profile":
       return <OrgProfilePage />;
     case "account":

@@ -57,5 +57,6 @@ export const SECTION_PERMISSION: Record<string, AdminPermission | 'full' | 'any'
   users: 'full',
   'door-staff': 'door-staff',
   activity: 'full',
+  requests: 'full',
   settings: 'any',
 };

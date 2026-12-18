@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, Loader2, PlusCircle, Send, Trash2 } from "lucide-react";
 import { categories } from "../../../data";
 import { notifyOrganizerEmail, saveOrganizerEvent } from "../../../services/organizerService";
+import { listOrgRequests, saveEventTickets, type OrgRequest } from "../../../services/organizerToolsService";
 import { EditorPanel, Field, addRowBtnCls, convertMoney, fromUsd, inputCls, labelCls, toUsd } from "../../admin/ui";
 import { ImageUrlField, MediaPickButton } from "../../admin/media/ImageField";
 import { useOrg } from "../OrganizerContext";
@@ -165,7 +166,7 @@ function missingForReview(f: Form, withTickets: boolean): string[] {
   if (!f.startTime) out.push("the start time");
   if (!f.venue.trim()) out.push("the venue");
   if (!f.city.trim()) out.push("the city");
-  // Ticket types are set by the Jazba team, so organisers aren't asked for them.
+  // Organisers may leave the ticket types to the Jazba team's review.
   if (!withTickets) return out;
   const priced = f.tickets.filter((t) => t.name.trim() && Number(t.price) > 0);
   if (!priced.length) out.push("at least one ticket type with a name and price");
@@ -174,17 +175,37 @@ function missingForReview(f: Form, withTickets: boolean): string[] {
 }
 
 export default function OrgEventEditor({ eventId }: { eventId?: string }) {
-  const { events, eventsLoading, org, orgUid, navigate, notify, fail, reload, report, actingAsAdmin } = useOrg();
-  // Ticket types, prices and capacity are set by the Jazba team: an admin
-  // opening this portal can change them, the organiser only sees them.
-  const canEditTickets = actingAsAdmin;
+  const { events, eventsLoading, org, orgUid, navigate, notify, fail, reload, report, actingAsAdmin, access, toolOrgId } = useOrg();
+  // Organisers set their own ticket types, prices and capacity, saved by the
+  // server: once an event has been on sale, a change goes live at once only
+  // with the "tickets" permission — otherwise the Jazba team approves it
+  // first (api/_lib/organizerAccess.ts). An admin in this portal saves them
+  // with the rest of the event.
+  const ticketsViaServer = !actingAsAdmin;
   const existing = eventId ? events.find((e) => e.id === eventId) : undefined;
+  const wasOnSale = !!existing && (existing.status === "published" || existing.everPublished === true);
+  const needsApproval = ticketsViaServer && wasOnSale && access.tickets !== "direct";
   const soldByTier: Record<string, number> = {};
   for (const [id, t] of Object.entries(report?.events.find((e) => e.id === eventId)?.availability?.tiers || {})) soldByTier[id] = t.sold;
   const [form, setForm] = useState<Form>(() => (existing ? formFrom(existing) : { ...BLANK, city: org.location?.split(",")[0] || "" }));
   const [loadedFor, setLoadedFor] = useState(existing ? eventId : "");
   const [saving, setSaving] = useState<"" | "draft" | "submit" | "save">("");
   const [error, setError] = useState("");
+  /** A ticket change for this event still waiting for the Jazba team. */
+  const [ticketRequest, setTicketRequest] = useState<OrgRequest | null>(null);
+
+  useEffect(() => {
+    if (!eventId || !ticketsViaServer) return;
+    let off = false;
+    listOrgRequests(toolOrgId)
+      .then((list) => {
+        if (!off) setTicketRequest(list.find((r) => r.type === "tickets" && r.eventId === eventId && (r.status === "open" || r.status === "processing")) || null);
+      })
+      .catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }, [eventId, ticketsViaServer, toolOrgId]);
 
   // The event list may still be loading when the editor opens.
   if (eventId && existing && loadedFor !== eventId) {
@@ -243,8 +264,8 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       }),
     }));
 
-  const payload = () => {
-    const [y, m, d] = form.isoDate ? form.isoDate.split("-").map(Number) : [0, 0, 0];
+  /** The ticket types, prices and capacity as they will be saved. */
+  const ticketSetup = () => {
     const usd = (v: string) => (Number(v) > 0 ? toUsd(Number(v), form.priceCurrency) : 0);
     // Ticket types: saved ones keep their id (orders point at it).
     const taken = new Set<string>(form.tickets.map((t) => t.id).filter(Boolean));
@@ -263,17 +284,24 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
           ...(groupSize > 1 ? { groupSize } : {}),
         };
       });
-    const fromPrice = ticketOptions.length ? Math.min(...ticketOptions.map((o) => o.price)) : 0;
-    const tickets = canEditTickets
-      ? {
-          capacity: Math.max(0, Math.round(Number(form.capacity) || 0)),
+    return { ticketOptions, capacity: Math.max(0, Math.round(Number(form.capacity) || 0)), priceCurrency: form.priceCurrency };
+  };
+
+  const payload = () => {
+    const [y, m, d] = form.isoDate ? form.isoDate.split("-").map(Number) : [0, 0, 0];
+    const setup = ticketSetup();
+    const fromPrice = setup.ticketOptions.length ? Math.min(...setup.ticketOptions.map((o) => o.price)) : 0;
+    // Organisers' ticket changes go through the server (see above).
+    const tickets = ticketsViaServer
+      ? {}
+      : {
+          capacity: setup.capacity,
           price: fromPrice,
-          ticketOptions,
+          ticketOptions: setup.ticketOptions,
           // Older screens read these; the ticket types above are what's sold.
           tierPrices: { general: fromPrice },
-          priceCurrency: form.priceCurrency,
-        }
-      : {};
+          priceCurrency: setup.priceCurrency,
+        };
     // An event can be presented under another name than the organiser's
     // (e.g. co-presented and billed as Jazba Entertainment): keep that name,
     // logo and bio as they are. New events and events already under this
@@ -334,44 +362,78 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     if (!form.title.trim()) return setError("Give your event a title first.");
     // A price this low (under $0.50, about PKR 140) can't be charged and is
     // almost always the currency set wrong, e.g. "10.71" saved as PKR.
-    const tooCheap = canEditTickets
-      ? form.tickets.find((t) => t.name.trim() && Number(t.price) > 0 && toUsd(Number(t.price), form.priceCurrency) < 0.5)
-      : undefined;
+    const tooCheap = form.tickets.find((t) => t.name.trim() && Number(t.price) > 0 && toUsd(Number(t.price), form.priceCurrency) < 0.5);
     if (tooCheap)
       return setError(
         `${tooCheap.name.trim()} is ${form.priceCurrency} ${tooCheap.price}, below the lowest price we can charge. Check the price and the “Prices in” currency.`,
       );
     if (mode === "submit" || (mode === "save" && status !== "draft")) {
-      const missing = missingForReview(form, canEditTickets);
+      const missing = missingForReview(form, actingAsAdmin);
       if (missing.length) return setError(`Before ${mode === "submit" ? "sending for review" : "saving"}, add ${missing.join(", ")}.`);
     }
+    // Quantities can't go below what's sold (the server checks this too).
+    for (const t of form.tickets) {
+      const sold = t.id ? Number(soldByTier[t.id] || 0) : 0;
+      const qty = Number(t.quantity) || 0;
+      if (t.name.trim() && qty > 0 && qty < sold) return setError(`${t.name.trim()}: ${sold} are sold already, so the quantity can’t be lower than that.`);
+    }
+    const soldTotal = Object.values(soldByTier).reduce((s, n) => s + n, 0);
+    if (totalCapacity > 0 && totalCapacity < soldTotal) return setError(`${soldTotal} tickets are sold already, so the total capacity can’t be lower than that.`);
+
     const nextStatus = mode === "draft" ? "draft" : mode === "submit" ? "pending" : status;
     setSaving(mode);
+    let id = eventId || "";
     try {
-      const id = await saveOrganizerEvent(eventId || null, {
+      id = await saveOrganizerEvent(eventId || null, {
         ...payload(),
         status: nextStatus,
         ...(mode === "submit" ? { submittedAt: new Date().toISOString() } : {}),
       });
-      if (mode === "submit") notifyOrganizerEmail("event-submitted", { eventId: id });
-      // A live link-only event made public: followers hear about it now.
-      if (nextStatus === "published" && existing?.visibility === "link" && form.visibility === "public") {
-        notifyOrganizerEmail("event-public", { eventId: id });
-      }
-      notify(
-        mode === "submit"
-          ? "Sent for review — we’ll email you as soon as it’s live."
-          : nextStatus === "published"
-            ? "Changes saved — they’re live on your event page."
-            : "Saved.",
-      );
-      await reload();
-      navigate(`/organizer/events/view/${encodeURIComponent(id)}`);
     } catch (err) {
       console.error("Saving event failed:", err);
       setError("Couldn’t save the event. Please check the details and try again.");
       setSaving("");
+      return;
     }
+
+    // An organiser's ticket types: saved by the server, at once or as a
+    // request for the Jazba team (see ticketsViaServer above).
+    let ticketNote = "";
+    let ticketError = "";
+    if (ticketsViaServer) {
+      const setup = ticketSetup();
+      const hadTickets = Array.isArray(existing?.ticketOptions) && existing.ticketOptions.length > 0;
+      if (setup.ticketOptions.length || hadTickets) {
+        try {
+          const r = await saveEventTickets({ eventId: id, ...setup }, toolOrgId);
+          if (r.changed && !r.applied) ticketNote = " Your ticket changes were sent to the Jazba team for approval — we’ll email you.";
+        } catch (err: any) {
+          ticketError = err?.message || "Please try again.";
+        }
+      }
+    }
+
+    if (mode === "submit") notifyOrganizerEmail("event-submitted", { eventId: id });
+    // A live link-only event made public: followers hear about it now.
+    if (nextStatus === "published" && existing?.visibility === "link" && form.visibility === "public") {
+      notifyOrganizerEmail("event-public", { eventId: id });
+    }
+    await reload();
+    if (ticketError) {
+      fail(`The event was saved, but not the ticket changes: ${ticketError}`);
+      setSaving("");
+      if (eventId) setError(`The ticket changes weren’t saved: ${ticketError}`);
+      else navigate(`/organizer/events/edit/${encodeURIComponent(id)}`);
+      return;
+    }
+    notify(
+      (mode === "submit"
+        ? "Sent for review — we’ll email you as soon as it’s live."
+        : nextStatus === "published"
+          ? "Changes saved — they’re live on your event page."
+          : "Saved.") + ticketNote,
+    );
+    navigate(`/organizer/events/view/${encodeURIComponent(id)}`);
   };
 
   const busy = !!saving;
@@ -496,45 +558,6 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             </Field>
           </EditorPanel>
 
-          {!canEditTickets ? (
-            <EditorPanel title="Ticket types" sub="Set by the Jazba team — shown here for reference.">
-              {form.tickets.filter((t) => t.name.trim()).length === 0 ? (
-                <Hint>No ticket types yet. The Jazba team adds them before your event goes on sale.</Hint>
-              ) : (
-                <div className="border border-[#e4e4e4] divide-y divide-[#f2f2f2]">
-                  {form.tickets
-                    .filter((t) => t.name.trim())
-                    .map((row, i) => {
-                      const sold = existing && row.id ? Number(soldByTier[row.id] || 0) : 0;
-                      const qty = Number(row.quantity) || 0;
-                      const group = Number(row.groupSize) || 0;
-                      return (
-                        <div key={row.id || i} className="px-4 py-3 flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <p className="font-bold">
-                              {row.name}
-                              {group > 1 && <span className="font-normal text-[#666]"> · {group} people</span>}
-                            </p>
-                            {row.note && <p className="text-xs text-[#666] mt-0.5">{row.note}</p>}
-                            <p className="text-[11px] text-[#8a8a8a] mt-1">
-                              {qty > 0 ? `${sold} of ${qty} sold` : `${sold} sold`}
-                              {row.salesEnd ? ` · sales end ${new Date(row.salesEnd).toLocaleString()}` : ""}
-                            </p>
-                          </div>
-                          <p className="font-bold whitespace-nowrap">
-                            {form.priceCurrency} {Number(row.price || 0).toLocaleString()}
-                          </p>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
-              <Hint>
-                To add or change a ticket type, price or quantity, email{" "}
-                <a className="underline font-bold text-black" href="mailto:info@jazbatickets.com">info@jazbatickets.com</a>.
-              </Hint>
-            </EditorPanel>
-          ) : (
           <EditorPanel
             title="Ticket types"
             sub="Add as many as you like — e.g. Early bird, Standard, VIP, Family (4 people). Each can have its own quantity and sales end."
@@ -544,6 +567,35 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
               </button>
             }
           >
+            {needsApproval && (
+              <p className="bg-[#fffbd6] border border-[#efe2a0] text-xs text-[#4d3d00] px-3 py-2.5 leading-relaxed">
+                This event has been on sale, so changes to ticket types, prices or quantities go to the Jazba team for approval before buyers see
+                them. We’ll email you when they’re approved — you can follow them under Requests.
+              </p>
+            )}
+            {ticketsViaServer && wasOnSale && !needsApproval && (
+              <p className="bg-[#f7f7f7] border border-[#e4e4e4] text-xs text-[#555] px-3 py-2.5 leading-relaxed">
+                Changes go live as soon as you save, and are recorded in your Activity page.
+              </p>
+            )}
+            {ticketRequest && (
+              <div className="border border-black px-3 py-2.5 text-xs leading-relaxed">
+                <p className="font-bold">
+                  A ticket change is waiting for approval (sent {new Date(ticketRequest.createdAt).toLocaleString()})
+                </p>
+                {!!ticketRequest.lines?.length && (
+                  <ul className="list-disc pl-4 mt-1 text-[#555]">
+                    {ticketRequest.lines.map((l, i) => (
+                      <li key={i}>{l}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-[#666] mt-1">The list below shows the tickets on sale now. Saving new changes replaces this request.</p>
+              </div>
+            )}
+            {!ticketsViaServer || wasOnSale ? null : (
+              <Hint>Set your ticket types now — the Jazba team checks them with the rest of your event before it goes on sale.</Hint>
+            )}
             {form.tickets.length === 0 && <Hint>No ticket types yet.</Hint>}
             {form.tickets.map((row, i) => {
               const sold = existing && row.id ? Number(soldByTier[row.id] || 0) : 0;
@@ -593,7 +645,6 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             })}
             <Hint>{pricesHint} A sold-out or closed ticket type shows a waitlist on your event page.</Hint>
           </EditorPanel>
-          )}
 
           <EditorPanel
             title="Line-up"
@@ -682,19 +733,6 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
         </div>
 
         <div className="space-y-6 xl:sticky xl:top-24">
-          {!canEditTickets ? (
-            <EditorPanel title="Tickets">
-              <div className="flex justify-between gap-3">
-                <span className="text-[#666]">Prices in</span>
-                <span className="font-bold">{form.priceCurrency}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-[#666]">Total capacity</span>
-                <span className="font-bold">{totalCapacity > 0 ? totalCapacity.toLocaleString() : typeQuantities > 0 ? `${typeQuantities.toLocaleString()} (by type)` : "Not set"}</span>
-              </div>
-              <Hint>Set by the Jazba team.</Hint>
-            </EditorPanel>
-          ) : (
           <EditorPanel title="Tickets">
             <Field label="Prices in">
               <select className={inputCls} value={form.priceCurrency} onChange={(e) => changeCurrency(e.target.value)}>
@@ -713,7 +751,6 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
               {totalCapacity > 0 && typeQuantities > totalCapacity ? ` Your ticket types add up to ${typeQuantities} — the total limit still applies.` : ""}
             </Hint>
           </EditorPanel>
-          )}
 
           <EditorPanel title="Who can find it">
             {(
