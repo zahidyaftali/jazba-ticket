@@ -4,7 +4,8 @@ import { shareOrCopy } from '../share';
 import {
   ArrowLeft, Check, Share2, Globe, MapPin, Mail, PhoneCall, Building2, Loader2, ExternalLink,
 } from 'lucide-react';
-import { EventItem, eventPath } from '../types';
+import { EventItem, eventPath, isPastEvent } from '../types';
+import { eventSortTime } from '../eventDates';
 import EventCard from './EventCard';
 import { getOrganizerById, OrganizerProfile } from '../services/backendService';
 import { useFollow } from '../useFollow';
@@ -119,10 +120,25 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
       (selfRegistered && evt.organizerId === org.userId) || (!!org.companyName && namedOnEvent(evt, org.companyName)),
     );
   }, [organizer, nameOnly, allEvents]);
+  // Upcoming soonest first; past ones newest first, as a track record.
+  const upcomingEvents = useMemo(
+    () => organizerEvents.filter((e) => !isPastEvent(e)).sort((a, b) => eventSortTime(a) - eventSortTime(b)),
+    [organizerEvents],
+  );
+  const pastEvents = useMemo(
+    () => organizerEvents.filter((e) => isPastEvent(e)).sort((a, b) => eventSortTime(b) - eventSortTime(a)),
+    [organizerEvents],
+  );
 
   const socials = SOCIALS.map((sl) => ({ ...sl, href: webLink(organizer?.socialLinks?.[sl.key]) })).filter((sl) => sl.href);
 
   const shownOrg = organizer || nameOnly;
+  // A new organiser shouldn't open with "0 followers · 0 events".
+  const stats = [
+    { label: 'Upcoming events', value: upcomingEvents.length },
+    { label: 'Past events', value: pastEvents.length },
+    ...(isNameOnly ? [] : [{ label: followerCount === 1 ? 'Follower' : 'Followers', value: followerCount }]),
+  ].filter((s) => s.value > 0);
 
   if (loading || (!shownOrg && allEvents.length === 0)) {
     return (
@@ -159,14 +175,20 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
               src={shownOrg.bannerUrl}
               alt=""
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover opacity-30"
+              className="w-full h-full object-cover opacity-80"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-black/40" />
+            {/* Dark only where the text sits: the bottom and the left. */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/5" />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/15 to-transparent" />
           </div>
         )}
         <GlowField tone="dark" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-14 sm:py-20 relative z-10">
+        <div
+          className={`max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pb-14 sm:pb-20 relative z-10 ${
+            shownOrg.bannerUrl ? 'pt-14 sm:pt-32 [text-shadow:0_1px_12px_rgba(0,0,0,0.45)]' : 'pt-14 sm:pt-20'
+          }`}
+        >
           <button
             onClick={() => navigate('/organizers')}
             className="flex items-center gap-2 text-white/60 hover:text-white text-sm font-bold transition-colors cursor-pointer"
@@ -245,19 +267,17 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             </div>
           </div>
 
-          {/* Stats — live numbers only */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/15 mt-12 pt-8">
-            {!isNameOnly && (
-            <div className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/15">
-              <div className={`${overline} text-white/50`}>Followers</div>
-              <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{followerCount}</div>
+          {/* Stats — live numbers only, and only those above zero */}
+          {stats.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/20 mt-12 pt-8">
+              {stats.map((s) => (
+                <div key={s.label} className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/20 sm:last:border-r-0">
+                  <div className={`${overline} text-white/70`}>{s.label}</div>
+                  <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{s.value.toLocaleString()}</div>
+                </div>
+              ))}
             </div>
-            )}
-            <div className="pr-4 sm:px-10 sm:border-r sm:border-white/15 sm:last:border-r-0">
-              <div className={`${overline} text-white/50`}>Live events</div>
-              <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{organizerEvents.length}</div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -297,9 +317,9 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
               <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
                 Events by {shownOrg.companyName}
               </h2>
-              {organizerEvents.length > 0 ? (
+              {upcomingEvents.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-8">
-                  {organizerEvents.map((evt) => (
+                  {upcomingEvents.map((evt) => (
                     <EventCard
                       key={evt.id}
                       event={evt}
@@ -310,11 +330,38 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
                 </div>
               ) : (
                 <div className="border border-[#f2f2f2] py-16 text-center mt-8">
-                  <p className="font-bold">No live events right now.</p>
+                  <p className="font-bold">No upcoming events right now.</p>
                   <p className="text-sm text-[#666] mt-2">{isNameOnly ? `New shows from ${shownOrg.companyName} will appear here.` : `Follow ${shownOrg.companyName} to hear about their next show first.`}</p>
                 </div>
               )}
             </section>
+
+            {/* Past events — their track record */}
+            {pastEvents.length > 0 && (
+              <section>
+                <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Past events</h2>
+                <div className="mt-4">
+                  {pastEvents.slice(0, 12).map((evt) => (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => navigate(eventPath(evt))}
+                      className="w-full flex items-center gap-4 py-4 border-b border-[#f2f2f2] text-left cursor-pointer group"
+                    >
+                      <span className="w-16 h-16 bg-[#f7f7f7] overflow-hidden shrink-0">
+                        {evt.image && <img src={evt.image} alt="" referrerPolicy="no-referrer" loading="lazy" className="w-full h-full object-cover" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="font-bold block truncate group-hover:underline underline-offset-2">{evt.title}</span>
+                        <span className="text-sm text-[#666] block truncate">
+                          {[evt.fullDate || [evt.date, evt.year].filter(Boolean).join(' '), evt.location].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
 
           {/* RIGHT — contact rail */}
