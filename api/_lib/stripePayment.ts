@@ -9,6 +9,7 @@ import { availabilityForCheckout, salesHaveEnded } from './availability.js';
 import { lookupStoredPromo, promoQuantityProblem, storedPromoRate, type DbPromo } from './promoCodes.js';
 import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
 import { CODE_EVENTS, packageSalesEnd } from './codeEvents.js';
+import { cleanRef } from './refCode.js';
 
 // Shared by the Vercel serverless functions (api/create-checkout-session.ts,
 // api/get-checkout-session.ts) and the Vite dev-server middleware
@@ -474,6 +475,8 @@ export interface CreateCheckoutSessionBody {
   acceptedTerms?: unknown;
   /** Optional marketing consent for the event's organiser (see consent.ts). */
   marketing?: unknown;
+  /** The tracking link the buyer came through (?ref=…), see insights.ts. */
+  ref?: unknown;
 }
 
 /** Stripe metadata values are capped at 500 characters. */
@@ -572,6 +575,7 @@ export async function createCheckoutSession(
       event_image: meta(event.details.image),
       event_category: meta(event.details.category),
       terms_accepted_at: new Date().toISOString(),
+      ref: cleanRef(body.ref),
       ...consentToMetadata(consent),
     },
   });

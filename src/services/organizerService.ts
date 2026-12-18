@@ -257,6 +257,8 @@ export interface OrganizerOrder {
   complimentary?: boolean;
   phone?: string;
   promoCode?: string;
+  /** The tracking link the buyer came through (?ref=…). */
+  ref?: string;
   emailedTo?: string;
   tier?: string;
   /** The order's admission passes with their check-in state. */

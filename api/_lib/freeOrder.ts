@@ -15,6 +15,7 @@ import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
 import { PaymentError, priceOrder, verifyFirebaseUser } from './stripePayment.js';
 import { readConsent, type MarketingConsent } from './consent.js';
+import { cleanRef } from './refCode.js';
 
 const NOTIFY_TO = 'info@jazbatickets.com';
 
@@ -90,6 +91,7 @@ export async function createFreeOrder(
     barCode: orderId,
     termsAcceptedAt: now.toISOString(),
     ...(consent ? { marketingConsent: consent } : {}),
+    ...(cleanRef(body.ref) ? { ref: cleanRef(body.ref) } : {}),
     createdAt: now.toISOString(),
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
   };

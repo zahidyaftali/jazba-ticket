@@ -51,7 +51,9 @@ import {
 import { useOrg } from "../OrganizerContext";
 import { CurrencyPicker, ORG_EVENT_STATUS, SoldBar, eventDateText, useMoney } from "../orgUi";
 import { guestListRows, orderRows } from "../exports";
-import { buildSettlement, printSettlement, settlementRows } from "../settlement";
+import { buildSettlement, orderAmount, printSettlement, settlementRows } from "../settlement";
+import { EventInsights, type SourceOrder } from "../EventInsights";
+import { eventPath } from "../../../types";
 
 type Tab = "all" | "published" | "pending" | "draft" | "past";
 
@@ -205,6 +207,14 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
   const event = events.find((e) => e.id === eventId);
   const stats = report?.events.find((e) => e.id === eventId);
   const orders = useMemo(() => (report?.orders || []).filter((o) => o.eventId === eventId), [report, eventId]);
+  /** Orders made on the event page (paid or covered by a code), for sales by source. */
+  const sourceOrders = useMemo<SourceOrder[]>(
+    () =>
+      orders
+        .filter((o) => o.source === "online" && o.status !== "cancelled" && (o.paymentStatus ?? (o.status === "paid" ? "paid" : "")) === "paid")
+        .map((o) => ({ ref: o.ref || "", tickets: o.quantity, amount: Math.max(0, orderAmount(o) - (o.refundedLocal || 0)), currency: (o.currency || "USD").toUpperCase() })),
+    [orders],
+  );
   const shown = orders.filter((o) => {
     const n = q.trim().toLowerCase();
     return !n || [o.buyerName, o.buyerEmail, o.id, o.tierName].some((v) => String(v || "").toLowerCase().includes(n));
@@ -503,6 +513,13 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
           )}
         </Panel>
       </div>
+
+      {event.status === "published" && (
+        <section>
+          <h2 className="font-display font-bold text-lg mb-3">Promote & track</h2>
+          <EventInsights eventId={event.id} eventPath={eventPath(event as EventItem)} orders={sourceOrders} notify={notify} fail={fail} />
+        </section>
+      )}
 
       <div className="bg-white border border-[#e4e4e4]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[#f2f2f2]">

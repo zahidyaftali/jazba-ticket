@@ -21,6 +21,7 @@ import { tierState, useAvailability } from '../useAvailability';
 import { checkPromoCode } from '../services/organizerToolsService';
 import { MIN_CHARGE_MINOR, USD_RATES } from '../../api/_lib/currencyRates';
 import { consentWording } from '../../api/_lib/consent';
+import { refForEvent } from '../tracking';
 
 interface CheckoutPageProps {
   event: EventItem;
@@ -277,6 +278,7 @@ export default function CheckoutPage({
           email: emailAddress.trim(),
           acceptedTerms: true,
           marketing: marketingPayload(),
+          ref: refForEvent(event.id),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -321,6 +323,7 @@ export default function CheckoutPage({
           email: emailAddress.trim(),
           acceptedTerms: true,
           marketing: marketingPayload(),
+          ref: refForEvent(event.id),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -403,6 +406,7 @@ export default function CheckoutPage({
         screenshot: { type: screenshot.type, data: screenshot.data },
         acceptedTerms: true,
         marketing: marketingPayload(),
+        ref: refForEvent(event.id),
       });
       setEpResult(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });

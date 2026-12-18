@@ -15,6 +15,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { Info } from 'lucide-react';
+import { countVisit, rememberRef } from './tracking';
 import { onAuthStateChanged, signOut, auth, accountEmail } from './firebase';
 import Navbar from './components/Navbar';
 import HeroSection from './components/HeroSection';
@@ -327,6 +328,7 @@ function EventDetailView({
 }) {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   // Readable slug first; the raw id still resolves so older links
   // (e.g. /events/wp-700, Stripe's cancel link) keep working. Link-only
   // events open here too — they're only left out of the listings.
@@ -361,13 +363,25 @@ function EventDetailView({
     return () => tag.remove();
   }, [event, previewEvent]);
 
+  // Where this visitor came from (?ref= / utm_source), for the order, and one
+  // visit counted for the event's insights. Previews don't count.
+  const liveId = found?.id || '';
+  useEffect(() => {
+    if (!liveId) return;
+    const ref = rememberRef(liveId, location.search);
+    // Events listed from WordPress aren't sold here, so aren't counted.
+    if (!liveId.startsWith('wp-')) countVisit(liveId, ref);
+    // Counted once per event opened, not again as the address settles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveId]);
+
   if (!eventsLoaded) return <DetailPageSkeleton />;
   if (!event) {
     // Signed in: wait for the preview check before saying "not found".
     if (!authChecked || (signedIn && !previewReady)) return <DetailPageSkeleton />;
     return <NotFoundView />;
   }
-  if (!previewEvent && event.slug && event.slug !== slug) return <Navigate to={eventPath(event)} replace />;
+  if (!previewEvent && event.slug && event.slug !== slug) return <Navigate to={`${eventPath(event)}${location.search}`} replace />;
 
   return (
     <EventDetailPage

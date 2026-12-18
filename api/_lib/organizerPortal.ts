@@ -124,6 +124,8 @@ export interface OrganizerOrder {
   complimentary: boolean;
   phone: string;
   promoCode: string;
+  /** The tracking link the buyer came through (?ref=…), '' if none. */
+  ref: string;
   emailedTo: string;
   tier: string;
   passes: OrganizerPass[];
@@ -241,6 +243,7 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         complimentary: b.paymentMethod === 'complimentary' || b.paymentMethod === 'free',
         phone: String(b.billingPhone || ''),
         promoCode: b.promoApplied ? String(b.promoCode || 'Yes') : '',
+        ref: typeof b.ref === 'string' ? b.ref : '',
         emailedTo: String(b.emailedTo || ''),
         tier: String(b.tier || b.ticketType || 'general'),
         passes: (passesOf.get(b.id) || []).sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true })),

@@ -6,6 +6,7 @@ import {
   verifyFirebaseUser,
 } from './stripePayment.js';
 import { readConsent } from './consent.js';
+import { cleanRef } from './refCode.js';
 
 // Manual Easypaisa payments. The buyer sends the order total to our
 // Easypaisa account, then submits the receipt screenshot from the checkout.
@@ -36,6 +37,8 @@ export interface EasypaisaOrderBody {
   screenshot?: unknown;
   acceptedTerms?: unknown;
   marketing?: unknown;
+  /** The tracking link the buyer came through (?ref=…). */
+  ref?: unknown;
 }
 
 function str(v: unknown, max: number): string {
@@ -102,6 +105,7 @@ export async function submitEasypaisaOrder(
     row('Ticket category', selected.name),
     row('No. of tickets', String(quantity)),
     row('Promo code', promoApplied ? promoCode : ''),
+    row('Came through link', cleanRef(body.ref)),
     row('Sale', discount.sale ? `${Math.round(discount.sale * 100)}% off` : ''),
     row('Amount due', amountLabel),
     row('Full name', fullName),

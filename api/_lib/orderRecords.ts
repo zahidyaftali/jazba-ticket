@@ -8,6 +8,7 @@ import { createDocuments } from './firestoreAdmin.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import type { VerifiedCheckoutSession } from './stripePayment.js';
 import { consentFromMetadata } from './consent.js';
+import { cleanRef } from './refCode.js';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -62,6 +63,7 @@ export async function saveCardOrder(
     barCode: id,
     termsAcceptedAt: m.terms_accepted_at || undefined,
     marketingConsent: consent || undefined,
+    ref: cleanRef(m.ref) || undefined,
     createdAt: now.toISOString(),
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
   };

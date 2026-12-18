@@ -82,6 +82,8 @@ export interface EasypaisaOrderPayload {
   acceptedTerms: boolean;
   /** Optional updates from the event's organiser (api/_lib/consent.ts). */
   marketing?: { email: boolean; whatsapp: boolean; phone: string };
+  /** The tracking link the buyer came through (src/tracking.ts). */
+  ref?: string;
 }
 
 export async function submitEasypaisaOrder(

@@ -36,7 +36,7 @@
       "destination": "/api/event-share?slug=tyotkarachi"
     },
     {
-      "source": "/api/:route(admin-media|admin-orders|admin-payments|admin-promos|admin-security-rules|admin-users|availability|door|door-staff|free-order|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|sync-code-events)",
+      "source": "/api/:route(admin-media|admin-orders|admin-payments|admin-promos|admin-security-rules|admin-users|availability|door|door-staff|free-order|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|sync-code-events|track)",
       "destination": "/api/portal?route=:route"
     },
     { "source": "/scan", "destination": "/scan.html" },

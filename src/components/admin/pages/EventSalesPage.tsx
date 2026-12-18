@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { BarChart3, ChevronRight, Download, Send, Ticket, Users, ScanLine, Wallet } from "lucide-react";
 import type { Booking } from "../../../services/backendService";
-import { peoplePerPass, tierDisplayName } from "../../../types";
+import { eventPath, peoplePerPass, tierDisplayName } from "../../../types";
+import { EventInsights, type SourceOrder } from "../../organizer/EventInsights";
 import { useAdmin, tierKey, type EventInfo } from "../AdminContext";
 import {
   DataTable,
@@ -323,8 +324,29 @@ function EventList({ stats, onExport }: { stats: EventStats[]; onExport: (events
 // ── One event ──────────────────────────────────────────────────────────────
 
 function EventDetail({ ev, onExport }: { ev: EventStats; onExport: () => void }) {
-  const { navigate, currency } = useAdmin();
+  const { navigate, currency, data, eventById, notify, fail } = useAdmin();
   const t = ev.total;
+  const event = eventById(ev.id);
+  /** Orders made on the event page (paid or covered by a code), for sales by source. */
+  const sourceOrders = useMemo<SourceOrder[]>(
+    () =>
+      data.bookings
+        .filter(
+          (b) =>
+            b.eventId === ev.id &&
+            b.bookingStatus !== "cancelled" &&
+            b.paymentStatus === "paid" &&
+            b.paymentMethod !== "complimentary" &&
+            !["admin", "organizer", "door"].includes(String(b.source || "")),
+        )
+        .map((b) => {
+          const { currency: cur, amount } = paidAmount(b);
+          const refunded = (Number(b.refundedMinor) || 0) / 100;
+          const sameCurrency = String(b.refundCurrency || b.currency || "USD").toUpperCase() === cur;
+          return { ref: b.ref || "", tickets: Math.max(1, Number(b.quantity) || 1), amount: Math.max(0, amount - (sameCurrency ? refunded : 0)), currency: cur };
+        }),
+    [data.bookings, ev.id],
+  );
   const hasGroups = ev.packages.some((p) => p.groupSize > 1 || p.people !== p.tickets);
   const ordersFor = (pkg?: string) =>
     navigate(`/admin/tickets?event=${encodeURIComponent(ev.id)}${pkg ? `&package=${encodeURIComponent(pkg)}` : ""}`);
@@ -461,6 +483,13 @@ function EventDetail({ ev, onExport }: { ev: EventStats; onExport: () => void })
           </p>
         </div>
       </div>
+
+      {event && !ev.id.startsWith("wp-") && (
+        <section className="mt-6">
+          <h2 className="font-display font-bold text-lg mb-3">Promote & track</h2>
+          <EventInsights eventId={ev.id} eventPath={eventPath(event)} orders={sourceOrders} notify={notify} fail={fail} />
+        </section>
+      )}
     </div>
   );
 }

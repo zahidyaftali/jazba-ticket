@@ -81,7 +81,7 @@ export function orderRows(orders: OrganizerOrder[], withEvent = true): (string |
   return [
     [
       "Order", ...(withEvent ? ["Event"] : []), "Name", "Email", "Phone", "Ticket type", "Quantity", "Ticket IDs", "Checked in",
-      "Paid", "Currency", "Refund", "Promo code", "Type", "Status", "Ordered at", "Terms accepted at", ...CONSENT_HEAD,
+      "Paid", "Currency", "Refund", "Promo code", "Type", "Came through link", "Status", "Ordered at", "Terms accepted at", ...CONSENT_HEAD,
     ],
     ...orders.map((o) => {
       const passes = o.passes || [];
@@ -101,6 +101,7 @@ export function orderRows(orders: OrganizerOrder[], withEvent = true): (string |
         refundLabel(o),
         o.promoCode || "",
         orderType(o),
+        o.ref || "",
         o.status,
         o.createdAt,
         o.termsAcceptedAt || "",

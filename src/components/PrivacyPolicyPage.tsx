@@ -40,7 +40,13 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
         <li>
           <strong className="font-bold">Technical data:</strong> your IP address
           and browser type. Your sign-in is kept in your browser&apos;s storage.
-          We don&apos;t use advertising or tracking cookies.
+          When you open an event page, your browser also notes (for 30 days)
+          which of the organiser&apos;s links you came through, such as their
+          Instagram link, and that page is counted as one visit a day. If you
+          book, the link is saved with your order, so the organiser can see
+          which links bring sales. Visits are only counted, never linked to
+          you. Clearing your browser&apos;s site data removes the note. We
+          don&apos;t use advertising or tracking cookies.
         </li>
       </ul>
     ),

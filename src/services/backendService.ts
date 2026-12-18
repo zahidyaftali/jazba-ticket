@@ -145,6 +145,8 @@ export interface Booking {
   source?: string;
   /** Door sales: who took the money — the organiser's team, or Jazba. */
   collectedBy?: 'organizer' | 'jazba';
+  /** Online orders: the tracking link the buyer came through (?ref=…). */
+  ref?: string;
   /** Door sales: the login that sold it. */
   soldBy?: string;
   issuedBy?: string;

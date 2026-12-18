@@ -25,6 +25,7 @@ import myTicketRoute from './api/_routes/my-ticket';
 import freeOrderRoute from './api/_routes/free-order';
 import adminOrdersRoute from './api/_routes/admin-orders';
 import doorRoute from './api/_routes/door';
+import trackRoute from './api/_routes/track';
 
 /** Runs a Vercel-style route ((req, res) with res.status().json()) on the
  *  dev server, so newer routes need no hand-written copy here. */
@@ -82,6 +83,7 @@ const devApi = (secrets: { stripeSecretKey: string; mail: MailConfig | null; env
     server.middlewares.use('/api/free-order', vercelRoute(freeOrderRoute));
     server.middlewares.use('/api/admin-orders', vercelRoute(adminOrdersRoute));
     server.middlewares.use('/api/door', vercelRoute(doorRoute));
+    server.middlewares.use('/api/track', vercelRoute(trackRoute));
 
     // Mirrors the vercel.json rewrite: the door scanner app lives at /scan.
     server.middlewares.use((req, _res, next) => {
