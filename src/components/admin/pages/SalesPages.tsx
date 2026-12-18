@@ -69,7 +69,7 @@ export function OrdersPage() {
 
   const exportCsv = () =>
     downloadCsv(`jazba-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["Order", "Date", "Customer", "Email", "Phone", "Event", "Package", "Quantity", "Amount paid", `Amount (${currency})`, "Payment method", "Region", "Transaction ID", "Payment status", "Order status", "Source"],
+      ["Order", "Date", "Customer", "Email", "Phone", "Event", "Package", "Quantity", "Amount paid", `Amount (${currency})`, "Payment method", "Region", "Transaction ID", "Payment status", "Order status", "Refunded", "Promo code", "Terms accepted", "Organiser updates", "Source"],
       ...filtered.map(({ b, info, c }) => [
         b.orderId || b.bookingNumber || b.id,
         fmtDateTime(b.createdAt),
@@ -86,7 +86,13 @@ export function OrdersPage() {
         b.stripeTransactionId || "",
         b.paymentStatus,
         b.bookingStatus || "active",
-        b.source === "admin" ? "Portal" : "Online",
+        b.refundedMinor ? money(b.refundedMinor / 100, b.refundCurrency || b.currency || "USD") : "",
+        b.promoApplied ? b.promoCode || "Yes" : "",
+        b.termsAcceptedAt || "",
+        b.marketingConsent
+          ? [b.marketingConsent.email ? "Email" : "", b.marketingConsent.whatsapp ? `WhatsApp ${b.marketingConsent.phone}` : ""].filter(Boolean).join(" + ")
+          : "",
+        b.source === "admin" ? "Portal" : b.source === "organizer" ? "Organiser" : "Online",
       ]),
     ]);
 

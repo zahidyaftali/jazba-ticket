@@ -4,6 +4,7 @@ import { Booking, deleteBooking, setPassPeopleIn, updateBookingDetails, updateBo
 import { sendTicketEmail, downloadTicketPdf, TicketEmailPayload } from "../../services/ticketEmailService";
 import { eventPath, isSeatedTier, ticketSeat } from "../../types";
 import { useAdmin } from "./AdminContext";
+import RefundPanel from "./RefundPanel";
 import {
   Avatar,
   Badge,
@@ -190,7 +191,7 @@ export default function BookingDrawer() {
     const paidByCard = b.paymentMethod === "stripe" && b.paymentStatus === "paid";
     const warning =
       `Delete order ${orderId} and its ${passes.length || b.quantity} ticket(s)? This cannot be undone.` +
-      (paidByCard ? "\n\nThis does NOT refund the card payment — refund it in Stripe first if needed." : "");
+      (paidByCard ? "\n\nThis does NOT refund the card payment — use “Refund this order” first if the buyer should get their money back." : "");
     if (!window.confirm(warning)) return;
     setDeleting(true);
     try {
@@ -215,6 +216,7 @@ export default function BookingDrawer() {
         <div className="flex flex-wrap gap-1.5">
           <StatusBadge map={PAYMENT_STATUS} value={b.paymentStatus} />
           <StatusBadge map={BOOKING_STATUS} value={b.bookingStatus || "active"} />
+          {b.refundStatus && <Badge tone="neutral">{b.refundStatus === "refunded" ? "Refunded" : "Part refunded"}</Badge>}
           {passes.length > 0 && (
             <Badge tone={peopleIn ? "positive" : "neutral"}>
               {peopleIn}/{peopleTotal} {peopleTotal === 1 ? "person" : "people"} checked in
@@ -326,7 +328,22 @@ export default function BookingDrawer() {
           <span className="tracking-[0.15em]">{orderId}</span>
         </Detail>
         {b.stripeTransactionId && <Detail label="Transaction ID">{b.stripeTransactionId}</Detail>}
-        {b.promoApplied && <Detail label="Promo">Promo code applied</Detail>}
+        {b.promoApplied && <Detail label="Promo">{b.promoCode || "Promo code applied"}</Detail>}
+        {b.termsAcceptedAt && <Detail label="Terms accepted">{fmtDateTime(b.termsAcceptedAt)}</Detail>}
+        {b.marketingConsent && (
+          <Detail label="Updates from organiser">
+            {[b.marketingConsent.email ? "Email" : "", b.marketingConsent.whatsapp ? `WhatsApp ${b.marketingConsent.phone}` : ""].filter(Boolean).join(" · ")}
+            <span className="block text-[11px] text-[#8a8a8a] font-medium">Agreed {fmtDateTime(b.marketingConsent.at)}</span>
+          </Detail>
+        )}
+        {b.cancelledAt && (
+          <Detail label="Cancelled">
+            {fmtDateTime(b.cancelledAt)}
+            {(b.cancelledBy || b.cancelReason) && (
+              <span className="block text-[11px] text-[#8a8a8a] font-medium">{[b.cancelledBy, b.cancelReason].filter(Boolean).join(" · ")}</span>
+            )}
+          </Detail>
+        )}
         {b.issuedBy && <Detail label="Issued by">{b.issuedBy}</Detail>}
         {b.emailedAt && (
           <Detail label="Last emailed">
@@ -445,6 +462,8 @@ export default function BookingDrawer() {
         )}
       </div>
 
+      <RefundPanel b={b} />
+
       {/* Email */}
       <div className="mt-6 border-t border-[#efefef] pt-5">
         <span className={`${overline} text-[#8a8a8a] flex items-center gap-1.5`}>
@@ -483,7 +502,7 @@ export default function BookingDrawer() {
           {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
           {deleting ? "Deleting…" : "Delete this order"}
         </button>
-        <p className="text-[11px] text-[#8a8a8a] mt-1">For test or duplicate orders. Card refunds are done in Stripe.</p>
+        <p className="text-[11px] text-[#8a8a8a] mt-1">For test or duplicate orders. To give a buyer their money back, use Refund above.</p>
       </div>
     </Drawer>
   );

@@ -5,11 +5,17 @@
 // again from Stripe by its id, and only a paid one is saved (once — the
 // success page may have saved it already). With STRIPE_WEBHOOK_SECRET set,
 // Stripe's signature is checked as well.
+//
+// It also hears about refunds (`charge.refunded`, which must be ticked in
+// the Stripe dashboard's webhook settings): a refund made in Stripe is
+// recorded on the order, and a full one cancels its tickets
+// (api/_lib/refunds.ts).
 import Stripe from 'stripe';
 import { getOrigin } from './_lib/stripePayment.js';
 import { confirmCheckoutSession } from './_lib/orderConfirmation.js';
 import { mailConfigFromEnv } from './_lib/sendEmail.js';
 import { serviceAccountFromEnv } from './_lib/firebaseAuthUsers.js';
+import { syncStripeRefund } from './_lib/refunds.js';
 
 const HANDLED = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded']);
 
@@ -49,7 +55,20 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const sessionId = event?.data?.object?.id;
+  const objectId = event?.data?.object?.id;
+  if (event?.type === 'charge.refunded' && typeof objectId === 'string' && objectId.startsWith('ch_')) {
+    try {
+      const outcome = await syncStripeRefund(secretKey, serviceAccountFromEnv(process.env), mailConfigFromEnv(process.env), objectId);
+      res.status(200).json({ received: true, refund: outcome });
+    } catch (err: any) {
+      // Stripe tries again later.
+      console.error('stripe-webhook refund failed:', err?.message || err);
+      res.status(500).json({ error: 'Could not record this refund.' });
+    }
+    return;
+  }
+
+  const sessionId = objectId;
   if (!HANDLED.has(event?.type) || typeof sessionId !== 'string' || !sessionId.startsWith('cs_')) {
     res.status(200).json({ received: true, ignored: true });
     return;

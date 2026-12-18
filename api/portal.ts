@@ -5,6 +5,7 @@
 // route's own code lives in api/_routes/ (folders starting with _ aren't
 // turned into functions).
 import adminMedia from './_routes/admin-media.js';
+import adminOrders from './_routes/admin-orders.js';
 import adminPayments from './_routes/admin-payments.js';
 import adminPromos from './_routes/admin-promos.js';
 import adminSecurityRules from './_routes/admin-security-rules.js';
@@ -21,6 +22,7 @@ import syncCodeEvents from './_routes/sync-code-events.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-media': adminMedia,
+  'admin-orders': adminOrders,
   'admin-payments': adminPayments,
   'admin-promos': adminPromos,
   'admin-security-rules': adminSecurityRules,

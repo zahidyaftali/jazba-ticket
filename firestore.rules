@@ -417,6 +417,15 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // ── Activity log ────────────────────────────────────────────────────
+    // Written only by the server (api/_lib/activityLog.ts), so no entry can
+    // be made up or changed from a browser. Organisers see theirs through
+    // the organiser portal's server route.
+    match /activity/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ── Follows ─────────────────────────────────────────────────────────
     function isValidFollow(data, followId) {
       return data.keys().hasAll(['followerId', 'targetType', 'targetId', 'createdAt'])

@@ -117,10 +117,11 @@ export async function incrementFields(sa: ServiceAccount | null, path: string, b
 }
 
 /** Several writes all at once: creates (must not exist), sets (replace or
- *  create) and deletes. */
+ *  create), patches (only the fields given, on a document that exists) and
+ *  deletes. */
 export async function commitWrites(
   sa: ServiceAccount | null,
-  writes: Array<{ create?: CreateWrite; set?: CreateWrite; remove?: string }>,
+  writes: Array<{ create?: CreateWrite; set?: CreateWrite; patch?: CreateWrite; remove?: string }>,
 ): Promise<void> {
   if (!writes.length) return;
   const { docs, auth } = await endpoint(sa);
@@ -133,6 +134,12 @@ export async function commitWrites(
         writes: writes.slice(i, i + 450).map((w) =>
           w.remove
             ? { delete: `${base}/${w.remove}` }
+            : w.patch
+              ? {
+                  update: { name: `${base}/${w.patch.path}`, fields: toFirestoreFields(w.patch.data) },
+                  updateMask: { fieldPaths: Object.keys(w.patch.data).filter((k) => w.patch!.data[k] !== undefined).map(maskPath) },
+                  currentDocument: { exists: true },
+                }
             : w.create
               ? { update: { name: `${base}/${w.create.path}`, fields: toFirestoreFields(w.create.data) }, currentDocument: { exists: false } }
               : { update: { name: `${base}/${w.set!.path}`, fields: toFirestoreFields(w.set!.data) } },
@@ -145,6 +152,12 @@ export async function commitWrites(
       throw new HttpError(data?.error?.status === 'ALREADY_EXISTS' ? 'exists' : 'Could not save to the database.', data?.error?.status === 'ALREADY_EXISTS' ? 409 : 502);
     }
   }
+}
+
+/** A field name as an update-mask path (names other than letters, digits
+ *  and _ need backquotes). */
+function maskPath(field: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(field) ? field : `\`${field.replace(/[`\\]/g, '\\$&')}\``;
 }
 
 /** A Firestore REST value back to plain JS. */

@@ -146,6 +146,17 @@ export interface Booking {
   note?: string;
   emailedAt?: string;
   emailedTo?: string;
+  /** Card refunds (api/_lib/refunds.ts). Amounts in the charge currency's
+   *  minor unit (pence, cents, paisa). */
+  refundStatus?: 'refunded' | 'partially-refunded';
+  refundedMinor?: number;
+  refundCurrency?: string;
+  refundedAt?: string;
+  refundedBy?: string;
+  refundReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
 }
 
 export interface TicketPass {
