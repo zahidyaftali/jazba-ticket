@@ -13,6 +13,8 @@ import { useAdmin } from "../AdminContext";
 import { readCollapsedPref, writeCollapsedPref } from "../AdminLayout";
 import { Avatar, Badge, Detail, EditorPanel, Field, PageHeader, Switch, btnDark, btnOutline, btnPrimary, fmtDateTime, inputCls } from "../ui";
 import { ImageUrlField } from "../media/ImageField";
+import { TwoStepSettings, isTwoStepCancel, useTwoStepGate } from "../../TwoStep";
+import { twoStepForSite } from "../../../services/adminSecurityService";
 
 const PROVIDER_NAMES: Record<string, string> = {
   password: "Email & password",
@@ -20,8 +22,63 @@ const PROVIDER_NAMES: Record<string, string> = {
   "facebook.com": "Facebook",
 };
 
+/** Full admins: is two-step sign-in switched on for the site, and switch it on. */
+function TwoStepSiteCard() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    twoStepForSite("status")
+      .then((s) => setEnabled(s.enabled))
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const enable = async () => {
+    if (!window.confirm("Switch on two-step sign-in for Jazba Tickets?\n\nAdmins, organisers and customers can then add an authenticator app to their account. It stays optional for each person.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      setEnabled((await twoStepForSite("enable")).enabled);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <EditorPanel title="Two-step sign-in for the site" sub="Lets anyone with an account add an authenticator app as well as their password.">
+      {loading ? (
+        <p className="text-sm text-[#555] flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" /> Checking…
+        </p>
+      ) : enabled ? (
+        <p className="text-sm flex items-center gap-2">
+          <Badge tone="positive">Switched on</Badge>
+          <span className="text-[#555]">People turn it on from their own account settings.</span>
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {enabled === false && <Badge tone="warning">Switched off</Badge>}
+          <p className="text-sm text-[#555]">
+            Needs Firebase Authentication with Identity Platform (Firebase console → Authentication → Settings → Upgrade). Identity Platform’s free tier covers 50,000 monthly active users.
+          </p>
+          <button type="button" onClick={enable} disabled={busy} className={btnDark}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} Switch on
+          </button>
+        </div>
+      )}
+      {error && <p className="text-sm font-bold text-[#7a2f2f] mt-3">{error}</p>}
+    </EditorPanel>
+  );
+}
+
 export default function AccountSettingsPage() {
-  const { data, onLogout, notify, fail, reload } = useAdmin();
+  const { data, onLogout, notify, fail, reload, access } = useAdmin();
+  const gate = useTwoStepGate();
   const user = auth.currentUser;
   const listed = user ? data.users.find((u) => u.uid === user.uid) : undefined;
 
@@ -96,12 +153,13 @@ export default function AccountSettingsPage() {
     if (pw.next !== pw.confirm) return setPwError("The new passwords don't match.");
     setSavingPw(true);
     try {
-      await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, pw.current));
+      await gate.run(() => reauthenticateWithCredential(user, EmailAuthProvider.credential(email, pw.current)));
       await updatePassword(user, pw.next);
       setPw({ current: "", next: "", confirm: "" });
       notify("Password updated.");
     } catch (err: any) {
       const code = err?.code || "";
+      if (isTwoStepCancel(err)) return;
       setPwError(
         code === "auth/wrong-password" || code === "auth/invalid-credential"
           ? "Your current password is incorrect."
@@ -125,6 +183,7 @@ export default function AccountSettingsPage() {
 
   return (
     <div>
+      {gate.prompt}
       <PageHeader title="Account settings" sub="Your admin profile, password and portal preferences." />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
@@ -244,6 +303,12 @@ export default function AccountSettingsPage() {
               </Detail>
             </div>
           </EditorPanel>
+
+          <EditorPanel title="Two-step sign-in">
+            <TwoStepSettings siteHint={access?.full ? "Switch it on for the site in the box below." : "Ask a full admin to switch it on for the site."} />
+          </EditorPanel>
+
+          {access?.full && <TwoStepSiteCard />}
 
           <EditorPanel title="Portal preferences">
             <label className="flex items-center justify-between gap-3 cursor-pointer">

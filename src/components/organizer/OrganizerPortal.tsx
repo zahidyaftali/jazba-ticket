@@ -34,6 +34,7 @@ import { btnOutline, btnPrimary, inputCls, labelCls, overline } from "../admin/u
 import OrganizerApp from "./OrganizerApp";
 import { actingTarget, stopActing } from "./acting";
 import OrganizerDetailsForm, { detailsFrom, detailsProblem } from "./OrganizerDetailsForm";
+import { isTwoStepCancel, useTwoStepGate } from "../TwoStep";
 
 type Stage =
   | { kind: "checking" }
@@ -262,6 +263,7 @@ function Notice({
 }
 
 function AuthScreen({ notice }: { notice?: string }) {
+  const gate = useTwoStepGate();
   const [mode, setMode] = useState<"login" | "signup">(window.location.pathname.startsWith("/organizer/signup") ? "signup" : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -291,12 +293,15 @@ function AuthScreen({ notice }: { notice?: string }) {
         await updateProfile(cred.user, { displayName: name.trim() });
         await createUserProfile(cred.user.uid, { name: name.trim(), email: cred.user.email || email.trim() }).catch(() => null);
       } else {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        await gate.run(() => signInWithEmailAndPassword(auth, email.trim(), password));
       }
     } catch (err: any) {
       const code = err?.code || "";
+      if (isTwoStepCancel(err)) return setBusy(false);
       setError(
-        code === "auth/email-already-in-use"
+        code === "auth/unsupported-second-factor"
+          ? err.message
+          : code === "auth/email-already-in-use"
           ? "That email already has an account — log in instead (the same account works for tickets and organising)."
           : code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found"
             ? "That email and password don’t match."
@@ -314,7 +319,7 @@ function AuthScreen({ notice }: { notice?: string }) {
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
-      const result = await signInWithPopup(auth, provider);
+      const result = await gate.run(() => signInWithPopup(auth, provider));
       if (getAdditionalUserInfo(result)?.isNewUser) {
         await createUserProfile(result.user.uid, {
           name: result.user.displayName || accountEmail(result.user).split("@")[0] || "Organiser",
@@ -322,8 +327,8 @@ function AuthScreen({ notice }: { notice?: string }) {
           profileImage: result.user.photoURL || "",
         }).catch(() => null);
       }
-    } catch (err) {
-      setError(socialSignInErrorMessage(err, "Google"));
+    } catch (err: any) {
+      if (!isTwoStepCancel(err)) setError(err?.code === "auth/unsupported-second-factor" ? err.message : socialSignInErrorMessage(err, "Google"));
       setBusy(false);
     }
   };
@@ -341,6 +346,7 @@ function AuthScreen({ notice }: { notice?: string }) {
 
   return (
     <Shell>
+      {gate.prompt}
       <div className="bg-white border border-[#e4e4e4] p-6 sm:p-8">
         <span className={`${overline} text-[#8a8a8a]`}>Organiser portal</span>
         <h1 className="font-display font-bold text-2xl sm:text-3xl leading-tight mt-1">{mode === "signup" ? "Start selling tickets" : "Log in"}</h1>

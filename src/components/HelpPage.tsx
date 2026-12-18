@@ -138,7 +138,7 @@ export default function HelpPage({
       {
         id: 13,
         title: "Can I add extra security to my account?",
-        desc: "Two-factor authentication is on the way. Until then, a strong unique password keeps your account safe.",
+        desc: "Yes: turn on two-step sign-in in your dashboard under Account settings. You scan a QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), then type the 6-digit code it shows each time you sign in, as well as your password.",
       },
     ],
   };

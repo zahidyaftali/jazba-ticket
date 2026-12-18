@@ -23,8 +23,13 @@ export {
   FacebookAuthProvider,
   signInWithPopup,
   getAdditionalUserInfo,
+  multiFactor,
+  getMultiFactorResolver,
+  TotpMultiFactorGenerator,
+  reauthenticateWithPopup,
+  sendEmailVerification,
 } from 'firebase/auth';
-export type { User } from 'firebase/auth';
+export type { User, UserCredential, MultiFactorResolver, MultiFactorError, MultiFactorInfo, TotpSecret } from 'firebase/auth';
 
 /** The account's email address. Facebook (and sometimes Google) can leave
  *  `user.email` empty while the provider record still carries it. */

@@ -5,6 +5,7 @@ import { isUserBootstrappedAdmin, getUserProfile, syncAccountProfile } from '../
 import AdminHub from './AdminHub';
 import { cleanPermissions } from '../adminAccess';
 import brandMark from '../../assets/images/Favicon.png';
+import { isTwoStepCancel, useTwoStepGate } from './TwoStep';
 
 type AuthStage = 'checking' | 'signed-out' | 'denied' | 'granted';
 
@@ -15,6 +16,7 @@ export default function AdminPortal() {
   const [loginError, setLoginError] = useState('');
   const [deniedEmail, setDeniedEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const gate = useTwoStepGate();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user: User | null) => {
@@ -52,10 +54,21 @@ export default function AdminPortal() {
     setLoginError('');
     setIsSubmitting(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await gate.run(() => signInWithEmailAndPassword(auth, email, password));
       // onAuthStateChanged above handles the role check and stage transition
     } catch (err: any) {
-      setLoginError('Invalid admin email or password.');
+      if (!isTwoStepCancel(err)) {
+        const code = err?.code || '';
+        setLoginError(
+          code === 'auth/unsupported-second-factor'
+            ? err.message
+            : code === 'auth/too-many-requests'
+              ? 'Too many attempts. Wait a few minutes and try again.'
+              : code === 'auth/network-request-failed'
+                ? 'No internet connection. Connect and try again.'
+                : 'Invalid admin email or password.',
+        );
+      }
       setIsSubmitting(false);
     }
   };
@@ -79,6 +92,7 @@ export default function AdminPortal() {
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4">
+      {gate.prompt}
       <div className="bg-white p-8 w-full max-w-sm border border-white/20">
         <div className="mb-7 flex flex-col items-center text-center">
           <img src={brandMark} alt="Jazba Tickets" className="w-12 h-12 object-contain mb-4" />

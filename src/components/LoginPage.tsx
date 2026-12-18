@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { signInWithEmailAndPassword, GoogleAuthProvider, FacebookAuthProvider, signInWithPopup, getAdditionalUserInfo, sendPasswordResetEmail, auth, socialSignInErrorMessage, accountEmail } from '../firebase';
 import { createUserProfile } from '../services/backendService';
+import { isTwoStepCancel, useTwoStepGate } from './TwoStep';
 import { GlowField, TicketDoodles } from './Decor';
 
 interface LoginPageProps {
@@ -21,6 +22,7 @@ interface LoginPageProps {
 }
 
 export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: LoginPageProps) {
+  const gate = useTwoStepGate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,7 +63,7 @@ export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: Login
     setLoading(true);
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await gate.run(() => signInWithEmailAndPassword(auth, email, password));
       const valUser = userCredential.user;
       setLoading(false);
       onSuccess({
@@ -70,6 +72,7 @@ export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: Login
       });
     } catch (err: any) {
       setLoading(false);
+      if (isTwoStepCancel(err)) return;
       let friendlyMessage = 'Sign-in failed. Please check your email and password and try again.';
       if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
         friendlyMessage = "Incorrect email or password. If you don't have an account yet, sign up first.";
@@ -116,7 +119,7 @@ export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: Login
       const provider = providerName === 'Google' ? new GoogleAuthProvider() : new FacebookAuthProvider();
       if (provider instanceof GoogleAuthProvider) provider.setCustomParameters({ prompt: 'select_account' });
       if (provider instanceof FacebookAuthProvider) provider.addScope('email');
-      const result = await signInWithPopup(auth, provider);
+      const result = await gate.run(() => signInWithPopup(auth, provider));
       const user = result.user;
       if (getAdditionalUserInfo(result)?.isNewUser) {
         try {
@@ -137,7 +140,8 @@ export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: Login
       });
     } catch (err: any) {
       setLoading(false);
-      setErrorMessage(socialSignInErrorMessage(err, providerName));
+      if (isTwoStepCancel(err)) return;
+      setErrorMessage(err?.code === 'auth/unsupported-second-factor' ? err.message : socialSignInErrorMessage(err, providerName));
     }
   };
 
@@ -146,6 +150,7 @@ export default function LoginPage({ onBack, onSuccess, onSwitchToSignup }: Login
 
   return (
     <div className="jz-page min-h-[85vh] bg-[#FAFBFD] text-neutral-900 font-sans relative flex items-center justify-center py-16 px-4 sm:px-6 overflow-hidden" id="login-page-root">
+      {gate.prompt}
       
       {/* Background radial accent - matching home page colors but subtle and light */}
       <GlowField tone="light" />

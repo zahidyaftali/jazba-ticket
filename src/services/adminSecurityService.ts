@@ -10,6 +10,26 @@ export interface RulesStatus {
 
 export type RulesResult = { status: 'ready'; rules: RulesStatus } | { status: 'error'; error: string };
 
+/** Two-step sign-in for the whole site: is it switched on, and switch it on.
+ *  Throws a message to show. */
+export async function twoStepForSite(action: 'status' | 'enable'): Promise<{ enabled: boolean }> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired — please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-security-rules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, twoStep: action }),
+    });
+  } catch {
+    throw new Error('Could not reach the server.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not check two-step sign-in.');
+  return { enabled: !!data.enabled };
+}
+
 export async function securityRules(publish = false): Promise<RulesResult> {
   try {
     const idToken = await auth.currentUser?.getIdToken();

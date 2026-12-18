@@ -23,6 +23,7 @@ import {
   Download,
 } from "lucide-react";
 import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, eventFromPrice } from "../types";
+import { TwoStepSettings, isTwoStepCancel, useTwoStepGate } from "./TwoStep";
 import { motion, AnimatePresence } from "motion/react";
 import {
   auth,
@@ -176,6 +177,7 @@ export default function UserDashboardPage({
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const gate = useTwoStepGate();
 
   // Ticket selected for download / print (rendered as a print-only sheet)
   const [printPass, setPrintPass] = useState<PersonalBooking | null>(null);
@@ -389,7 +391,7 @@ export default function UserDashboardPage({
         user.email,
         currentPassword,
       );
-      await reauthenticateWithCredential(user, credential);
+      await gate.run(() => reauthenticateWithCredential(user, credential));
       await updatePassword(user, newPassword);
       setPasswordSuccess(true);
       setCurrentPassword("");
@@ -398,7 +400,9 @@ export default function UserDashboardPage({
       setTimeout(() => setPasswordSuccess(false), 4000);
     } catch (err: any) {
       const code = err?.code || "";
-      if (
+      if (isTwoStepCancel(err)) {
+        // closed the code prompt: nothing to report
+      } else if (
         code === "auth/wrong-password" ||
         code === "auth/invalid-credential" ||
         code === "auth/invalid-login-credentials"
@@ -1507,6 +1511,16 @@ export default function UserDashboardPage({
                           {passwordBusy ? "Updating…" : "Update password"}
                         </button>
                       </form>
+                    </div>
+
+                    {/* Two-step sign-in */}
+                    <div>
+                      {gate.prompt}
+                      {sectionHead(
+                        "Two-step sign-in",
+                        "A code from an authenticator app as well as your password.",
+                      )}
+                      <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
                     </div>
                   </div>
                 )}

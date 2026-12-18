@@ -23,6 +23,8 @@ export interface AuthUserInfo {
   photo: string;
   createdAt: string;
   lastLoginAt: string;
+  /** Has an authenticator app for two-step sign-in. */
+  twoStep: boolean;
 }
 
 /** The service account from the environment, or null when it isn't set up. */
@@ -132,6 +134,7 @@ export async function listAuthUsers(sa: ServiceAccount): Promise<AuthUserInfo[]>
         photo: String(u.photoUrl || providers.find((p) => p?.photoUrl)?.photoUrl || ''),
         createdAt: iso(u.createdAt),
         lastLoginAt: iso(u.lastLoginAt),
+        twoStep: Array.isArray(u.mfaInfo) && u.mfaInfo.length > 0,
       });
     }
     pageToken = data.nextPageToken || '';
@@ -190,6 +193,17 @@ export async function deleteAuthUser(sa: ServiceAccount, uid: string): Promise<v
 /** Change a login's email (the address it signs in with). */
 export async function setAuthEmail(sa: ServiceAccount, uid: string, email: string): Promise<void> {
   await accountsCall(sa, ':update', { localId: uid, email, emailVerified: true });
+}
+
+/** Remove every second factor from a login (someone who lost their phone),
+ *  and check it took. Returns the login's email. */
+export async function resetTwoStep(sa: ServiceAccount, uid: string): Promise<string> {
+  await accountsCall(sa, ':update', { localId: uid, mfa: { enrollments: [] } });
+  const data = await accountsCall(sa, ':lookup', { localId: [uid] });
+  const u = data?.users?.[0];
+  if (!u) throw new HttpError('That login no longer exists.', 404);
+  if (Array.isArray(u.mfaInfo) && u.mfaInfo.length > 0) throw new HttpError('Firebase didn’t remove the authenticator app. Please try again.', 502);
+  return String(u.email || '');
 }
 
 /** The uid of the login with this email, or '' when there is none. */

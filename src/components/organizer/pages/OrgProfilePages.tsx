@@ -8,6 +8,7 @@ import { saveOrganizerPrivate } from "../../../services/organizerToolsService";
 import { ImageUrlField } from "../../admin/media/ImageField";
 import OrganizerDetailsForm, { detailsFrom, detailsProblem } from "../OrganizerDetailsForm";
 import { useOrg } from "../OrganizerContext";
+import { TwoStepSettings } from "../../TwoStep";
 
 /** The organiser's public page details. */
 export function OrgProfilePage() {
@@ -153,8 +154,9 @@ export function OrgAccountPage() {
   };
 
   return (
-    <form onSubmit={save} className="max-w-2xl space-y-6">
+    <div className="max-w-2xl space-y-6">
       <PageHeader title="Account" sub="Your own sign-in details. The same account works for buying tickets." />
+      <form onSubmit={save}>
       <EditorPanel title="Your details">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Your name">
@@ -172,6 +174,7 @@ export function OrgAccountPage() {
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save account"}
         </button>
       </EditorPanel>
+      </form>
       <NotificationSettings />
       <EditorPanel title="Security">
         <div className="flex flex-wrap gap-2">
@@ -183,6 +186,9 @@ export function OrgAccountPage() {
           </button>
         </div>
       </EditorPanel>
-    </form>
+      <EditorPanel title="Two-step sign-in">
+        <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
+      </EditorPanel>
+    </div>
   );
 }

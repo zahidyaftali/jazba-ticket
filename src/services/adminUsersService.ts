@@ -14,6 +14,8 @@ export interface AuthUserInfo {
   photo: string;
   createdAt: string;
   lastLoginAt: string;
+  /** Has an authenticator app for two-step sign-in. */
+  twoStep?: boolean;
 }
 
 export type AuthUsersResult =
@@ -64,6 +66,24 @@ export async function createAccount(input: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not create the account. Please try again.');
   return data;
+}
+
+/** Full admin: take two-step sign-in off someone's login (lost phone). */
+export async function resetTwoStepFor(uid: string): Promise<void> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Your admin session has expired. Please sign in again.');
+  let res: Response;
+  try {
+    res = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reset-two-step', uid, idToken }),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not turn off two-step sign-in.');
 }
 
 /** Admin: change an account's access — full admin, limited admin

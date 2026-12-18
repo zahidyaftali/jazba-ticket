@@ -9,7 +9,7 @@ export function activityArea(action: string): string {
   if (action.startsWith("checkin.")) return "Check-in";
   if (action.startsWith("event.")) return "Events";
   if (action.startsWith("payout.")) return "Payouts";
-  if (action.startsWith("organizer.")) return "Account";
+  if (action.startsWith("organizer.") || action.startsWith("account.")) return "Account";
   if (action.startsWith("tools.staff-")) return "Door staff";
   if (action.startsWith("tools.waitlist-")) return "Waitlist";
   if (action.startsWith("promo.")) return "Discount codes";

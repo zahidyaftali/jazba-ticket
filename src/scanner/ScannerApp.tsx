@@ -36,6 +36,7 @@ import brandMark from '../../assets/images/Favicon.png';
 import { QrCamera } from './QrCamera';
 import { CheckInConflict, checkInPeople, checkInWithoutPasses, cleanCode, findGuests, lookupCode, watchEventCheckIns, watchStaffEvents, type EventCheckIns, type OrderLookup } from './checkIn';
 import { doorSale, doorSetup, newSaleKey, undoCheckIn, type DoorSaleResult, type DoorSetup } from './doorApi';
+import { isTwoStepCancel, useTwoStepGate } from '../components/TwoStep';
 import { feedback, isSoundOn, setSoundOn, unlockAudio, useInstallPrompt, useScannerKeyboard, type Feedback } from './feedback';
 
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
@@ -148,6 +149,7 @@ export default function ScannerApp() {
 }
 
 function SignIn({ denied }: { denied: boolean }) {
+  const gate = useTwoStepGate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -158,11 +160,17 @@ function SignIn({ denied }: { denied: boolean }) {
     setError('');
     setBusy(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await gate.run(() => signInWithEmailAndPassword(auth, email.trim(), password));
     } catch (err: any) {
       const code = err?.code || '';
+      if (isTwoStepCancel(err)) {
+        setBusy(false);
+        return;
+      }
       setError(
-        code === 'auth/network-request-failed'
+        code === 'auth/unsupported-second-factor'
+          ? err.message
+          : code === 'auth/network-request-failed'
           ? 'No internet connection. Connect and try again.'
           : code === 'auth/too-many-requests'
             ? 'Too many attempts. Wait a minute and try again.'
@@ -174,6 +182,7 @@ function SignIn({ denied }: { denied: boolean }) {
 
   return (
     <div className="min-h-[100dvh] bg-black text-white flex flex-col" style={SAFE_TOP}>
+      {gate.prompt}
       <div className="flex-1 flex flex-col justify-center px-6 py-10 max-w-sm w-full mx-auto">
         <img src={brandMark} alt="" className="w-14 h-14 object-contain" />
         <h1 className="font-display font-extrabold text-3xl leading-none mt-6">Jazba Scan</h1>

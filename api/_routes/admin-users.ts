@@ -1,8 +1,11 @@
 // The .js extension is required: this repo is ESM ("type": "module") and
 // Vercel compiles each TS file separately, so Node needs the exact path.
 import { ADMIN_PERMISSIONS, HttpError, verifyAdmin, verifyPermission, type AdminPermission } from '../_lib/adminAuth.js';
-import { createAuthUser, deleteAuthUser, findAuthUserByEmail, listAuthUsers, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
+import { createAuthUser, deleteAuthUser, findAuthUserByEmail, listAuthUsers, resetTwoStep, serviceAccountFromEnv, setAuthEmail, setAuthPassword } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, deleteDocument, getDocument, patchDocument, queryDocuments } from '../_lib/firestoreAdmin.js';
+import { logActivity } from '../_lib/activityLog.js';
+import { mailConfigFromEnv, sendEmail } from '../_lib/sendEmail.js';
+import { ADMIN_INBOX, layout, para } from '../_lib/organizerEmails.js';
 
 // Vercel serverless function: POST /api/admin-users. Full admins only.
 // Body: { idToken }                                   → list sign-in accounts
@@ -10,6 +13,7 @@ import { createDocuments, deleteDocument, getDocument, patchDocument, queryDocum
 //     | { idToken, action: 'set-access', uid, role, permissions? }
 //     | { idToken, action: 'create-organizer', companyName, contactName?, email, password }
 //     | { idToken, action: 'organizer-login', organizerId, email?, password? }
+//     | { idToken, action: 'reset-two-step', uid }
 // - List: every sign-in account's email and sign-in method from Firebase
 //   Authentication, so the portal can show emails for Google / Facebook
 //   accounts whose profiles were saved without one. Answers
@@ -279,6 +283,44 @@ export default async function handler(req: any, res: any) {
         `Organiser login ${oldEmail || uid}: ${[changeEmail && `email → ${email}`, password && 'new password'].filter(Boolean).join(', ')} by ${admin.email}.`,
       );
       res.status(200).json({ ok: true, uid, email: changeEmail ? email : oldEmail, passwordChanged: !!password });
+      return;
+    }
+
+    if (body.action === 'reset-two-step') {
+      // Someone lost the phone with their authenticator app: take two-step
+      // sign-in off their login so they can get back in with their password.
+      const admin = await verifyAdmin(idToken, 'Only full admins can turn off someone’s two-step sign-in.');
+      const sa = serviceAccountFromEnv(process.env);
+      if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server.', 500);
+      const uid = String(body.uid || '');
+      if (!UID_RE.test(uid)) throw new HttpError('Unknown account.');
+      if (uid === admin.uid) throw new HttpError('Turn your own two-step sign-in off on your Account settings page.', 403);
+      const [email, profile] = await Promise.all([resetTwoStep(sa, uid), getDocument(sa, `users/${uid}`)]);
+      const who = email || String(profile?.email || uid);
+      await logActivity(sa, {
+        by: admin.email || admin.uid,
+        byUid: admin.uid,
+        actor: 'admin',
+        action: 'account.two-step-off',
+        summary: `Turned off two-step sign-in for ${who}`,
+        organizerId: profile?.role === 'organizer' ? uid : '',
+      });
+      // Tell the account owner, so a change they didn't ask for doesn't go unnoticed.
+      const mail = mailConfigFromEnv(process.env);
+      if (mail && email) {
+        await sendEmail(mail, {
+          to: email,
+          subject: 'Two-step sign-in was turned off on your Jazba account',
+          html: layout(
+            'Two-step sign-in turned off',
+            para('The Jazba team has turned off two-step sign-in on your account, so you can sign in with your password alone.') +
+              para('You can turn it on again any time from your account settings. If you didn’t ask for this, reply to this email straight away.'),
+          ),
+          replyTo: ADMIN_INBOX,
+        }).catch((err: any) => console.error('Two-step reset email failed:', err?.message || err));
+      }
+      console.log(`Two-step sign-in turned off for ${who} by ${admin.email}.`);
+      res.status(200).json({ ok: true });
       return;
     }
 

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { Check, Copy, Download, Eye, Loader2, Send, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, Mail, Phone, UserRound, Wand2 } from "lucide-react";
+import { Check, Copy, Download, Eye, Loader2, Send, ShieldCheck, ShieldOff, Trash2, UserCheck, UserMinus, UserPlus, Mail, Phone, UserRound, Wand2 } from "lucide-react";
 import { deleteUserAccount, updateUserRoleAndStatus, UserProfile } from "../../../services/backendService";
-import { createAccount, setAccountAccess, suggestAccountPassword } from "../../../services/adminUsersService";
+import { createAccount, resetTwoStepFor, setAccountAccess, suggestAccountPassword } from "../../../services/adminUsersService";
 import { ACCESS_PRESETS, ADMIN_PERMISSIONS, PERMISSION_LABELS, cleanPermissions, describeAccess, type AdminPermission } from "../../../adminAccess";
 import { useAdmin, Client, byNewest } from "../AdminContext";
 import {
@@ -587,6 +587,21 @@ export function UsersPage() {
     }
   };
 
+  /** Logins whose two-step sign-in was just turned off here (the list of
+   *  sign-in accounts is only read when the portal opens). */
+  const [twoStepOff, setTwoStepOff] = useState<Set<string>>(() => new Set());
+  const handleResetTwoStep = async (u: UserProfile, email: string) => {
+    const who = email || u.name;
+    if (!window.confirm(`Turn off two-step sign-in for ${who}?\n\nDo this only when they’ve lost their authenticator app and you’ve checked it’s really them (for example, they emailed from their account’s address). They can sign in with their password alone until they turn it on again, and they’ll get an email about it.`)) return;
+    try {
+      await resetTwoStepFor(u.uid);
+      setTwoStepOff((s) => new Set(s).add(u.uid));
+      notify(`Two-step sign-in turned off for ${who}.`);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Could not turn off two-step sign-in.");
+    }
+  };
+
   const handleToggleSuspension = async (u: UserProfile) => {
     const next = u.status === "suspended" ? "active" : "suspended";
     if (next === "suspended" && !window.confirm(`Suspend ${u.name}? They won't be able to use their account until you reactivate it.`)) return;
@@ -685,6 +700,7 @@ export function UsersPage() {
             const login = authUserFor(u.uid);
             const stats = statsByUid.get(u.uid);
             const isMe = u.uid === admin.uid;
+            const twoStep = !!login?.twoStep && !twoStepOff.has(u.uid);
             return (
               <tr key={u.uid} className="hover:bg-[#fafafa]">
                 <td className={tdCls}>
@@ -722,6 +738,13 @@ export function UsersPage() {
                         </Badge>
                       </span>
                     ))}
+                    {twoStep && (
+                      <span title="Signs in with an authenticator app code as well">
+                        <Badge tone="positive" dot={false}>
+                          2-step
+                        </Badge>
+                      </span>
+                    )}
                     {source === "login" && (
                       <span className="text-[10px] text-[#8a8a8a]" title="Taken from their Google / Facebook sign-in">
                         from their sign-in
@@ -785,6 +808,11 @@ export function UsersPage() {
                     >
                       {u.status === "suspended" ? <UserCheck className="w-4 h-4" /> : <UserMinus className="w-4 h-4" />}
                     </IconButton>
+                    {twoStep && !isMe && (
+                      <IconButton title="Turn off two-step sign-in (lost phone)" onClick={() => handleResetTwoStep(u, email)}>
+                        <ShieldOff className="w-4 h-4" />
+                      </IconButton>
+                    )}
                     <IconButton title="Delete user" onClick={() => handleDelete(u)} danger disabled={isMe}>
                       <Trash2 className="w-4 h-4" />
                     </IconButton>
