@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { SaleBanner } from './SaleBadge';
 import { auth } from '../firebase';
-import { formatMoney as formatLocalMoney } from '../currency';
+import { formatMoney as formatLocalMoney, regionForEvent } from '../currency';
 import {
   EASYPAISA_ACCOUNT, EASYPAISA_ACCOUNT_DISPLAY, PreparedScreenshot,
   prepareScreenshot, submitEasypaisaOrder,
@@ -133,8 +133,13 @@ export default function CheckoutPage({
       .finally(() => setIsDetecting(false));
   }, []);
 
-  const profile = REGION_PROFILES[paymentRegion];
-  const currency = paymentRegion === 'PK' ? 'PKR' : paymentRegion === 'UK' ? 'GBP' : 'USD';
+  // An event priced in pounds is paid in pounds by everyone, by card (the
+  // payment server enforces the same); other events follow the visitor.
+  const poundsOnly = event.priceCurrency === 'GBP';
+  const chargeRegion = regionForEvent(event, paymentRegion);
+  const methods = poundsOnly ? PAYMENT_METHODS.filter((m) => m.id === 'card') : PAYMENT_METHODS;
+  const profile = REGION_PROFILES[chargeRegion];
+  const currency = chargeRegion === 'PK' ? 'PKR' : chargeRegion === 'UK' ? 'GBP' : 'USD';
 
   // Same maths as the payment server, so the total shown is the amount charged.
   const unitPrice = availableTiers.find((t) => t.tier === ticketTier)?.price ?? 0;
@@ -148,7 +153,7 @@ export default function CheckoutPage({
 
   // Local pricing follows the detected region — same shared rates as the
   // rest of the site, so card prices and checkout totals always match.
-  const formatMoney = (usdAmount: number) => formatLocalMoney(usdAmount, paymentRegion, { precise: true });
+  const formatMoney = (usdAmount: number) => formatLocalMoney(usdAmount, chargeRegion, { precise: true });
 
   const handleApplyPromo = async () => {
     const clean = promoCode.trim().toUpperCase();
@@ -425,7 +430,11 @@ export default function CheckoutPage({
                   <span className="font-bold">
                     {detectedPlace || (paymentRegion === 'PK' ? 'Pakistan' : paymentRegion === 'UK' ? 'United Kingdom' : 'International')}
                   </span>
-                  <span className="text-[#666]"> — prices shown in {profile.currencyLabel}.</span>
+                  <span className="text-[#666]">
+                    {poundsOnly
+                      ? ` — this event is priced in pounds, so you pay in ${profile.currencyLabel} wherever you are.`
+                      : ` — prices shown in ${profile.currencyLabel}.`}
+                  </span>
                 </div>
               )}
             </div>
@@ -474,8 +483,8 @@ export default function CheckoutPage({
               </div>
 
               {/* Method picker */}
-              <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-8">
-                {PAYMENT_METHODS.map(({ id, title, note }) => (
+              <div role="radiogroup" aria-label="Payment method" className={`grid grid-cols-1 ${methods.length > 1 ? 'sm:grid-cols-2' : ''} gap-3 mt-8`}>
+                {methods.map(({ id, title, note }) => (
                   <button
                     key={id}
                     type="button"
@@ -535,14 +544,20 @@ export default function CheckoutPage({
                   <CreditCard className="w-4 h-4 shrink-0 mt-0.5 text-black" />
                   <p>
                     <span className="font-bold text-black">Card declined?</span>{' '}
-                    Turn on international e-commerce payments in your banking app, try a credit card, or{' '}
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('easypaisa')}
-                      className="font-bold text-black underline underline-offset-2 cursor-pointer hover:opacity-60 transition-opacity"
-                    >
-                      use another payment method
-                    </button>.
+                    {poundsOnly ? (
+                      <>Turn on online payments in your banking app, or try another card.</>
+                    ) : (
+                      <>
+                        Turn on international e-commerce payments in your banking app, try a credit card, or{' '}
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('easypaisa')}
+                          className="font-bold text-black underline underline-offset-2 cursor-pointer hover:opacity-60 transition-opacity"
+                        >
+                          use another payment method
+                        </button>.
+                      </>
+                    )}
                   </p>
                 </div>
 

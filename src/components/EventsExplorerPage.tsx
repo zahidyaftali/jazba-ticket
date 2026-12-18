@@ -598,7 +598,7 @@ export default function EventsExplorerPage({
                         <div className="flex items-center justify-between border-t border-[#f2f2f2] mt-4 pt-4">
                           <div>
                             <span className={`${overline} text-[#8a8a8a] block`}>{ticketsOnSale(evt) ? <>From <SaleTag eventId={evt.id} className="ml-1" /></> : "Tickets"}</span>
-                            <span className="font-display font-bold text-lg">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt)) : salesClosed(evt) ? "Sales closed" : "On sale soon"}</span>
+                            <span className="font-display font-bold text-lg">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt), evt) : salesClosed(evt) ? "Sales closed" : "On sale soon"}</span>
                           </div>
                           <button
                             onClick={(e) => { e.stopPropagation(); timeFilter === 'past' || !ticketsOnSale(evt) ? onViewDetail(evt) : onBook(evt); }}
@@ -659,7 +659,7 @@ export default function EventsExplorerPage({
                       <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 shrink-0">
                         <div className="text-left sm:text-right">
                           <span className={`${overline} text-[#8a8a8a] block`}>{ticketsOnSale(evt) ? <>From <SaleTag eventId={evt.id} className="ml-1" /></> : "Tickets"}</span>
-                          <span className="font-display font-bold text-2xl leading-none">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt)) : salesClosed(evt) ? "Sales closed" : "On sale soon"}</span>
+                          <span className="font-display font-bold text-2xl leading-none">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt), evt) : salesClosed(evt) ? "Sales closed" : "On sale soon"}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           {likeButton(evt)}

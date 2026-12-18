@@ -221,6 +221,8 @@ interface EventPricing {
   capacity?: number;
   /** The organiser's account id (site events made by an organiser). */
   organizerId?: string;
+  /** The currency the event was priced in. 'GBP': charged in GBP to everyone. */
+  priceCurrency?: string;
 }
 
 /** Date line for a ticket, e.g. "15 November 2026". */
@@ -348,6 +350,7 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
   return {
     capacity: Math.max(0, Math.floor(Number(fsValue(f.capacity)) || 0)),
     organizerId: String(fsValue(f.organizerId) || ''),
+    priceCurrency: String(fsValue(f.priceCurrency) || ''),
     title: fsValue(f.title) || 'Event',
     path: `/events/${encodeURIComponent(eventId)}`,
     tiers,
@@ -486,6 +489,9 @@ export async function createCheckoutSession(
   const promoApplied = discount.code !== '';
   const salePercent = discount.sale ? `${Math.round(discount.sale * 100)}%` : '';
   if (amountUsd <= 0 || amountUsd > 10000) throw new PaymentError('Invalid payment amount.');
+  // An event priced in pounds is charged in pounds, whatever the page sent:
+  // a £10 ticket costs exactly £10.
+  const chargeCurrency = event.priceCurrency === 'GBP' ? 'GBP' : currency;
 
   // The e-ticket goes to the email typed at checkout (it starts out as the
   // login email); the login email gets a copy when the two differ.
@@ -509,8 +515,8 @@ export async function createCheckoutSession(
       {
         quantity: 1,
         price_data: {
-          currency: currency.toLowerCase(),
-          unit_amount: toChargeAmount(amountUsd, currency),
+          currency: chargeCurrency.toLowerCase(),
+          unit_amount: toChargeAmount(amountUsd, chargeCurrency),
           product_data: {
             name: `${event.title} — ${tierLabel} × ${quantity}`,
             description: `Jazba Tickets order${promoApplied ? ' — promo applied' : salePercent ? ` — ${salePercent} off sale` : ''}`,

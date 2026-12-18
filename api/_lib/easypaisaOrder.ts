@@ -83,6 +83,7 @@ export async function submitEasypaisaOrder(
     eventId, tier, quantity, promoCode, idToken, now: Date.now() - SALE_GRACE_MS,
   });
   const promoApplied = discount.code !== '';
+  if (event.priceCurrency === 'GBP') throw new PaymentError('This event is paid by card in pounds. Please choose Card.');
   if (amountUsd <= 0 || amountUsd > 10000) throw new PaymentError('Invalid payment amount.');
   // Same rupee figure the checkout shows and a PKR Stripe charge would take.
   const amountPkr = toChargeAmount(amountUsd, 'PKR') / 100;

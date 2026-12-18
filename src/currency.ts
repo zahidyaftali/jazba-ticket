@@ -26,6 +26,13 @@ export function localAmount(usdAmount: number, region: Region): number {
   return usdAmount * REGION_META[region].rate;
 }
 
+/** The region whose currency an event is shown and charged in: an event
+ *  priced in pounds is in pounds for everyone (a £10 ticket costs exactly
+ *  £10 wherever the buyer is); other events follow the visitor. */
+export function regionForEvent(event: { priceCurrency?: string } | null | undefined, visitor: Region): Region {
+  return event?.priceCurrency === 'GBP' ? 'UK' : visitor;
+}
+
 export function currencySymbolFor(region: Region): string {
   return REGION_META[region].symbol;
 }
@@ -78,11 +85,15 @@ export function useLocalCurrency() {
     detectRegion().then((r) => { if (active) setRegion(r); });
     return () => { active = false; };
   }, []);
+  type Priced = { priceCurrency?: string } | null | undefined;
   return {
     region,
     currencyCode: currencyCodeFor(region),
-    format: (usdAmount: number, opts?: { precise?: boolean }) => formatMoney(usdAmount, region, opts),
+    /** `event`: show the amount in that event's currency (see regionForEvent). */
+    format: (usdAmount: number, opts?: { precise?: boolean }, event?: Priced) =>
+      formatMoney(usdAmount, regionForEvent(event, region), opts),
     /** An event's "from" price — "TBA" until a price has been announced. */
-    formatFrom: (usdAmount: number) => (usdAmount > 0 ? formatMoney(usdAmount, region) : 'TBA'),
+    formatFrom: (usdAmount: number, event?: Priced) =>
+      usdAmount > 0 ? formatMoney(usdAmount, regionForEvent(event, region)) : 'TBA',
   };
 }

@@ -59,7 +59,7 @@ export default function EventsForYou({ events, onBook, onViewDetail }: EventsFor
                         <span className={`${overline} text-[#8a8a8a] block`}>
                           From <SaleTag eventId={item.id} className="ml-1" />
                         </span>
-                        <span className="font-display font-bold text-lg">{formatFrom(eventFromPrice(item))}</span>
+                        <span className="font-display font-bold text-lg">{formatFrom(eventFromPrice(item), item)}</span>
                       </span>
                       <button
                         onClick={(e) => {

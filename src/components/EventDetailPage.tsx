@@ -52,7 +52,7 @@ export default function EventDetailPage({
   const isLiked = isSaved(event.id);
   const [shareCopied, setShareCopied] = useState(false);
   const { format, formatFrom } = useLocalCurrency();
-  const formatPrecise = (usd: number) => format(usd, { precise: true });
+  const formatPrecise = (usd: number) => format(usd, { precise: true }, event);
   const eventEnded = isPastEvent(event);
 
   // Booking rail
@@ -1006,7 +1006,7 @@ export default function EventDetailPage({
                       <MapPin className="w-3.5 h-3.5 shrink-0" /> {evt.location}
                     </span>
                     <span className="font-bold text-sm flex items-center gap-1.5 shrink-0 pl-3">
-                      {ticketsOnSale(evt) ? <>From {formatFrom(eventFromPrice(evt))} <SaleTag eventId={evt.id} /></> : salesClosed(evt) ? "Sales closed" : "On sale soon"} <ArrowRight className="w-4 h-4" />
+                      {ticketsOnSale(evt) ? <>From {formatFrom(eventFromPrice(evt), evt)} <SaleTag eventId={evt.id} /></> : salesClosed(evt) ? "Sales closed" : "On sale soon"} <ArrowRight className="w-4 h-4" />
                     </span>
                   </div>
                 </div>
@@ -1028,7 +1028,7 @@ export default function EventDetailPage({
               {availableTiers.length > 0 ? 'Tickets from' : 'Partner tickets'} <SaleTag eventId={event.id} />
             </span>
             <span className="font-display font-bold text-lg leading-tight block truncate">
-              {availableTiers.length > 0 ? formatFrom(eventFromPrice(event)) : externalHost || 'Book online'}
+              {availableTiers.length > 0 ? formatFrom(eventFromPrice(event), event) : externalHost || 'Book online'}
             </span>
           </div>
           <button

@@ -185,7 +185,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
   const priceLabel = (e: EventItem) => {
     if (!ticketsOnSale(e)) return salesClosed(e) ? 'Sales closed' : 'On sale soon';
     const from = eventFromPrice(e);
-    return from > 0 ? `From ${formatFrom(from)}` : 'Tickets on sale';
+    return from > 0 ? `From ${formatFrom(from, e)}` : 'Tickets on sale';
   };
 
   const [searchVal, setSearchVal] = useState('');

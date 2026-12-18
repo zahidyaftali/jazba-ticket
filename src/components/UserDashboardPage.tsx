@@ -879,7 +879,7 @@ export default function UserDashboardPage({
                                 {evt.title}
                               </h4>
                               <span className="text-sm text-[#666] mt-0.5 block">
-                                From {formatFrom(eventFromPrice(evt))} · {evt.date}
+                                From {formatFrom(eventFromPrice(evt), evt)} · {evt.date}
                               </span>
                             </div>
                             <button
@@ -1147,7 +1147,7 @@ export default function UserDashboardPage({
                                 {show.title}
                               </h4>
                               <span className="text-sm text-[#666]">
-                                {isPastEvent(show) ? `Ended · ${show.fullDate || show.date}` : `From ${formatFrom(eventFromPrice(show))} · ${show.fullDate || show.date}`}
+                                {isPastEvent(show) ? `Ended · ${show.fullDate || show.date}` : `From ${formatFrom(eventFromPrice(show), show)} · ${show.fullDate || show.date}`}
                               </span>
                             </div>
                             <div className="flex gap-2 shrink-0">
