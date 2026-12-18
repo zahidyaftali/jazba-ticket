@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft, Calendar, MapPin, Clock, Ticket, Check,
-  Share2, ShieldCheck, Heart, Plus, Minus, ChevronDown, ChevronUp, Image as ImageIcon, X, ArrowRight, ExternalLink,
+  Share2, ShieldCheck, Heart, Plus, Minus, ChevronDown, ChevronUp, Image as ImageIcon, X, ArrowRight, ExternalLink, Info,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ContentSectionView } from './EventContent';
@@ -32,6 +32,9 @@ interface EventDetailPageProps {
   onBook: (event: EventItem, quantity: number, tier: TicketTier) => void;
   onSelectRelatedEvent: (event: EventItem) => void;
   onRequireLogin: () => void;
+  /** A draft or event in review, seen by its organiser or an admin: shown
+   *  as buyers will see it, but nothing can be booked. */
+  preview?: boolean;
 }
 
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
@@ -43,6 +46,7 @@ export default function EventDetailPage({
   onBook,
   onSelectRelatedEvent,
   onRequireLogin,
+  preview = false,
 }: EventDetailPageProps) {
   const { isSaved, toggleSaved } = useSavedEvents();
   const isLiked = isSaved(event.id);
@@ -248,7 +252,7 @@ export default function EventDetailPage({
   // Phones: a bar with the price and "Get tickets" until the ticket box is on screen.
   const ticketsRef = useRef<HTMLDivElement | null>(null);
   const [ticketsInView, setTicketsInView] = useState(false);
-  const onSale = !eventEnded && ((availableTiers.length > 0 && !allClosed) || !!event.externalTicketUrl);
+  const onSale = !preview && !eventEnded && ((availableTiers.length > 0 && !allClosed) || !!event.externalTicketUrl);
   useEffect(() => {
     const el = ticketsRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -391,6 +395,18 @@ export default function EventDetailPage({
 
   return (
     <div className="jz-page bg-white min-h-screen text-black pb-24" id="event-detail-page">
+
+      {preview && (
+        <div className="bg-[#ffed00] text-black" role="status">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-3 text-sm flex items-start gap-2.5">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              <span className="font-bold">Preview.</span> This is how buyers will see your event. Only you and the Jazba team can open this
+              page, and tickets can’t be booked until the event is approved.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* ── TOP STRIP ─────────────────────────────────────────── */}
       <div className="border-b border-[#f2f2f2]">
@@ -920,16 +936,28 @@ export default function EventDetailPage({
                   </div>
                 </div>
 
-                <button
-                  onClick={() => selectedTier && onBook(event, quantity, selectedTier.tier)}
-                  className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2"
-                  id="btn-confirm-reserve"
-                >
-                  <Ticket className="w-4 h-4 jz-cta-icon" /> Get tickets <ArrowRight className="w-4 h-4 jz-cta-arrow" />
-                </button>
+                {preview ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full bg-[#f2f2f2] text-[#666] py-4 mt-6 font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2"
+                    id="btn-confirm-reserve"
+                  >
+                    <Ticket className="w-4 h-4" /> Preview — not on sale yet
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => selectedTier && onBook(event, quantity, selectedTier.tier)}
+                    className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2"
+                    id="btn-confirm-reserve"
+                  >
+                    <Ticket className="w-4 h-4 jz-cta-icon" /> Get tickets <ArrowRight className="w-4 h-4 jz-cta-arrow" />
+                  </button>
+                )}
 
                 <p className="text-xs text-[#8a8a8a] text-center mt-4 flex items-center justify-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Free refunds up to 24 hours before doors
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> Free cancellation within 24 hours of booking —{' '}
+                  <a href="/refund-policies" className="underline hover:text-black">refund policy</a>
                 </p>
               </div>
             </div>

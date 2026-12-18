@@ -50,8 +50,8 @@ import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
 import { SEED_LIVE_EVENTS, fixedPrice } from './seedLiveEvents';
 import { sameOrganizerName } from './organizerLookup';
-import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isPastEvent, salesClosed, withEventSlugs } from './types';
-import { getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
+import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isListed, isPastEvent, salesClosed, withEventSlugs } from './types';
+import { getEventPreview, getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
 
 type AuthUser = { email: string; name: string; profileImage?: string } | null;
@@ -312,25 +312,68 @@ function ExplorerView({ events, eventsLoaded }: { events: EventItem[]; eventsLoa
   );
 }
 
-function EventDetailView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded: boolean }) {
+function EventDetailView({
+  events,
+  listedEvents,
+  eventsLoaded,
+  authChecked,
+  signedIn,
+}: {
+  events: EventItem[];
+  listedEvents: EventItem[];
+  eventsLoaded: boolean;
+  authChecked: boolean;
+  signedIn: boolean;
+}) {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   // Readable slug first; the raw id still resolves so older links
-  // (e.g. /events/wp-700, Stripe's cancel link) keep working.
-  const event = events.find((e) => e.slug === slug) || events.find((e) => e.id === slug);
+  // (e.g. /events/wp-700, Stripe's cancel link) keep working. Link-only
+  // events open here too — they're only left out of the listings.
+  const found = events.find((e) => e.slug === slug) || events.find((e) => e.id === slug);
+
+  // Not on sale: a draft or an event in review, which its organiser and the
+  // Jazba team can preview by its id (/events/<id>).
+  const [preview, setPreview] = useState<{ id: string; event: EventItem | null } | null>(null);
+  const previewReady = preview?.id === slug;
+  useEffect(() => {
+    if (!eventsLoaded || found || !authChecked || !signedIn || previewReady) return;
+    let cancelled = false;
+    getEventPreview(slug).then((event) => {
+      if (!cancelled) setPreview({ id: slug, event });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventsLoaded, found, authChecked, signedIn, slug, previewReady]);
+  const previewEvent = !found && previewReady ? preview?.event || null : null;
+  const event = found || previewEvent;
 
   useEffect(() => {
-    if (event) document.title = `${event.title} — Tickets | Jazba Tickets`;
-  }, [event]);
+    if (!event) return;
+    document.title = `${previewEvent ? 'Preview: ' : ''}${event.title} — Tickets | Jazba Tickets`;
+    // Link-only events and previews stay out of search engines.
+    if (!previewEvent && isListed(event)) return;
+    const tag = document.createElement('meta');
+    tag.name = 'robots';
+    tag.content = 'noindex, nofollow';
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [event, previewEvent]);
 
   if (!eventsLoaded) return <DetailPageSkeleton />;
-  if (!event) return <NotFoundView />;
-  if (event.slug && event.slug !== slug) return <Navigate to={eventPath(event)} replace />;
+  if (!event) {
+    // Signed in: wait for the preview check before saying "not found".
+    if (!authChecked || (signedIn && !previewReady)) return <DetailPageSkeleton />;
+    return <NotFoundView />;
+  }
+  if (!previewEvent && event.slug && event.slug !== slug) return <Navigate to={eventPath(event)} replace />;
 
   return (
     <EventDetailPage
       event={event}
-      allEvents={events}
+      allEvents={listedEvents}
+      preview={!!previewEvent}
       onBack={() => navigate('/events')}
       onBook={(evt, quantity, tier) => navigate('/checkout', { state: { event: evt, quantity, tier } })}
       onSelectRelatedEvent={(evt) => navigate(eventPath(evt))}
@@ -688,6 +731,8 @@ function AppShell() {
   };
 
   const isHome = location.pathname === '/';
+  // Link-only events are on sale to anyone with the link, but never listed.
+  const listedEvents = useMemo(() => events.filter(isListed), [events]);
 
   return (
     <div className="min-h-screen bg-background font-sans text-on-background overflow-x-clip" id="jazbaticket-root">
@@ -701,9 +746,20 @@ function AppShell() {
       />
 
       <Routes>
-        <Route path="/" element={<HomeView events={events} eventsLoaded={eventsLoaded} />} />
-        <Route path="/events" element={<ExplorerView events={events} eventsLoaded={eventsLoaded} />} />
-        <Route path="/events/:slug" element={<EventDetailView events={events} eventsLoaded={eventsLoaded} />} />
+        <Route path="/" element={<HomeView events={listedEvents} eventsLoaded={eventsLoaded} />} />
+        <Route path="/events" element={<ExplorerView events={listedEvents} eventsLoaded={eventsLoaded} />} />
+        <Route
+          path="/events/:slug"
+          element={
+            <EventDetailView
+              events={events}
+              listedEvents={listedEvents}
+              eventsLoaded={eventsLoaded}
+              authChecked={authChecked}
+              signedIn={!!currentUser}
+            />
+          }
+        />
         <Route path="/tyotkarachi" element={<Navigate to="/events/tyotkarachi" replace />} />
         {/* Shaam-e-Jazba was one event for all three cities, now one per city:
             its old links list the three. */}
@@ -714,11 +770,11 @@ function AppShell() {
           element={<CheckoutView events={events} eventsLoaded={eventsLoaded} currentUser={currentUser} authChecked={authChecked} />}
         />
         <Route path="/checkout/success" element={<CheckoutSuccessView events={events} eventsLoaded={eventsLoaded} />} />
-        <Route path="/artists" element={<ArtistsView events={events} />} />
-        <Route path="/artists/:id" element={<ArtistDetailView events={events} />} />
+        <Route path="/artists" element={<ArtistsView events={listedEvents} />} />
+        <Route path="/artists/:id" element={<ArtistDetailView events={listedEvents} />} />
         <Route path="/organizers" element={<OrganizersPage />} />
         <Route path="/for-organizers" element={<ForOrganizersPage />} />
-        <Route path="/organizers/:id" element={<OrganizerDetailPage allEvents={events} onRequireLogin={() => navigate('/login')} />} />
+        <Route path="/organizers/:id" element={<OrganizerDetailPage allEvents={listedEvents} onRequireLogin={() => navigate('/login')} />} />
         <Route path="/dashboard" element={<DashboardView events={events} currentUser={currentUser} onLogout={handleLogout} />} />
         <Route path="/help" element={<HelpPage onBackToHome={() => navigate('/')} onExploreEvents={() => navigate('/events')} />} />
         <Route path="/about" element={<AboutPage />} />

@@ -20,7 +20,7 @@ import {
   UserCheck,
   Wallet,
 } from "lucide-react";
-import { deleteOrganizerEvent, notifyOrganizerEmail, saveOrganizerEvent } from "../../../services/organizerService";
+import { deleteOrganizerEvent, notifyOrganizerEmail, saveOrganizerEvent, setEventVisibility } from "../../../services/organizerService";
 import { resendOrganizerTicket } from "../../../services/organizerToolsService";
 import { EventItem, getAvailableTiers } from "../../../types";
 import {
@@ -136,6 +136,7 @@ export function OrgEventsList() {
                 <td className={tdCls}>
                   <StatusBadge map={ORG_EVENT_STATUS} value={e.status} />
                   {e.status === "draft" && e.reviewNote && <p className="text-[10px] font-bold text-[#7a2f2f] mt-1">Changes requested</p>}
+                  {e.visibility === "link" && <p className="text-[10px] font-bold text-[#666] mt-1">Link only</p>}
                 </td>
                 <td className={tdCls}>
                   <SoldBar sold={s?.ticketsSold || 0} capacity={Number(e.capacity) || 0} />
@@ -150,8 +151,13 @@ export function OrgEventsList() {
                       <Edit3 className="w-4 h-4" />
                     </IconButton>
                     {e.status === "published" && (
-                      <IconButton title="View public page" href={`/events/${encodeURIComponent(e.id)}`}>
+                      <IconButton title={e.visibility === "link" ? "View page (link only)" : "View public page"} href={`/events/${encodeURIComponent(e.id)}`}>
                         <ExternalLink className="w-4 h-4" />
+                      </IconButton>
+                    )}
+                    {(e.status === "draft" || e.status === "pending") && (
+                      <IconButton title="Preview the event page" href={`/events/${encodeURIComponent(e.id)}`}>
+                        <Eye className="w-4 h-4" />
                       </IconButton>
                     )}
                     {canDelete(e) && (
@@ -254,6 +260,20 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
     }
   };
 
+  const makePublic = async () => {
+    if (!window.confirm("Make this event public? It appears on Jazba Tickets and your followers get an email about it.")) return;
+    setBusy(true);
+    try {
+      await setEventVisibility(event.id, "public");
+      notify("Your event is public now.");
+      await reload();
+    } catch {
+      fail("Couldn’t change who can find the event. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const resend = async (orderId: string) => {
     try {
       const r = await resendOrganizerTicket(orderId, "", toolOrgId);
@@ -289,6 +309,11 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
             <button type="button" className={btnOutline} onClick={() => navigate(`/organizer/events/edit/${encodeURIComponent(event.id)}`)}>
               <Edit3 className="w-4 h-4" /> Edit
             </button>
+            {(event.status === "draft" || event.status === "pending") && (
+              <a href={`/events/${encodeURIComponent(event.id)}`} target="_blank" rel="noopener noreferrer" className={btnOutline}>
+                <Eye className="w-4 h-4" /> Preview
+              </a>
+            )}
             {event.status === "draft" && (
               <button type="button" disabled={busy} className={btnPrimary} onClick={() => setStatus("pending", "Sent for review — we’ll email you when it’s live.")}>
                 <Send className="w-4 h-4" /> Submit for review
@@ -325,6 +350,24 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
       {event.status === "pending" && (
         <div className="bg-white border border-[#e4e4e4] p-4 text-sm">
           <span className="font-bold">In review.</span> Our team checks every event before it goes on sale. We’ll email you as soon as it’s live.
+          {event.visibility === "link" && " It will go on sale by link only, so you can test it before anyone else sees it."}
+        </div>
+      )}
+      {event.status === "published" && event.visibility === "link" && (
+        <div className="bg-[#fffbd6] border border-[#e6d200] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+          <div className="flex items-start gap-3">
+            <Eye className="w-5 h-5 shrink-0" />
+            <div>
+              <p className="font-bold">On sale by link only</p>
+              <p className="text-black/75 mt-0.5">
+                Anyone with the link can book and door staff can scan, but the event isn’t listed on Jazba Tickets and your followers haven’t been told.
+                Make a test purchase and rehearse scanning, then make it public.
+              </p>
+            </div>
+          </div>
+          <button type="button" disabled={busy} className={`${btnPrimary} !bg-black !text-white shrink-0`} onClick={makePublic}>
+            Make public
+          </button>
         </div>
       )}
 
@@ -402,7 +445,11 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
                   <Copy className="w-3.5 h-3.5" /> Copy
                 </button>
               </div>
-              <p className="text-xs text-[#8a8a8a]">Post this link on your socials — buyers check out securely on Jazba Tickets.</p>
+              <p className="text-xs text-[#8a8a8a]">
+                {event.visibility === "link"
+                  ? "Link only: send it to the people you want to book. It isn’t listed on the site until you make the event public."
+                  : "Post this link on your socials — buyers check out securely on Jazba Tickets."}
+              </p>
             </div>
           ) : (
             <p className="text-sm text-[#8a8a8a]">Your event link appears here once the event is on sale.</p>

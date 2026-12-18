@@ -199,6 +199,7 @@ service cloud.firestore {
         && data.get('type', 'upcoming') == 'upcoming'
         && data.get('featured', false) == false
         && data.get('everPublished', false) == false
+        && data.get('visibility', 'public') in ['public', 'link']
         && !data.keys().hasAny(['followersNotifiedAt'])
         // Ticket types, prices and capacity are set by Jazba admins only.
         && data.get('ticketOptions', []) is list && data.get('ticketOptions', []).size() == 0
@@ -228,6 +229,7 @@ service cloud.firestore {
         && incoming().get('featured', false) == existing().get('featured', false)
         && incoming().get('everPublished', false) == existing().get('everPublished', false)
         && incoming().get('followersNotifiedAt', '') == existing().get('followersNotifiedAt', '')
+        && incoming().get('visibility', 'public') in ['public', 'link']
         && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 200
         // Organisers can't change ticket types, prices or capacity — admins do.
         && incoming().get('ticketOptions', []) == existing().get('ticketOptions', [])

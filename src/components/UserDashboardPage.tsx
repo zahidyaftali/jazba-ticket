@@ -22,7 +22,7 @@ import {
   Share2,
   Download,
 } from "lucide-react";
-import { EventItem, isPastEvent, tierDisplayName, ticketSeat, eventFromPrice } from "../types";
+import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, eventFromPrice } from "../types";
 import { motion, AnimatePresence } from "motion/react";
 import {
   auth,
@@ -537,7 +537,7 @@ export default function UserDashboardPage({
     const cats = new Set(liked.map((e) => e.category));
     const cities = new Set(liked.flatMap((e) => eventCities(e)));
     return allEvents
-      .filter((e) => !isPastEvent(e) && !booked.has(e.id))
+      .filter((e) => isListed(e) && !isPastEvent(e) && !booked.has(e.id))
       .map((e) => ({
         e,
         score: (cats.has(e.category) ? 1 : 0) + (eventCities(e).some((c) => cities.has(c)) ? 2 : 0),

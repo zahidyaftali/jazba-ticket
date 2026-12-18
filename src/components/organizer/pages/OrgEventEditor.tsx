@@ -77,6 +77,8 @@ const BLANK = {
   capacity: "",
   lineup: [] as LineupRow[],
   faqs: [] as FaqRow[],
+  /** "link": on sale to people with the link only — not listed, followers not told. */
+  visibility: "public" as "public" | "link",
 };
 type Form = typeof BLANK;
 
@@ -124,6 +126,7 @@ function formFrom(e: any): Form {
     capacity: e.capacity ? String(e.capacity) : "",
     lineup: e.lineup || [],
     faqs: e.faqs || [],
+    visibility: e.visibility === "link" ? "link" : "public",
   };
 }
 
@@ -320,6 +323,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       ...display,
       lineup: form.lineup.filter((l) => l.name.trim()),
       faqs: form.faqs.filter((f) => f.question.trim()),
+      visibility: form.visibility,
       organizerId: orgUid,
       ...presenter,
     };
@@ -350,6 +354,10 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
         ...(mode === "submit" ? { submittedAt: new Date().toISOString() } : {}),
       });
       if (mode === "submit") notifyOrganizerEmail("event-submitted", { eventId: id });
+      // A live link-only event made public: followers hear about it now.
+      if (nextStatus === "published" && existing?.visibility === "link" && form.visibility === "public") {
+        notifyOrganizerEmail("event-public", { eventId: id });
+      }
       notify(
         mode === "submit"
           ? "Sent for review — we’ll email you as soon as it’s live."
@@ -707,6 +715,37 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
           </EditorPanel>
           )}
 
+          <EditorPanel title="Who can find it">
+            {(
+              [
+                ["public", "Public", "Listed on Jazba Tickets, in search and on your organiser page. Your followers get an email when it goes on sale."],
+                [
+                  "link",
+                  "Link only",
+                  "On sale to anyone you send the link to, but not listed anywhere and your followers aren’t told. Use it for a test purchase and a door-scanning rehearsal, then make it public.",
+                ],
+              ] as const
+            ).map(([value, title, sub]) => (
+              <label
+                key={value}
+                className={`flex items-start gap-3 p-3 border cursor-pointer ${form.visibility === value ? "border-black bg-[#fffbd6]" : "border-[#e4e4e4] hover:border-black"}`}
+              >
+                <input
+                  type="radio"
+                  name="visibility"
+                  value={value}
+                  checked={form.visibility === value}
+                  onChange={() => set("visibility", value)}
+                  className="mt-1 accent-black"
+                />
+                <span>
+                  <span className="font-bold block">{title}</span>
+                  <span className="text-xs text-[#666] leading-relaxed">{sub}</span>
+                </span>
+              </label>
+            ))}
+          </EditorPanel>
+
           <EditorPanel title="Category">
             <select className={inputCls} value={form.category} onChange={(e) => set("category", e.target.value)}>
               {categories
@@ -723,7 +762,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             <span className={labelCls}>How it goes live</span>
             <p>1. Save a draft any time, then submit it for review.</p>
             <p>2. The Jazba team checks it — usually within a day.</p>
-            <p>3. It goes on sale and you get an email with the link.</p>
+            <p>3. It goes on sale and you get an email with the link. Choose “Link only” above to test it privately first.</p>
             <p>Payments are collected by Jazba Tickets and settled with you after the event.</p>
           </div>
         </div>

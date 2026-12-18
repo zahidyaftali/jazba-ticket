@@ -274,7 +274,7 @@ export async function fetchOrganizerReport(organizerId?: string): Promise<Organi
 
 /** Fire-and-forget email (application received, event submitted, decisions). */
 export function notifyOrganizerEmail(
-  action: 'applied' | 'event-submitted' | 'decision' | 'event-decision',
+  action: 'applied' | 'event-submitted' | 'decision' | 'event-decision' | 'event-public',
   extra: { eventId?: string; organizerId?: string; note?: string } = {},
 ): void {
   (async () => {
@@ -320,6 +320,14 @@ export async function reviewOrganizer(
   }
   await batch.commit();
   if (status !== 'pending') notifyOrganizerEmail('decision', { organizerId: org.id, note });
+}
+
+/** List an event on the site, or make it link-only (on sale to people with
+ *  its link, not listed, followers not told). Making a published event
+ *  public tells its organiser's followers, once. */
+export async function setEventVisibility(eventId: string, visibility: 'public' | 'link'): Promise<void> {
+  await updateDoc(doc(db, 'events', eventId), { visibility, updatedAt: new Date().toISOString() });
+  if (visibility === 'public') notifyOrganizerEmail('event-public', { eventId });
 }
 
 /** Publish an organiser's event, or send it back to them with a note. */

@@ -65,9 +65,12 @@ const BLANK_EVENT_FORM = {
   endTime: "22:30",
   bannerImage: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=800&auto=crop",
   layoutImage: "",
-  capacity: 1000,
+  /** Tickets for sale in total; 0 = no overall limit (ticket types can still have their own). */
+  capacity: 0,
   type: "upcoming" as "top" | "for-you" | "near-by" | "upcoming",
   status: "draft" as "draft" | "published" | "cancelled" | "completed",
+  /** "link": on sale to people with the link, but not listed on the site. */
+  visibility: "public" as "public" | "link",
 
   // ---- Event page content (each hides its section when left empty) ----
   highlightsText: "",
@@ -139,7 +142,13 @@ function EventsList() {
       const typed = window.prompt(`What should the organiser change before “${evt.title}” can go on sale? (They’ll get this by email.)`);
       if (typed === null) return;
       note = typed.trim();
-    } else if (!window.confirm(`Publish “${evt.title}”? It goes on sale straight away and the organiser gets an email.`)) {
+    } else if (
+      !window.confirm(
+        (evt as any).visibility === "link"
+          ? `Publish “${evt.title}” by link only? Anyone with the link can book; it isn’t listed on the site and followers aren’t told until it’s made public. The organiser gets an email.`
+          : `Publish “${evt.title}”? It goes on sale straight away and the organiser gets an email.`,
+      )
+    ) {
       return;
     }
     setReviewing(evt.id);
@@ -465,6 +474,7 @@ function EventsList() {
                   <td className={`${tdCls} font-bold whitespace-nowrap`}>{money(s?.revenue || 0, currency)}</td>
                   <td className={tdCls}>
                     <StatusBadge map={EVENT_STATUS} value={evt.status || "draft"} />
+                    {(evt as any).visibility === "link" && <span className="block text-[10px] font-bold text-[#666] mt-1">Link only</span>}
                   </td>
                   <td className={`${tdCls} text-right`}>
                     <div className="flex items-center justify-end">
@@ -682,8 +692,9 @@ function EventEditor({ eventId }: { eventId?: string }) {
       endTime: evt.endTime || times[1] || "22:30",
       bannerImage: evt.bannerImage || evt.image || BLANK_EVENT_FORM.bannerImage,
       layoutImage: evt.layoutImage || "",
-      capacity: evt.capacity || 1000,
+      capacity: Math.max(0, Math.floor(Number(evt.capacity) || 0)),
       type: evt.type || "upcoming",
+      visibility: evt.visibility === "link" ? "link" : "public",
       // Events defined in code are live on the site, so their first save keeps them published.
       status: evt.status || (SEED_LIVE_EVENTS.some((s) => s.id === evt.id) ? "published" : "draft"),
 
@@ -863,6 +874,10 @@ function EventEditor({ eventId }: { eventId?: string }) {
         await updateEvent(eventId, { ...payload, ...tickets, ...(publishing ? { everPublished: true } : {}) });
         // An organiser's event approved from the editor: tell them it's live.
         if (publishing && editing?.status === "pending") notifyOrganizerEmail("event-decision", { eventId });
+        // A live link-only event made public: its organiser's followers hear about it now.
+        else if (publishing && (editing as any)?.visibility === "link" && payload.visibility === "public") {
+          notifyOrganizerEmail("event-public", { eventId });
+        }
         notify("Event updated successfully.");
         await reload();
         navigate("/admin/events");
@@ -919,8 +934,15 @@ function EventEditor({ eventId }: { eventId?: string }) {
               <Field label="Date" hint={eventForm.date && !isoFromForm(eventForm.date, eventForm.year) ? `Currently “${eventForm.date}”` : undefined}>
                 <input type="date" className={inputCls} value={isoFromForm(eventForm.date, eventForm.year)} onChange={(e) => onPickDate(e.target.value)} />
               </Field>
-              <Field label="Capacity (seats)">
-                <input type="number" className={inputCls} value={eventForm.capacity} onChange={(e) => set("capacity", Number(e.target.value))} />
+              <Field label="Capacity (tickets in total)">
+                <input
+                  type="number"
+                  min={0}
+                  className={inputCls}
+                  value={eventForm.capacity || ""}
+                  placeholder="No limit"
+                  onChange={(e) => set("capacity", Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                />
               </Field>
             </div>
 
@@ -1183,6 +1205,19 @@ function EventEditor({ eventId }: { eventId?: string }) {
                 <option value="published">Published (live on site)</option>
                 <option value="cancelled">Cancelled</option>
                 <option value="completed">Completed</option>
+              </select>
+            </Field>
+            <Field
+              label="Who can find it"
+              hint={
+                eventForm.visibility === "link"
+                  ? "On sale to anyone with the link, but not listed on the site and kept out of search engines. Followers aren’t told until it’s made public."
+                  : "Listed on the home page, in search and on the organiser’s page."
+              }
+            >
+              <select value={eventForm.visibility} onChange={(e) => set("visibility", e.target.value === "link" ? "link" : "public")} className={inputCls}>
+                <option value="public">Public — listed on the site</option>
+                <option value="link">Link only — not listed (test or private sale)</option>
               </select>
             </Field>
             <Field label="Homepage section">

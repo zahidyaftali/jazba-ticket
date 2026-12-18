@@ -607,6 +607,20 @@ export interface EventItem {
   capacity?: number;
   /** Site events made by an organiser: their account id. */
   organizerId?: string;
+  /** Site events: draft, pending (in review), published, cancelled or completed. */
+  status?: string;
+  /** 'link': on sale, but not listed anywhere on the site — only people
+   *  with the link find it (rehearsals, private sales). Missing = public. */
+  visibility?: 'public' | 'link';
+  /** The currency the event was priced in (prices are stored in USD). An
+   *  event priced in GBP is shown and charged in GBP to every buyer. */
+  priceCurrency?: string;
+}
+
+/** Listed on the site (home, search, organiser and artist pages)? A
+ *  link-only event is still on sale to anyone who has its link. */
+export function isListed(event: EventItem): boolean {
+  return event.visibility !== 'link';
 }
 
 // ---- Readable event URLs ---------------------------------------------------

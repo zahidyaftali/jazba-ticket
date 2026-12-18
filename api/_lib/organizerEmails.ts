@@ -71,7 +71,7 @@ function ticketTypesLine(ev: DocData): string {
     .join('\n');
 }
 
-export type NotifyAction = 'applied' | 'event-submitted' | 'decision' | 'event-decision';
+export type NotifyAction = 'applied' | 'event-submitted' | 'decision' | 'event-decision' | 'event-public';
 
 export async function sendOrganizerNotice(
   mail: MailConfig,
@@ -151,6 +151,21 @@ export async function sendOrganizerNotice(
     return;
   }
 
+  // A link-only event made public by its organiser (or an admin): its
+  // followers hear about it now, once.
+  if (action === 'event-public') {
+    const eventId = idParam(body.eventId);
+    const ev = eventId ? await getDocument(sa, `events/${eventId}`) : null;
+    if (!ev || !ev.organizerId) throw new HttpError('Event not found.', 404);
+    const owner = account.isOrganizer && ev.organizerId === account.uid;
+    if (!owner && !hasPermission(account, 'events')) throw new HttpError('That isn’t one of your events.', 403);
+    if (ev.status !== 'published' || ev.visibility === 'link') return;
+    const org = await getDocument(sa, `organizers/${ev.organizerId}`).catch(() => null);
+    if (!org) return;
+    await announceToFollowers(sa, mail, eventId, { ...ev, id: eventId }, org);
+    return;
+  }
+
   // Event reviews can come from an events manager; organiser decisions only from a full admin.
   const allowed = action === 'event-decision' ? hasPermission(account, 'events') : account.isAdmin;
   if (!allowed) throw new HttpError('Only admins can do that.', 403);
@@ -212,12 +227,18 @@ export async function sendOrganizerNotice(
     const to = await organizerRecipients(sa, org);
     if (!to) return;
     if (ev.status === 'published') {
+      const linkOnly = ev.visibility === 'link';
       await sendEmail(mail, {
         to,
-        subject: `Your event is live — ${ev.title}`,
+        subject: linkOnly ? `Your event is ready (link only) — ${ev.title}` : `Your event is live — ${ev.title}`,
         html: layout(
-          'Your event is on sale',
-          para(`${ev.title} has been approved and is now live on Jazba Tickets.`) + (note ? para(note) : '') + para(eventDateLine(ev)),
+          linkOnly ? 'Your event is on sale by link only' : 'Your event is on sale',
+          (linkOnly
+            ? para(`${ev.title} has been approved. Anyone with its link can book, but it isn’t listed on Jazba Tickets and your followers haven’t been told yet — ideal for a test purchase and a scanning rehearsal.`) +
+              para('When you’re ready to launch, open the event in your organiser portal and choose “Make public”.')
+            : para(`${ev.title} has been approved and is now live on Jazba Tickets.`)) +
+            (note ? para(note) : '') +
+            para(eventDateLine(ev)),
           { label: 'See your event page', href: `${SITE}/events/${encodeURIComponent(eventId)}` },
         ),
         replyTo: ADMIN_INBOX,

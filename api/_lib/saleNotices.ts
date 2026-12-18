@@ -82,7 +82,8 @@ export async function announceToFollowers(
   ev: DocData,
   org: DocData,
 ): Promise<number> {
-  if (ev.status !== 'published' || ev.followersNotifiedAt) return 0;
+  // A link-only event isn't announced; it is once it's made public.
+  if (ev.status !== 'published' || ev.visibility === 'link' || ev.followersNotifiedAt) return 0;
   const targets = [...new Set([org.id, org.userId].filter((x) => typeof x === 'string' && x))];
   const follows = (
     await Promise.all(

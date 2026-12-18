@@ -448,7 +448,15 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
       const n = askNote(`What should change before “${evt.title}” can go on sale?`, true);
       if (n === null) return;
       note = n;
-    } else if (decision === "publish" && !window.confirm(`Publish “${evt.title}”? It goes on sale straight away.`)) return;
+    } else if (
+      decision === "publish" &&
+      !window.confirm(
+        (evt as any).visibility === "link"
+          ? `Publish “${evt.title}” by link only? Anyone with the link can book; it isn’t listed on the site until it’s made public.`
+          : `Publish “${evt.title}”? It goes on sale straight away.`,
+      )
+    )
+      return;
     else if (decision === "unpublish" && !window.confirm(`Take “${evt.title}” off sale? It moves back to draft.`)) return;
     setEventBusy(evt.id);
     try {

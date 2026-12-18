@@ -934,6 +934,22 @@ export async function getPublishedEvents(): Promise<EventItem[]> {
   }
 }
 
+/** A draft or in-review event, for its organiser or an admin to preview
+ *  (the security rules let nobody else read it). null when it doesn't exist
+ *  or this visitor can't see it. Published events come from
+ *  getPublishedEvents() instead. */
+export async function getEventPreview(id: string): Promise<EventItem | null> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !auth.currentUser) return null;
+  try {
+    const snap = await getDoc(doc(db, 'events', id));
+    if (!snap.exists()) return null;
+    const event = normalizeEvent({ id: snap.id, ...snap.data() });
+    return event.status === 'draft' || event.status === 'pending' ? event : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createEvent(event: any): Promise<any> {
   const path = `events`;
   try {
