@@ -6,14 +6,15 @@
 import { HttpError, type Account } from './adminAuth.js';
 import { createAuthUser, deleteAuthUser, setAuthPassword, type ServiceAccount } from './firebaseAuthUsers.js';
 import {
-  commitWrites, createDocuments, deleteDocument, getDocument, getDocumentVersion, patchDocument, queryDocuments, type DocData,
+  commitWrites, createDocuments, deleteDocument, getDocument, getDocumentVersion, latestDocuments, patchDocument, queryDocuments, type DocData,
 } from './firestoreAdmin.js';
+import { createOrganizerPromo, deleteOrganizerPromo, setOrganizerPromoActive, updateOrganizerPromo } from './organizerPromos.js';
 import { eventAvailability, eventTiers } from './availability.js';
 import { newOrderId } from './orderId.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, eventDateLine, layout, para, row } from './organizerEmails.js';
-import { savePayoutDetails, verifyPayoutDetails } from './payoutDetails.js';
+import { resolveOrganizer, savePayoutDetails, verifyPayoutDetails } from './payoutDetails.js';
 import { activityForOrganizer, logActivity } from './activityLog.js';
 import {
   PROCESSING_TIMEOUT_MS, accessFor, applyTicketSetup, cleanTicketSetup, createRequest, describeTicketChanges, emailDecision, listRequests,
@@ -592,6 +593,14 @@ function activitySummary(action: string, body: any, result: any): string | null 
       return `Told ${Number(result?.notified) || 0} people on the waitlist that tickets are available`;
     case 'waitlist-remove':
       return 'Removed someone from a waitlist';
+    case 'promo-create':
+      return `Made discount code ${s(result?.code, 24)}`;
+    case 'promo-update':
+      return `Changed discount code ${s(result?.code, 24)}`;
+    case 'promo-active':
+      return `${result?.active ? 'Turned on' : 'Paused'} discount code ${s(result?.code, 24)}`;
+    case 'promo-delete':
+      return `Deleted discount code ${s(result?.code, 24)}`;
     default:
       return null;
   }
@@ -618,6 +627,17 @@ export async function runOrganizerTool(sa: ServiceAccount, mail: MailConfig | nu
 async function runAction(sa: ServiceAccount, mail: MailConfig | null, account: Account, body: any): Promise<unknown> {
   // Admin → Requests: the request says whose it is.
   if (body.action === 'request-decide') return decideRequest(sa, mail, account, body);
+  // Admin → Activity log and Requests, across every organiser (read here
+  // so the pages work whatever the published database rules say).
+  if (body.action === 'activity-all' || body.action === 'requests-all' || body.action === 'requests-open-count') {
+    if (!account.isAdmin) throw new HttpError('Only full admins can see this.', 403);
+    if (body.action === 'requests-open-count') {
+      return { open: (await queryDocuments(sa, 'requests', [{ field: 'status', op: 'EQUAL', value: 'open' }])).length };
+    }
+    const max = Math.max(1, Math.min(1000, Math.floor(Number(body.max)) || 300));
+    if (body.action === 'activity-all') return { entries: await latestDocuments(sa, 'activity', 'at', max) };
+    return { requests: await latestDocuments(sa, 'requests', 'createdAt', max) };
+  }
   const organizerId = targetOrganizer(account, body);
   const by = account.email || account.uid;
   switch (body.action) {
@@ -737,6 +757,29 @@ async function runAction(sa: ServiceAccount, mail: MailConfig | null, account: A
       return savePayoutDetails(sa, mail, account, organizerId, body.payout);
     case 'payout-verify':
       return verifyPayoutDetails(sa, account, organizerId);
+
+    // The organiser's own settings (never bank details, the fee or the
+    // review note), saved by the server: the private record also holds
+    // fields only the server writes.
+    case 'private-save': {
+      const patch: Record<string, unknown> = {};
+      if (typeof body.notifyOnSale === 'boolean') patch.notifyOnSale = body.notifyOnSale;
+      if (typeof body.applicationNote === 'string') patch.applicationNote = body.applicationNote.slice(0, 3000);
+      if (!Object.keys(patch).length) throw new HttpError('Nothing to save.');
+      const { privId } = await resolveOrganizer(sa, organizerId);
+      await patchDocument(sa, `organizerPrivate/${privId}`, { ...patch, updatedAt: new Date().toISOString() });
+      return { saved: true };
+    }
+
+    // Discount codes (api/_lib/organizerPromos.ts).
+    case 'promo-create':
+      return createOrganizerPromo(sa, organizerId, body.promo);
+    case 'promo-update':
+      return updateOrganizerPromo(sa, organizerId, body.promo);
+    case 'promo-active':
+      return setOrganizerPromoActive(sa, organizerId, body);
+    case 'promo-delete':
+      return deleteOrganizerPromo(sa, organizerId, body);
   }
   throw new HttpError('Unknown action.');
 }

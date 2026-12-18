@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Copy, Loader2, Plus, Tag, Trash2 } from "lucide-react";
 import { EventItem, getAvailableTiers, offLabel } from "../../../types";
 import {
-  PROMO_RE, createPromoCode, deletePromoCode, listPromoCodes, updatePromoCode, type PromoCodeDoc,
+  PROMO_RE, createPromoCode, deletePromoCode, listPromoCodes, setPromoCodeActive, updatePromoCode, type PromoCodeDoc,
 } from "../../../services/organizerToolsService";
 import {
   Badge, DataTable, Drawer, EmptyRow, Field, PageHeader, Switch, btnOutline, btnPrimary, fmtDate, inputCls, tdCls, thCls,
@@ -73,7 +73,7 @@ const limitOf = (v: string, max: number) => {
 /** Discount codes for the organiser's own events — checked by the payment
  *  server, so they only ever work on this organiser's events. */
 export default function OrgPromoCodesPage() {
-  const { orgUid, events, notify, fail } = useOrg();
+  const { orgUid, toolOrgId, events, notify, fail } = useOrg();
   const [codes, setCodes] = useState<PromoCodeDoc[] | null>(null);
   const [editing, setEditing] = useState<{ draft: Draft; existing?: PromoCodeDoc } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -157,8 +157,9 @@ export default function OrgPromoCodesPage() {
     if (Number.isNaN(maxTickets)) return setError("The ticket limit must be a whole number (leave empty for no limit).");
     if (Number.isNaN(maxPerOrder)) return setError("Tickets per order must be a whole number from 1 to 10 (leave empty for no limit).");
     if (d.startsAt && d.endsAt && fromLocalInput(d.endsAt) <= fromLocalInput(d.startsAt)) return setError("The end must be after the start.");
-    const off = d.kind === "amount" ? { type: "amount" as const, value: amount, currency: d.currency } : undefined;
+    const off = d.kind === "amount" ? { type: "amount" as const, value: amount, currency: d.currency } : null;
     const payload = {
+      off,
       percentOff: d.kind === "percent" ? pct : 0,
       eventIds: d.eventIds,
       tiers: d.tiers,
@@ -172,16 +173,16 @@ export default function OrgPromoCodesPage() {
     setSaving(true);
     try {
       if (editing.existing) {
-        await updatePromoCode(editing.existing.code, { ...payload, off: off || null });
+        await updatePromoCode(editing.existing.code, payload, toolOrgId);
         notify(`${code} updated.`);
       } else {
-        await createPromoCode({ ...payload, off, code, organizerId: orgUid, active: true });
+        await createPromoCode(code, payload, toolOrgId);
         notify(`${code} is live — share it with your fans.`);
       }
       setEditing(null);
       await load();
     } catch (err: any) {
-      setError(err?.message === "taken" ? `${code} is already taken — choose another code.` : "Couldn’t save the code. Please try again.");
+      setError(err?.message === "taken" ? `${code} is already taken — choose another code.` : err?.message || "Couldn’t save the code. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -189,21 +190,21 @@ export default function OrgPromoCodesPage() {
 
   const toggleActive = async (c: PromoCodeDoc) => {
     try {
-      await updatePromoCode(c.code, { active: !c.active });
+      await setPromoCodeActive(c.code, !c.active, toolOrgId);
       await load();
-    } catch {
-      fail("Couldn’t change the code.");
+    } catch (err: any) {
+      fail(err?.message || "Couldn’t change the code.");
     }
   };
 
   const remove = async (c: PromoCodeDoc) => {
     if (!window.confirm(`Delete ${c.code}? Anyone who has it won’t be able to use it.`)) return;
     try {
-      await deletePromoCode(c.code);
+      await deletePromoCode(c.code, toolOrgId);
       notify(`${c.code} deleted.`);
       await load();
-    } catch {
-      fail("Couldn’t delete the code.");
+    } catch (err: any) {
+      fail(err?.message || "Couldn’t delete the code.");
     }
   };
 

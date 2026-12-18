@@ -13,8 +13,9 @@ import { useAdmin } from "../AdminContext";
 import { readCollapsedPref, writeCollapsedPref } from "../AdminLayout";
 import { Avatar, Badge, Detail, EditorPanel, Field, PageHeader, Switch, btnDark, btnOutline, btnPrimary, fmtDateTime, inputCls } from "../ui";
 import { ImageUrlField } from "../media/ImageField";
-import { TwoStepSettings, isTwoStepCancel, useTwoStepGate } from "../../TwoStep";
+import { TwoStepSettings, isTwoStepCancel, useTwoStepGate, useTwoStepShown } from "../../TwoStep";
 import { twoStepForSite } from "../../../services/adminSecurityService";
+import { markTwoStepOn } from "../../../twoStepSite";
 
 const PROVIDER_NAMES: Record<string, string> = {
   password: "Email & password",
@@ -41,7 +42,9 @@ function TwoStepSiteCard() {
     setBusy(true);
     setError("");
     try {
-      setEnabled((await twoStepForSite("enable")).enabled);
+      const on = (await twoStepForSite("enable")).enabled;
+      if (on) markTwoStepOn();
+      setEnabled(on);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -79,6 +82,7 @@ function TwoStepSiteCard() {
 export default function AccountSettingsPage() {
   const { data, onLogout, notify, fail, reload, access } = useAdmin();
   const gate = useTwoStepGate();
+  const twoStepShown = useTwoStepShown();
   const user = auth.currentUser;
   const listed = user ? data.users.find((u) => u.uid === user.uid) : undefined;
 
@@ -304,9 +308,11 @@ export default function AccountSettingsPage() {
             </div>
           </EditorPanel>
 
-          <EditorPanel title="Two-step sign-in">
-            <TwoStepSettings siteHint={access?.full ? "Switch it on for the site in the box below." : "Ask a full admin to switch it on for the site."} />
-          </EditorPanel>
+          {(access?.full || twoStepShown) && (
+            <EditorPanel title="Two-step sign-in">
+              <TwoStepSettings siteHint={access?.full ? "Switch it on for the site in the box below." : "Ask a full admin to switch it on for the site."} />
+            </EditorPanel>
+          )}
 
           {access?.full && <TwoStepSiteCard />}
 

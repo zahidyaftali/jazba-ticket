@@ -69,6 +69,8 @@ export default function RequestsPage() {
       await load();
     } finally {
       setBusy("");
+      // The sidebar's count of waiting requests.
+      window.dispatchEvent(new Event("jz-requests-changed"));
     }
   };
 

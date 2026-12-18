@@ -23,7 +23,7 @@ import {
   Download,
 } from "lucide-react";
 import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, eventFromPrice } from "../types";
-import { TwoStepSettings, isTwoStepCancel, useTwoStepGate } from "./TwoStep";
+import { TwoStepSettings, isTwoStepCancel, useTwoStepGate, useTwoStepShown } from "./TwoStep";
 import { motion, AnimatePresence } from "motion/react";
 import {
   auth,
@@ -178,6 +178,7 @@ export default function UserDashboardPage({
   const [passwordError, setPasswordError] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const gate = useTwoStepGate();
+  const twoStepShown = useTwoStepShown();
 
   // Ticket selected for download / print (rendered as a print-only sheet)
   const [printPass, setPrintPass] = useState<PersonalBooking | null>(null);
@@ -1513,15 +1514,18 @@ export default function UserDashboardPage({
                       </form>
                     </div>
 
-                    {/* Two-step sign-in */}
-                    <div>
-                      {gate.prompt}
-                      {sectionHead(
-                        "Two-step sign-in",
-                        "A code from an authenticator app as well as your password.",
-                      )}
-                      <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
-                    </div>
+                    {gate.prompt}
+
+                    {/* Two-step sign-in (once it's switched on for the site) */}
+                    {twoStepShown && (
+                      <div>
+                        {sectionHead(
+                          "Two-step sign-in",
+                          "A code from an authenticator app as well as your password.",
+                        )}
+                        <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
+                      </div>
+                    )}
                   </div>
                 )}
 

@@ -7,7 +7,7 @@
 // Public: tickets left (GET /api/availability), joining a waitlist, checking
 // a discount code (POST /api/promo-check), a buyer's own ticket PDF.
 
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { PROMO_CODES, registerPromo } from '../types';
 
@@ -165,34 +165,34 @@ export async function listPromoCodes(organizerId: string): Promise<PromoCodeDoc[
   return snap.docs.map((d) => d.data() as PromoCodeDoc).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
+/** The settings of a code an organiser chooses (the server checks them). */
+export type PromoCodeInput = Pick<
+  PromoCodeDoc,
+  'percentOff' | 'eventIds' | 'tiers' | 'maxUses' | 'maxTickets' | 'maxPerOrder' | 'startsAt' | 'endsAt' | 'label'
+> & { off?: PromoCodeDoc['off'] | null };
+
+// Codes are saved by the server (api/_lib/organizerPromos.ts), which checks
+// them, keeps the counts of uses as counted and makes sure no two codes clash.
+
 /** Create a code. Fails with 'taken' when the code already exists anywhere. */
-export async function createPromoCode(input: Omit<PromoCodeDoc, 'uses' | 'ticketsUsed' | 'createdAt' | 'updatedAt'>): Promise<void> {
-  const code = input.code.trim().toUpperCase();
-  if (!PROMO_RE.test(code)) throw new Error('Codes are 3–24 letters and numbers, no spaces.');
-  if (PROMO_CODES.has(code)) throw new Error('taken');
-  const now = new Date().toISOString();
-  // Firestore refuses undefined values: leave unset fields out.
-  const { off, ...rest } = input;
-  try {
-    await setDoc(doc(db, 'promoCodes', code), { ...rest, ...(off ? { off } : {}), code, uses: 0, ticketsUsed: 0, createdAt: now, updatedAt: now });
-  } catch (err: any) {
-    if (err?.code === 'permission-denied') throw new Error('taken');
-    throw err;
-  }
+export async function createPromoCode(code: string, input: PromoCodeInput, organizerId = ''): Promise<void> {
+  const clean = code.trim().toUpperCase();
+  if (!PROMO_RE.test(clean)) throw new Error('Codes are 3–24 letters and numbers, no spaces.');
+  if (PROMO_CODES.has(clean)) throw new Error('taken');
+  await organizerTool('promo-create', { promo: { ...input, off: input.off || null, code: clean, active: true } }, organizerId);
 }
 
-/** Change a code. `off: null` turns an amount code back into a percentage. */
-export async function updatePromoCode(code: string, patch: Omit<Partial<PromoCodeDoc>, 'off'> & { off?: PromoCodeDoc['off'] | null }): Promise<void> {
-  const { uses: _uses, ticketsUsed: _t, code: _code, organizerId: _org, createdAt: _c, off, ...rest } = patch;
-  await updateDoc(doc(db, 'promoCodes', code), {
-    ...rest,
-    ...(off === null ? { off: deleteField() } : off ? { off } : {}),
-    updatedAt: new Date().toISOString(),
-  });
+/** Change a code's settings. `off: null` turns an amount code back into a percentage. */
+export async function updatePromoCode(code: string, input: PromoCodeInput, organizerId = ''): Promise<void> {
+  await organizerTool('promo-update', { promo: { ...input, off: input.off || null, code } }, organizerId);
 }
 
-export async function deletePromoCode(code: string): Promise<void> {
-  await deleteDoc(doc(db, 'promoCodes', code));
+export async function setPromoCodeActive(code: string, active: boolean, organizerId = ''): Promise<void> {
+  await organizerTool('promo-active', { code, active }, organizerId);
+}
+
+export async function deletePromoCode(code: string, organizerId = ''): Promise<void> {
+  await organizerTool('promo-delete', { code }, organizerId);
 }
 
 /** Public: does this code work on the event? Organisers' codes are checked
@@ -346,11 +346,11 @@ export async function getOrganizerPrivate(organizerId: string): Promise<Organize
 
 /** Save the organiser's own settings (never bank details — see
  *  savePayoutDetails — nor the fee or review note). */
-export async function saveOrganizerPrivate(organizerId: string, patch: Pick<OrganizerPrivate, 'notifyOnSale' | 'applicationNote'>): Promise<void> {
-  const clean: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+export async function saveOrganizerPrivate(patch: Pick<OrganizerPrivate, 'notifyOnSale' | 'applicationNote'>, organizerId = ''): Promise<void> {
+  const clean: Record<string, unknown> = {};
   if (typeof patch.notifyOnSale === 'boolean') clean.notifyOnSale = patch.notifyOnSale;
   if (typeof patch.applicationNote === 'string') clean.applicationNote = patch.applicationNote.slice(0, 3000);
-  await setDoc(doc(db, 'organizerPrivate', organizerId), clean, { merge: true });
+  await organizerTool('private-save', clean, organizerId);
 }
 
 /** Bank details go through the server, which checks them, logs the change

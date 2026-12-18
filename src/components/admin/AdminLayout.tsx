@@ -26,9 +26,8 @@ import {
   CircleCheck,
   CircleX,
 } from "lucide-react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import brandMark from "../../../assets/images/Favicon.png";
-import { db } from "../../firebase";
+import { countOpenRequests } from "../../services/adminOrdersService";
 import { DISPLAY_CURRENCIES, useAdmin } from "./AdminContext";
 import { Avatar, overline } from "./ui";
 
@@ -106,18 +105,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => setMobileOpen(false), [route]);
 
-  // Organisers' requests waiting for a decision, live (full admins only).
+  // Organisers' requests waiting for a decision (full admins only): checked
+  // on every page change, when the tab comes back, and once a minute.
   const [openRequests, setOpenRequests] = useState(0);
   const seesRequests = canOpen("requests");
   useEffect(() => {
     if (!seesRequests) return;
-    return onSnapshot(
-      query(collection(db, "requests"), where("status", "==", "open")),
-      (snap) => setOpenRequests(snap.size),
-      // Rules not published yet: no count rather than an error.
-      () => setOpenRequests(0),
-    );
-  }, [seesRequests]);
+    let live = true;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      countOpenRequests()
+        .then((n) => live && setOpenRequests(n))
+        // Can't tell right now: keep the last count rather than show an error.
+        .catch(() => undefined);
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("jz-requests-changed", check);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("jz-requests-changed", check);
+    };
+  }, [seesRequests, route.section]);
 
   const toggleCollapsed = () => {
     const next = !collapsed;

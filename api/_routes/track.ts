@@ -3,9 +3,11 @@
 //   view        — { eventId, ref? }            count a visit to an event page (no sign-in)
 //   insights    — { idToken, eventId }         visits, sources and tracking links
 //   links-save  — { idToken, eventId, links }  the event's tracking links
+//   two-step    — {}                           is two-step sign-in on for the site? (no sign-in)
 import { HttpError, verifyAccount } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
 import { eventInsights, recordView, saveLinks } from '../_lib/insights.js';
+import { twoStepOnForSite } from '../_lib/twoStepConfig.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -23,6 +25,10 @@ export default async function handler(req: any, res: any) {
         console.error('track view failed:', err?.message || err);
         return { counted: false };
       }));
+      return;
+    }
+    if (body.action === 'two-step') {
+      res.status(200).json(await twoStepOnForSite(sa));
       return;
     }
     const account = await verifyAccount(typeof body.idToken === 'string' ? body.idToken : '', 'Please sign in again.');

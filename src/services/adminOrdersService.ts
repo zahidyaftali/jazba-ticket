@@ -1,20 +1,24 @@
 // Admin portal → POST /api/admin-orders (see api/_routes/admin-orders.ts):
 // order actions that move money, done on the server.
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
-import { auth, db } from '../firebase';
-import type { ActivityEntry, OrgRequest } from './organizerToolsService';
+import { auth } from '../firebase';
+import { organizerTool, type ActivityEntry, type OrgRequest } from './organizerToolsService';
 
-/** Organisers' requests, newest first (full admins only, by the rules). */
+/** Organisers' requests, newest first (full admins only; read by the server). */
 export async function fetchRequests(max = 300): Promise<OrgRequest[]> {
-  const snap = await getDocs(query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(max)));
-  return snap.docs.map((d) => ({ ...(d.data() as OrgRequest), id: d.id }));
+  const r = await organizerTool<{ requests: OrgRequest[] }>('requests-all', { max });
+  return r.requests || [];
 }
 
-/** The newest activity log entries across the site (full admins only —
- *  the Firestore rules refuse anyone else). */
+/** How many organiser requests are waiting for a decision (full admins only). */
+export async function countOpenRequests(): Promise<number> {
+  const r = await organizerTool<{ open: number }>('requests-open-count');
+  return Number(r.open) || 0;
+}
+
+/** The newest activity log entries across the site (full admins only). */
 export async function fetchActivity(max = 300): Promise<ActivityEntry[]> {
-  const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), limit(max)));
-  return snap.docs.map((d) => ({ ...(d.data() as ActivityEntry), id: d.id }));
+  const r = await organizerTool<{ entries: ActivityEntry[] }>('activity-all', { max });
+  return r.entries || [];
 }
 
 export type RefundMode = 'full' | 'less-fee' | 'custom' | 'none';

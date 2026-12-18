@@ -15,6 +15,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { sendFormEmail } from "../services/formEmailService";
+import { useTwoStepOnForSite } from "../twoStepSite";
 
 interface HelpPageProps {
   onBackToHome: () => void;
@@ -36,6 +37,9 @@ export default function HelpPage({
   const [activeTab, setActiveTab] = useState<
     "tickets" | "organisers" | "artists" | "tech"
   >("tickets");
+
+  // Whether two-step sign-in is switched on yet (the FAQ answer says so).
+  const twoStepOn = useTwoStepOnForSite();
 
   // Troubleshooter
   const [troubleTopic, setTroubleTopic] = useState<string>("");
@@ -138,7 +142,9 @@ export default function HelpPage({
       {
         id: 13,
         title: "Can I add extra security to my account?",
-        desc: "Yes: turn on two-step sign-in in your dashboard under Account settings. You scan a QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), then type the 6-digit code it shows each time you sign in, as well as your password.",
+        desc: twoStepOn
+          ? "Yes: turn on two-step sign-in in your dashboard under Account settings. You scan a QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others), then type the 6-digit code it shows each time you sign in, as well as your password."
+          : "Two-step sign-in with an authenticator app is on the way. Until then, a strong password you don't use anywhere else keeps your account safe.",
       },
     ],
   };

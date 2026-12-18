@@ -38,7 +38,25 @@ async function readConfig(sa: ServiceAccount): Promise<any> {
 }
 
 export async function twoStepStatus(sa: ServiceAccount): Promise<TwoStepStatus> {
-  return { enabled: totpOf(await readConfig(sa))?.state === 'ENABLED' };
+  const status = { enabled: totpOf(await readConfig(sa))?.state === 'ENABLED' };
+  known = { at: Date.now(), enabled: status.enabled };
+  return status;
+}
+
+// The public answer (are the two-step settings worth showing?), kept for a
+// few minutes so page views don't each ask Firebase.
+let known: { at: number; enabled: boolean } | null = null;
+const KEEP_MS = 5 * 60_000;
+
+/** For anyone: is two-step sign-in on? Any problem reading it counts as no. */
+export async function twoStepOnForSite(sa: ServiceAccount): Promise<TwoStepStatus> {
+  if (known && Date.now() - known.at < KEEP_MS) return { enabled: known.enabled };
+  try {
+    return await twoStepStatus(sa);
+  } catch {
+    known = { at: Date.now(), enabled: false };
+    return { enabled: false };
+  }
 }
 
 /** Switch two-step sign-in on, keeping any other multi-factor settings. */

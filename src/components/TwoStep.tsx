@@ -31,6 +31,7 @@ import {
   type User,
   type UserCredential,
 } from "../firebase";
+import { useTwoStepOnForSite } from "../twoStepSite";
 
 const ISSUER = "Jazba Tickets";
 /** Thrown by the gate when the person closes the code prompt. */
@@ -46,6 +47,13 @@ export function appFactors(user: User | null): MultiFactorInfo[] {
   } catch {
     return [];
   }
+}
+
+/** Whether to show someone the two-step settings: once it's switched on for
+ *  the site, or straight away when they already have an app added (so they
+ *  can always turn it off). */
+export function useTwoStepShown(): boolean {
+  return useTwoStepOnForSite(appFactors(auth.currentUser).length > 0);
 }
 
 /** A message for a failed code or set-up step. */

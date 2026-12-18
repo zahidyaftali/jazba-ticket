@@ -257,6 +257,30 @@ export async function queryDocuments(sa: ServiceAccount | null, collection: stri
   return runQuery(sa, collection, filters);
 }
 
+/** The newest documents of a collection by one field, e.g. the latest 500
+ *  activity entries (one field, no filter: needs no extra index). */
+export async function latestDocuments(sa: ServiceAccount | null, collection: string, field: string, limit: number): Promise<DocData[]> {
+  const { docs, auth } = await endpoint(sa);
+  const res = await fetch(`${docs}:runQuery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: auth },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collection }],
+        orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }],
+        limit: Math.max(1, Math.min(1000, Math.floor(limit) || 1)),
+      },
+    }),
+  });
+  if (!res.ok) {
+    const data: any = await res.json().catch(() => ({}));
+    console.error('Firestore query failed:', res.status, collection, data?.error?.message);
+    throw new HttpError('Could not read the database.', 502);
+  }
+  const rows: any[] = await res.json();
+  return rows.filter((r) => r.document).map((r) => docFrom(r.document));
+}
+
 async function runQuery(sa: ServiceAccount | null, collection: string, filters: QueryFilter[]): Promise<DocData[]> {
   const { docs, auth } = await endpoint(sa);
   const conditions = filters.map((f) => ({

@@ -8,7 +8,7 @@ import { saveOrganizerPrivate } from "../../../services/organizerToolsService";
 import { ImageUrlField } from "../../admin/media/ImageField";
 import OrganizerDetailsForm, { detailsFrom, detailsProblem } from "../OrganizerDetailsForm";
 import { useOrg } from "../OrganizerContext";
-import { TwoStepSettings } from "../../TwoStep";
+import { TwoStepSettings, useTwoStepShown } from "../../TwoStep";
 
 /** The organiser's public page details. */
 export function OrgProfilePage() {
@@ -80,13 +80,13 @@ export function OrgProfilePage() {
 
 /** Email settings for the organiser account (private). */
 function NotificationSettings() {
-  const { org, orgUid, priv, setPriv, notify, fail } = useOrg();
+  const { priv, setPriv, toolOrgId, notify, fail } = useOrg();
   const on = priv?.notifyOnSale !== false;
   const [saving, setSaving] = useState(false);
   const toggle = async () => {
     setSaving(true);
     try {
-      await saveOrganizerPrivate(org.id || orgUid, { notifyOnSale: !on });
+      await saveOrganizerPrivate({ notifyOnSale: !on }, toolOrgId);
       setPriv({ ...(priv || {}), notifyOnSale: !on });
       notify(!on ? "You’ll get an email for every order." : "Order emails turned off.");
     } catch {
@@ -114,6 +114,7 @@ function NotificationSettings() {
 /** The person's own sign-in account. */
 export function OrgAccountPage() {
   const { me, setMe, user, notify, fail, onLogout, actingAsAdmin, org } = useOrg();
+  const twoStepShown = useTwoStepShown();
   if (actingAsAdmin) {
     return (
       <div className="max-w-2xl space-y-6">
@@ -186,9 +187,11 @@ export function OrgAccountPage() {
           </button>
         </div>
       </EditorPanel>
-      <EditorPanel title="Two-step sign-in">
-        <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
-      </EditorPanel>
+      {twoStepShown && (
+        <EditorPanel title="Two-step sign-in">
+          <TwoStepSettings siteHint="Email info@jazbatickets.com and we’ll switch it on." />
+        </EditorPanel>
+      )}
     </div>
   );
 }
