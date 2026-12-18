@@ -2,6 +2,8 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Mail, PhoneCall, MapPin } from "lucide-react";
 
+const link = "font-bold underline underline-offset-2";
+
 const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
   {
     id: "6.1",
@@ -9,81 +11,218 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
     body: (
       <ul className="list-disc pl-5 space-y-2.5">
         <li>
-          <strong className="font-bold">Account & contact details:</strong>{" "}
-          name, email, phone number, billing address.
+          <strong className="font-bold">Account details:</strong> your name,
+          email address and password (stored only in scrambled form by our
+          sign-in provider), or your name, email and profile picture from Google
+          if you sign in with Google; and a phone number if you give one.
         </li>
         <li>
-          <strong className="font-bold">Transaction data:</strong> tickets
-          purchased, artist booking enquiries, payment confirmation (full card
-          details are handled by our payment providers, Stripe and PayPal — we
-          don't store them).
+          <strong className="font-bold">Orders:</strong> the events and tickets
+          you book, the name and email the tickets are for, amounts, discount
+          codes, refunds, when you accepted our terms, and when each ticket was
+          scanned at the door.
         </li>
         <li>
-          <strong className="font-bold">Event/organiser data:</strong> business
-          details, bank details for payouts, event content, if you list events.
+          <strong className="font-bold">Payments:</strong> card payments are
+          taken by Stripe — we never see or store your full card number. If you
+          pay by Easypaisa, we receive the receipt screenshot you upload and your
+          phone number so we can match your transfer.
         </li>
         <li>
-          <strong className="font-bold">Technical data:</strong> IP address,
-          device/browser type, usage data via cookies.
+          <strong className="font-bold">Choices you make:</strong> whether
+          you&apos;d like updates from us or from an event&apos;s organiser,
+          organisers and artists you follow, and waitlists you join.
         </li>
         <li>
-          <strong className="font-bold">Marketing preferences:</strong> whether
-          you've opted in to hear about future events and artists.
+          <strong className="font-bold">Organisers:</strong> business and
+          contact details, bank details for payouts, and the events you list.
+        </li>
+        <li>
+          <strong className="font-bold">Technical data:</strong> your IP address
+          and browser type. Your sign-in is kept in your browser&apos;s storage.
+          We don&apos;t use advertising or tracking cookies.
         </li>
       </ul>
     ),
   },
   {
     id: "6.2",
-    title: "How We Use Your Data",
+    title: "How We Use It, and Why We're Allowed To",
     body: (
-      <p>
-        To process purchases and booking enquiries and deliver your
-        tickets/confirmations; to send essential updates about an event you've
-        booked (cancellations, postponements, venue changes); to send marketing
-        you've opted into (unsubscribe any time); to prevent fraud and ticket
-        touting; and to meet our legal and accounting obligations.
-      </p>
+      <ul className="list-disc pl-5 space-y-2.5">
+        <li>
+          <strong className="font-bold">To sell and deliver your tickets</strong>{" "}
+          — take payment, email your tickets, check them at the door, handle
+          refunds, and tell you about changes to an event you&apos;ve booked
+          (cancellation, new date, new venue). We need this to carry out our
+          contract with you.
+        </li>
+        <li>
+          <strong className="font-bold">To keep records</strong> the law
+          requires, such as accounting and tax records (legal obligation).
+        </li>
+        <li>
+          <strong className="font-bold">To prevent fraud and ticket touting</strong>,
+          keep accounts secure and improve the site (our legitimate interests).
+        </li>
+        <li>
+          <strong className="font-bold">To send you marketing</strong> — only if
+          you&apos;ve said yes (consent). See 6.4.
+        </li>
+      </ul>
     ),
   },
   {
     id: "6.3",
     title: "Who We Share It With",
     body: (
-      <p>
-        Event organisers (name and ticket details only, for entry management);
-        artists/artist management, where you've submitted a booking enquiry; our
-        payment providers, Stripe and PayPal; and service providers supporting
-        the Platform, under data processing agreements.{" "}
-        <strong className="font-bold">
-          We do not sell your personal data.
-        </strong>
-      </p>
+      <>
+        <ul className="list-disc pl-5 space-y-2.5">
+          <li>
+            <strong className="font-bold">The organiser of the event you book</strong>{" "}
+            receives your name, email address, phone number (if you gave one),
+            the tickets you bought and whether they&apos;ve been scanned. They use
+            it to run the event: entry, contacting you about changes, and
+            refunds. They may only send you marketing if you tick the box for it
+            at checkout (see 6.4).
+          </li>
+          <li>
+            <strong className="font-bold">Door staff</strong> see the name and
+            ticket details on the ticket they scan.
+          </li>
+          <li>
+            <strong className="font-bold">Artists or their management</strong>,
+            when you send a booking enquiry.
+          </li>
+          <li>
+            <strong className="font-bold">Service providers</strong> that run
+            parts of the site for us, under contracts that limit what they can do
+            with your data: Stripe (card payments), Google Firebase (sign-in and
+            database), Vercel (website hosting and image storage), Zoho (email),
+            and ipapi.co (your country, from your IP address, so prices show in
+            your currency).
+          </li>
+          <li>
+            <strong className="font-bold">Authorities</strong>, such as the
+            police or HMRC, when the law requires it.
+          </li>
+        </ul>
+        <p className="mt-3">
+          <strong className="font-bold">We do not sell your personal data.</strong>
+        </p>
+      </>
     ),
   },
   {
     id: "6.4",
+    title: "Marketing",
+    body: (
+      <>
+        <p>
+          We only send you news about events if you&apos;ve asked for it — for
+          example by following an organiser — and every such email tells you how
+          to stop them.
+        </p>
+        <p className="mt-3">
+          At checkout you can also choose to hear from the event&apos;s organiser
+          by email and/or WhatsApp. These boxes are optional and start unticked;
+          buying a ticket never signs you up. We record what you agreed to, the
+          exact wording shown and when, and pass it to that organiser only. For
+          those messages the organiser is responsible for your data. You can
+          withdraw at any time — use the organiser&apos;s unsubscribe link, reply
+          STOP on WhatsApp, or email{" "}
+          <a href="mailto:info@jazbatickets.com" className={link}>
+            info@jazbatickets.com
+          </a>{" "}
+          and we&apos;ll tell the organiser.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "6.5",
+    title: "Transfers Outside the UK",
+    body: (
+      <p>
+        Some of our providers store or process data outside the UK, mainly in
+        the United States and the European Economic Area. Where they do, we rely
+        on the safeguards UK law provides — an adequacy decision (including the
+        UK–US data bridge for certified companies) or the UK International Data
+        Transfer Agreement or Addendum. For events in Pakistan, your booking
+        details go to the organiser there so they can run the event.
+      </p>
+    ),
+  },
+  {
+    id: "6.6",
+    title: "How Long We Keep It",
+    body: (
+      <ul className="list-disc pl-5 space-y-2.5">
+        <li>
+          <strong className="font-bold">Orders, payments and refunds</strong>{" "}
+          (including Easypaisa receipts): six years after the end of the
+          financial year they belong to, as UK tax law requires.
+        </li>
+        <li>
+          <strong className="font-bold">Your account:</strong> until you ask us
+          to close it. Orders stay for the period above.
+        </li>
+        <li>
+          <strong className="font-bold">Marketing choices:</strong> while
+          they&apos;re in place, and for two years after you withdraw them, as a
+          record that we respected your choice.
+        </li>
+        <li>
+          <strong className="font-bold">Waitlists:</strong> until the event has
+          taken place.
+        </li>
+        <li>
+          <strong className="font-bold">Organiser bank details:</strong> while
+          the organiser account is open; payout records for six years.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: "6.7",
+    title: "Keeping It Safe",
+    body: (
+      <p>
+        Your data is sent over encrypted connections and stored with access
+        limited to the people who need it. Organisers see only their own events
+        and buyers. Every change to an organiser&apos;s bank details is emailed
+        to them and checked by our team before any payment is made.
+      </p>
+    ),
+  },
+  {
+    id: "6.8",
     title: "Your Rights",
     body: (
       <p>
-        Under UK GDPR you can access, correct, delete, or restrict use of your
-        personal data, and object to marketing. Contact{" "}
-        <a
-          href="mailto:info@jazbatickets.com"
-          className="font-bold underline underline-offset-2"
-        >
+        Under UK GDPR you can ask for a copy of your data, have it corrected or
+        deleted, restrict or object to how we use it, take it to another
+        provider, and withdraw consent at any time. Email{" "}
+        <a href="mailto:info@jazbatickets.com" className={link}>
           info@jazbatickets.com
         </a>{" "}
-        to exercise these rights, or complain to the ICO (
-        <a
-          href="https://ico.org.uk"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-bold underline underline-offset-2"
-        >
+        — we&apos;ll reply within one month. If you&apos;re unhappy with how
+        we&apos;ve handled your data, you can complain to the ICO (
+        <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer" className={link}>
           ico.org.uk
         </a>
-        ) if unsatisfied with how we've handled a request.
+        ).
+      </p>
+    ),
+  },
+  {
+    id: "6.9",
+    title: "Changes to This Policy",
+    body: (
+      <p>
+        If we change how we use your data, we&apos;ll update this page and the
+        date at the top. For significant changes, we&apos;ll also tell you by
+        email.
       </p>
     ),
   },
@@ -129,7 +268,7 @@ export default function PrivacyPolicyPage() {
             2018.
           </p>
           <span className="inline-block text-[11px] font-bold text-white/50">
-            Last updated: 9 July 2026
+            Last updated: 18 December 2026
           </span>
         </div>
       </section>
@@ -158,14 +297,14 @@ export default function PrivacyPolicyPage() {
           <div className="bg-black text-white p-6 sm:p-8 mt-12">
             <h3 className="font-display font-bold text-xl flex items-baseline gap-3">
               <span className="text-white/50 font-bold text-sm shrink-0">
-                6.5
+                6.10
               </span>
               Contact Us
             </h3>
             <div className="mt-5 space-y-2.5 text-sm font-bold">
               <span className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-[#ffed00] shrink-0 mt-0.5" />{" "}
-                Jazba Entertainment Ltd, Birmingham, United Kingdom
+                Jazba Entertainment Ltd (company no. 08116770), Birmingham, United Kingdom
               </span>
               <span className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#ffed00]" />{" "}

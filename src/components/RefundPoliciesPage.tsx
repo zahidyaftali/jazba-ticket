@@ -70,10 +70,8 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
       <ul className="list-disc pl-5 space-y-3">
         <li>
           <strong className="font-bold">Outright cancellation:</strong> You'll
-          receive a full refund of the ticket price automatically, back to your
-          original payment method — no need to contact us. The card processing
-          fee is not refundable, as this is charged by our payment provider
-          rather than Jazba Tickets.
+          receive a full refund of everything you paid, automatically, back to
+          your original payment method — no need to contact us.
         </li>
         <li>
           <strong className="font-bold">Postponed/rescheduled events:</strong>{" "}
@@ -237,7 +235,7 @@ export default function RefundPoliciesPage({
             getting your money back.
           </p>
           <span className="inline-block text-[11px] font-bold text-white/50">
-            Last updated: 9 July 2026
+            Last updated: 18 December 2026
           </span>
         </div>
       </section>

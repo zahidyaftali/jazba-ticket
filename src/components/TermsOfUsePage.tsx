@@ -63,9 +63,11 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
     body: (
       <>
         <p>
-          All prices are shown in GBP and include VAT where applicable. No
-          booking or service fee is added at checkout — the ticket price shown
-          is the price you pay.
+          Prices are shown in pounds (GBP), US dollars or Pakistani rupees,
+          depending on where you are; events priced in pounds are always shown
+          and charged in pounds. Prices include VAT where applicable. No booking
+          or service fee is added at checkout — the total shown at checkout is
+          the amount you pay.
         </p>
         <p className="mt-3">
           Any administration or booking fee charged by a third-party payment or
@@ -75,11 +77,18 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
           the relevant payment provider.
         </p>
         <p className="mt-3">
-          Before completing checkout, you will be shown this Refund Policy and
-          asked to actively confirm you've read and accept it. Your
-          confirmation, together with the date and time of purchase, is recorded
-          against your order and may be relied on by us as evidence that these
-          terms were drawn to your attention at the point of sale.
+          Before completing checkout, you must tick a box confirming you accept
+          these Terms and the Refund Policy, both linked at that point. The date
+          and time you did so is recorded against your order and may be relied
+          on by us as evidence that these terms were drawn to your attention at
+          the point of sale.
+        </p>
+        <p className="mt-3">
+          One discount code can be used per order, only within its dates
+          and limits, and only on the events and ticket types it was issued
+          for. A code that covers the full price issues your tickets without a
+          payment. We may cancel tickets obtained with a code that was shared or
+          used against its terms.
         </p>
         <p className="mt-3">
           Reselling tickets above face value, or using automated software to
@@ -125,7 +134,11 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
       <p>
         By listing an event you confirm you have the right to sell tickets to
         it, hold any required licences (venue, PRS/PPL where applicable), and
-        will honour the ticket types and refund terms you publish.
+        will honour the ticket types and refund terms you publish. You may use
+        buyers&apos; details only to run that event — entry, event changes and
+        refunds — and to send marketing only to buyers who opted in to hear
+        from you at checkout, stopping as soon as they ask. For that marketing
+        you are responsible for the data under UK GDPR and PECR.
       </p>
     ),
   },
@@ -316,7 +329,7 @@ export default function TermsOfUsePage({ onBackToHome }: TermsOfUsePageProps) {
             accounts, ticket purchases, event listings, and artist bookings.
           </p>
           <span className="inline-block text-[11px] font-bold text-white/50">
-            Last updated: 9 July 2026
+            Last updated: 18 December 2026
           </span>
         </div>
       </section>
