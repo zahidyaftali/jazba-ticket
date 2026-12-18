@@ -7,7 +7,7 @@
 // Public: tickets left (GET /api/availability), joining a waitlist, checking
 // a discount code (POST /api/promo-check), a buyer's own ticket PDF.
 
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { PROMO_CODES, registerPromo } from '../types';
 
@@ -130,9 +130,18 @@ export interface PromoCodeDoc {
   organizerId: string;
   eventIds: string[];
   tiers: string[];
+  /** Whole percentage off; 0 when the code takes an amount off instead. */
   percentOff: number;
+  /** An amount off each ticket (instead of percentOff). */
+  off?: { type: 'amount'; value: number; currency: 'PKR' | 'GBP' | 'USD' };
+  /** Orders that may use it (0 = no limit). */
   maxUses: number;
   uses: number;
+  /** Discounted tickets in total (0 = no limit); counted by the server. */
+  maxTickets?: number;
+  ticketsUsed?: number;
+  /** Tickets per order (0 = no limit). */
+  maxPerOrder?: number;
   startsAt: string;
   endsAt: string;
   active: boolean;
@@ -149,22 +158,29 @@ export async function listPromoCodes(organizerId: string): Promise<PromoCodeDoc[
 }
 
 /** Create a code. Fails with 'taken' when the code already exists anywhere. */
-export async function createPromoCode(input: Omit<PromoCodeDoc, 'uses' | 'createdAt' | 'updatedAt'>): Promise<void> {
+export async function createPromoCode(input: Omit<PromoCodeDoc, 'uses' | 'ticketsUsed' | 'createdAt' | 'updatedAt'>): Promise<void> {
   const code = input.code.trim().toUpperCase();
   if (!PROMO_RE.test(code)) throw new Error('Codes are 3–24 letters and numbers, no spaces.');
   if (PROMO_CODES.has(code)) throw new Error('taken');
   const now = new Date().toISOString();
+  // Firestore refuses undefined values: leave unset fields out.
+  const { off, ...rest } = input;
   try {
-    await setDoc(doc(db, 'promoCodes', code), { ...input, code, uses: 0, createdAt: now, updatedAt: now });
+    await setDoc(doc(db, 'promoCodes', code), { ...rest, ...(off ? { off } : {}), code, uses: 0, ticketsUsed: 0, createdAt: now, updatedAt: now });
   } catch (err: any) {
     if (err?.code === 'permission-denied') throw new Error('taken');
     throw err;
   }
 }
 
-export async function updatePromoCode(code: string, patch: Partial<PromoCodeDoc>): Promise<void> {
-  const { uses: _uses, code: _code, organizerId: _org, createdAt: _c, ...rest } = patch;
-  await updateDoc(doc(db, 'promoCodes', code), { ...rest, updatedAt: new Date().toISOString() });
+/** Change a code. `off: null` turns an amount code back into a percentage. */
+export async function updatePromoCode(code: string, patch: Omit<Partial<PromoCodeDoc>, 'off'> & { off?: PromoCodeDoc['off'] | null }): Promise<void> {
+  const { uses: _uses, ticketsUsed: _t, code: _code, organizerId: _org, createdAt: _c, off, ...rest } = patch;
+  await updateDoc(doc(db, 'promoCodes', code), {
+    ...rest,
+    ...(off === null ? { off: deleteField() } : off ? { off } : {}),
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 export async function deletePromoCode(code: string): Promise<void> {
@@ -183,6 +199,8 @@ export async function checkPromoCode(code: string, eventId: string): Promise<{ o
       ...(data.off ? { off: data.off } : {}),
       ...(data.offByTier ? { offByTier: data.offByTier } : {}),
       ...(data.tiers?.length ? { tiers: data.tiers } : {}),
+      maxPerOrder: Number(data.maxPerOrder) || 0,
+      ticketsLeft: typeof data.ticketsLeft === 'number' ? data.ticketsLeft : null,
     });
     return { ok: true };
   } catch (err: any) {

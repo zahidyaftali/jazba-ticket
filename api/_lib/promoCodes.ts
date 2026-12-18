@@ -29,6 +29,23 @@ export interface DbPromo {
   /** Ticket types it covers; empty = all. */
   tiers: string[];
   label: string;
+  /** Most tickets one order may use it on (0 = no limit). */
+  maxPerOrder: number;
+  /** Discounted tickets it still has (null = no limit). */
+  ticketsLeft: number | null;
+}
+
+/** Why this many tickets can't use the code ('' when they can). */
+export function promoQuantityProblem(promo: Pick<DbPromo, 'code' | 'maxPerOrder' | 'ticketsLeft'>, quantity: number): string {
+  if (promo.maxPerOrder > 0 && quantity > promo.maxPerOrder) {
+    return `${promo.code} works on up to ${promo.maxPerOrder} ticket${promo.maxPerOrder === 1 ? '' : 's'} per order — please choose fewer.`;
+  }
+  if (promo.ticketsLeft !== null && quantity > promo.ticketsLeft) {
+    return promo.ticketsLeft <= 0
+      ? 'That code has been used up.'
+      : `${promo.code} has only ${promo.ticketsLeft} discounted ticket${promo.ticketsLeft === 1 ? '' : 's'} left — please choose fewer.`;
+  }
+  return '';
 }
 
 /** A stored discount, or null when it isn't a usable one. */
@@ -61,7 +78,9 @@ export const eventPromoPath = (eventId: string, code: string) => `promoCodes/${e
 export type PromoCheck = { ok: true; promo: DbPromo } | { ok: false; reason: string };
 
 /** Is a stored code usable on this event right now? */
-export function checkStoredPromo(doc: DocData | null, eventId: string, eventOrganizerId: string, now = Date.now()): PromoCheck {
+/** `now` decides whether the code has ended; `startNow` whether it has
+ *  started (Easypaisa orders get an hour's grace on the end only). */
+export function checkStoredPromo(doc: DocData | null, eventId: string, eventOrganizerId: string, now = Date.now(), startNow = now): PromoCheck {
   if (!doc) return { ok: false, reason: 'That code isn’t valid.' };
   if (doc.active === false) return { ok: false, reason: 'That code isn’t active.' };
   const owner = String(doc.organizerId || '');
@@ -69,11 +88,14 @@ export function checkStoredPromo(doc: DocData | null, eventId: string, eventOrga
   const events: string[] = Array.isArray(doc.eventIds) ? doc.eventIds : [];
   if (events.length && !events.includes(eventId)) return { ok: false, reason: 'That code isn’t valid for this event.' };
   const starts = Date.parse(String(doc.startsAt || ''));
-  if (Number.isFinite(starts) && now < starts) return { ok: false, reason: 'That code can’t be used yet.' };
+  if (Number.isFinite(starts) && startNow < starts) return { ok: false, reason: 'That code can’t be used yet.' };
   const ends = Date.parse(String(doc.endsAt || ''));
   if (Number.isFinite(ends) && now >= ends) return { ok: false, reason: 'That code has expired.' };
   const max = Math.max(0, Math.floor(Number(doc.maxUses) || 0));
   if (max > 0 && (Number(doc.uses) || 0) >= max) return { ok: false, reason: 'That code has been used up.' };
+  const maxTickets = Math.max(0, Math.floor(Number(doc.maxTickets) || 0));
+  const ticketsLeft = maxTickets > 0 ? Math.max(0, maxTickets - Math.max(0, Math.floor(Number(doc.ticketsUsed) || 0))) : null;
+  if (ticketsLeft === 0) return { ok: false, reason: 'That code has been used up.' };
   let offByTier: Record<string, PromoOff> | null = null;
   if (doc.offByTier && typeof doc.offByTier === 'object') {
     offByTier = {};
@@ -93,6 +115,8 @@ export function checkStoredPromo(doc: DocData | null, eventId: string, eventOrga
       offByTier,
       tiers: offByTier ? Object.keys(offByTier) : Array.isArray(doc.tiers) ? doc.tiers.filter((t: unknown) => typeof t === 'string') : [],
       label: String(doc.label || ''),
+      maxPerOrder: Math.max(0, Math.floor(Number(doc.maxPerOrder) || 0)),
+      ticketsLeft,
     },
   };
 }
@@ -102,12 +126,14 @@ export async function lookupStoredPromo(
   code: string,
   eventId: string,
   eventOrganizerId: string,
+  now = Date.now(),
+  startNow = now,
 ): Promise<PromoCheck> {
   const clean = code.trim().toUpperCase();
   if (!PROMO_CODE_RE.test(clean)) return { ok: false, reason: 'That code isn’t valid.' };
   // The event's own code wins over an organiser's code with the same name.
   const doc = (await getDocument(sa, eventPromoPath(eventId, clean))) || (await getDocument(sa, `promoCodes/${clean}`));
-  return checkStoredPromo(doc, eventId, eventOrganizerId);
+  return checkStoredPromo(doc, eventId, eventOrganizerId, now, startNow);
 }
 
 /** Count one more use of a stored code, and the tickets it covered, after

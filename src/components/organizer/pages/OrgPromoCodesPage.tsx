@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Copy, Loader2, Plus, Tag, Trash2 } from "lucide-react";
-import { EventItem, getAvailableTiers } from "../../../types";
+import { EventItem, getAvailableTiers, offLabel } from "../../../types";
 import {
   PROMO_RE, createPromoCode, deletePromoCode, listPromoCodes, updatePromoCode, type PromoCodeDoc,
 } from "../../../services/organizerToolsService";
@@ -25,21 +25,50 @@ function codeState(c: PromoCodeDoc): { label: string; tone: "positive" | "neutra
   if (c.endsAt && Date.parse(c.endsAt) <= now) return { label: "Expired", tone: "negative" };
   if (c.startsAt && Date.parse(c.startsAt) > now) return { label: "Scheduled", tone: "warning" };
   if (c.maxUses > 0 && c.uses >= c.maxUses) return { label: "Used up", tone: "negative" };
+  if ((c.maxTickets || 0) > 0 && (c.ticketsUsed || 0) >= (c.maxTickets || 0)) return { label: "Used up", tone: "negative" };
   return { label: "Active", tone: "positive" };
 }
 
+type Currency = "GBP" | "PKR" | "USD";
+
 interface Draft {
   code: string;
+  kind: "percent" | "amount";
   percentOff: string;
+  amountOff: string;
+  currency: Currency;
   eventIds: string[];
   tiers: string[];
   maxUses: string;
+  maxTickets: string;
+  maxPerOrder: string;
   startsAt: string;
   endsAt: string;
   label: string;
 }
 
-const BLANK: Draft = { code: "", percentOff: "10", eventIds: [], tiers: [], maxUses: "", startsAt: "", endsAt: "", label: "" };
+const BLANK: Draft = {
+  code: "",
+  kind: "percent",
+  percentOff: "10",
+  amountOff: "",
+  currency: "GBP",
+  eventIds: [],
+  tiers: [],
+  maxUses: "",
+  maxTickets: "",
+  maxPerOrder: "",
+  startsAt: "",
+  endsAt: "",
+  label: "",
+};
+
+/** "No limit" when empty; otherwise a whole number within the range, or NaN. */
+const limitOf = (v: string, max: number) => {
+  if (!v.trim()) return 0;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : NaN;
+};
 
 /** Discount codes for the organiser's own events — checked by the payment
  *  server, so they only ever work on this organiser's events. */
@@ -79,16 +108,27 @@ export default function OrgPromoCodesPage() {
             existing: c,
             draft: {
               code: c.code,
-              percentOff: String(c.percentOff),
+              kind: c.off ? "amount" : "percent",
+              percentOff: c.off ? "10" : String(c.percentOff),
+              amountOff: c.off ? String(c.off.value) : "",
+              currency: c.off?.currency || BLANK.currency,
               eventIds: c.eventIds || [],
               tiers: c.tiers || [],
               maxUses: c.maxUses ? String(c.maxUses) : "",
+              maxTickets: c.maxTickets ? String(c.maxTickets) : "",
+              maxPerOrder: c.maxPerOrder ? String(c.maxPerOrder) : "",
               startsAt: toLocalInput(c.startsAt),
               endsAt: toLocalInput(c.endsAt),
               label: c.label || "",
             },
           }
-        : { draft: { ...BLANK } },
+        : {
+            draft: {
+              ...BLANK,
+              // Events priced in pounds suggest pounds; otherwise rupees.
+              currency: events.some((e: any) => e.priceCurrency === "GBP") ? "GBP" : "PKR",
+            },
+          },
     );
   };
 
@@ -104,18 +144,27 @@ export default function OrgPromoCodesPage() {
     if (!editing) return;
     const d = editing.draft;
     const code = d.code.trim().toUpperCase();
-    const pct = Math.floor(Number(d.percentOff));
-    const max = d.maxUses.trim() ? Math.floor(Number(d.maxUses)) : 0;
+    const pct = Number(d.percentOff);
+    const amount = Math.round(Number(d.amountOff) * 100) / 100;
+    const max = limitOf(d.maxUses, 100000);
+    const maxTickets = limitOf(d.maxTickets, 100000);
+    const maxPerOrder = limitOf(d.maxPerOrder, 10);
     setError("");
     if (!PROMO_RE.test(code)) return setError("Codes are 3–24 letters and numbers, no spaces.");
-    if (!(pct >= 1 && pct <= 100)) return setError("The discount must be between 1% and 100%.");
-    if (!(max >= 0 && max <= 100000)) return setError("The use limit must be a number (leave empty for no limit).");
+    if (d.kind === "percent" && !(Number.isInteger(pct) && pct >= 1 && pct <= 100)) return setError("The discount must be a whole number between 1% and 100%.");
+    if (d.kind === "amount" && !(amount > 0 && amount <= 1000000)) return setError("Enter the amount to take off each ticket.");
+    if (Number.isNaN(max)) return setError("The order limit must be a whole number (leave empty for no limit).");
+    if (Number.isNaN(maxTickets)) return setError("The ticket limit must be a whole number (leave empty for no limit).");
+    if (Number.isNaN(maxPerOrder)) return setError("Tickets per order must be a whole number from 1 to 10 (leave empty for no limit).");
     if (d.startsAt && d.endsAt && fromLocalInput(d.endsAt) <= fromLocalInput(d.startsAt)) return setError("The end must be after the start.");
+    const off = d.kind === "amount" ? { type: "amount" as const, value: amount, currency: d.currency } : undefined;
     const payload = {
-      percentOff: pct,
+      percentOff: d.kind === "percent" ? pct : 0,
       eventIds: d.eventIds,
       tiers: d.tiers,
       maxUses: max,
+      maxTickets,
+      maxPerOrder,
       startsAt: fromLocalInput(d.startsAt),
       endsAt: fromLocalInput(d.endsAt),
       label: d.label.trim().slice(0, 80),
@@ -123,10 +172,10 @@ export default function OrgPromoCodesPage() {
     setSaving(true);
     try {
       if (editing.existing) {
-        await updatePromoCode(editing.existing.code, payload);
+        await updatePromoCode(editing.existing.code, { ...payload, off: off || null });
         notify(`${code} updated.`);
       } else {
-        await createPromoCode({ ...payload, code, organizerId: orgUid, active: true });
+        await createPromoCode({ ...payload, off, code, organizerId: orgUid, active: true });
         notify(`${code} is live — share it with your fans.`);
       }
       setEditing(null);
@@ -171,7 +220,7 @@ export default function OrgPromoCodesPage() {
     <div>
       <PageHeader
         title="Discount codes"
-        sub="Give fans, sponsors or groups a percentage off. Buyers type the code on your event page or at checkout."
+        sub="Give fans, sponsors or groups a percentage or an amount off. Buyers type the code on your event page or at checkout."
         actions={
           <button type="button" className={btnPrimary} onClick={() => open()}>
             <Plus className="w-4 h-4" /> New code
@@ -211,14 +260,21 @@ export default function OrgPromoCodesPage() {
                   </button>
                   {c.label && <p className="text-[11px] text-[#8a8a8a]">{c.label}</p>}
                 </td>
-                <td className={`${tdCls} font-bold`}>{c.percentOff}% off</td>
+                <td className={`${tdCls} font-bold whitespace-nowrap`}>
+                  {c.off ? `${offLabel(c.off)} off each` : `${c.percentOff}% off`}
+                  {(c.maxPerOrder || 0) > 0 && <span className="block text-[11px] font-medium text-[#8a8a8a]">Up to {c.maxPerOrder} per order</span>}
+                </td>
                 <td className={`${tdCls} text-xs max-w-[240px]`}>
                   {c.eventIds?.length ? c.eventIds.map(titleOf).join(", ") : "All your events"}
                   {c.tiers?.length ? <span className="block text-[#8a8a8a]">Only: {c.tiers.join(", ")}</span> : null}
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
-                  {c.uses}
+                  {c.uses} order{c.uses === 1 ? "" : "s"}
                   {c.maxUses ? <span className="text-[#8a8a8a]"> / {c.maxUses}</span> : ""}
+                  <span className="block text-[11px] text-[#8a8a8a]">
+                    {c.ticketsUsed || 0} ticket{c.ticketsUsed === 1 ? "" : "s"}
+                    {c.maxTickets ? ` / ${c.maxTickets}` : ""}
+                  </span>
                 </td>
                 <td className={`${tdCls} whitespace-nowrap text-xs`}>{c.endsAt ? fmtDate(c.endsAt) : "No end"}</td>
                 <td className={tdCls}>
@@ -283,10 +339,34 @@ export default function OrgPromoCodesPage() {
                   placeholder="EARLYBIRD"
                 />
               </Field>
-              <Field label="Percent off *">
-                <input type="number" min={1} max={100} className={inputCls} value={editing.draft.percentOff} onChange={(e) => set("percentOff", e.target.value)} />
+              <Field label="Discount *">
+                <div className="flex">
+                  <select
+                    className="border border-[#e4e4e4] border-r-0 bg-white px-2 text-sm font-bold cursor-pointer outline-none"
+                    value={editing.draft.kind === "percent" ? "percent" : editing.draft.currency}
+                    onChange={(e) =>
+                      e.target.value === "percent"
+                        ? set("kind", "percent")
+                        : setEditing((x) => (x ? { ...x, draft: { ...x.draft, kind: "amount", currency: e.target.value as Currency } } : x))
+                    }
+                    aria-label="Discount type"
+                  >
+                    <option value="percent">%</option>
+                    <option value="GBP">£</option>
+                    <option value="PKR">Rs</option>
+                    <option value="USD">$</option>
+                  </select>
+                  {editing.draft.kind === "percent" ? (
+                    <input type="number" min={1} max={100} step={1} className={inputCls} value={editing.draft.percentOff} onChange={(e) => set("percentOff", e.target.value)} aria-label="Percent off" />
+                  ) : (
+                    <input type="number" min={0} step="0.01" className={inputCls} value={editing.draft.amountOff} onChange={(e) => set("amountOff", e.target.value)} placeholder="Off each ticket" aria-label="Amount off each ticket" />
+                  )}
+                </div>
               </Field>
             </div>
+            {editing.draft.kind === "amount" && (
+              <Hint>Taken off each ticket, never below zero. On events priced in another currency it’s converted at Jazba’s fixed rates.</Hint>
+            )}
             <Field label="Label (just for you)">
               <input className={inputCls} value={editing.draft.label} onChange={(e) => set("label", e.target.value)} placeholder="e.g. Instagram followers" />
             </Field>
@@ -326,9 +406,17 @@ export default function OrgPromoCodesPage() {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Field label="Use limit">
+              <Field label="Orders (limit)">
                 <input type="number" min={0} className={inputCls} value={editing.draft.maxUses} onChange={(e) => set("maxUses", e.target.value)} placeholder="No limit" />
               </Field>
+              <Field label="Discounted tickets (limit)">
+                <input type="number" min={0} className={inputCls} value={editing.draft.maxTickets} onChange={(e) => set("maxTickets", e.target.value)} placeholder="No limit" />
+              </Field>
+              <Field label="Tickets per order (limit)">
+                <input type="number" min={1} max={10} className={inputCls} value={editing.draft.maxPerOrder} onChange={(e) => set("maxPerOrder", e.target.value)} placeholder="No limit" />
+              </Field>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Starts">
                 <input type="datetime-local" className={inputCls} value={editing.draft.startsAt} onChange={(e) => set("startsAt", e.target.value)} />
               </Field>
@@ -336,7 +424,10 @@ export default function OrgPromoCodesPage() {
                 <input type="datetime-local" className={inputCls} value={editing.draft.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
               </Field>
             </div>
-            <Hint>One use = one order. Codes can’t be combined with each other or with a sale — the bigger discount applies. Times are in your timezone.</Hint>
+            <Hint>
+              Example: 20 discounted tickets, up to 2 per order, for a sponsor. Codes can’t be combined with each other or with a sale — the bigger
+              discount applies. Times are in your timezone.
+            </Hint>
           </div>
         )}
       </Drawer>

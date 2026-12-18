@@ -48,6 +48,8 @@ export default async function handler(req: any, res: any) {
       offByTier: promo.offByTier,
       tiers: promo.tiers,
       label: promo.label,
+      maxPerOrder: promo.maxPerOrder,
+      ticketsLeft: promo.ticketsLeft,
       // Read by pages opened before amounts existed; 0 when it isn't one percentage.
       rate: promo.off?.type === 'percent' ? promo.off.value / 100 : 0,
     });

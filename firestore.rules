@@ -355,14 +355,24 @@ service cloud.firestore {
     // them. How many times a code was used is counted by the server. The
     // payment server checks a code works on that organiser's events only.
     function isValidPromo(data, code) {
-      return data.keys().hasOnly(['code', 'organizerId', 'eventIds', 'tiers', 'percentOff', 'maxUses', 'uses', 'ticketsUsed',
-            'startsAt', 'endsAt', 'active', 'label', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['code', 'organizerId', 'eventIds', 'tiers', 'percentOff', 'off', 'maxUses', 'uses', 'ticketsUsed',
+            'maxTickets', 'maxPerOrder', 'startsAt', 'endsAt', 'active', 'label', 'createdAt', 'updatedAt'])
         && code.matches('^[A-Z0-9]{3,24}$') && data.code == code
         && data.organizerId is string && data.organizerId.size() > 0 && data.organizerId.size() <= 128
         && data.eventIds is list && data.eventIds.size() <= 30
         && data.tiers is list && data.tiers.size() <= 30
-        && data.percentOff is int && data.percentOff >= 1 && data.percentOff <= 100
+        // A percentage, or an amount off each ticket — exactly one of them.
+        && data.percentOff is int && data.percentOff >= 0 && data.percentOff <= 100
+        && (data.percentOff >= 1) != ('off' in data)
+        && (!('off' in data) || (
+          data.off is map && data.off.keys().hasOnly(['type', 'value', 'currency'])
+          && data.off.type == 'amount'
+          && data.off.value is number && data.off.value > 0 && data.off.value <= 1000000
+          && data.off.currency in ['PKR', 'GBP', 'USD']
+        ))
         && data.maxUses is int && data.maxUses >= 0 && data.maxUses <= 100000
+        && data.get('maxTickets', 0) is int && data.get('maxTickets', 0) >= 0 && data.get('maxTickets', 0) <= 100000
+        && data.get('maxPerOrder', 0) is int && data.get('maxPerOrder', 0) >= 0 && data.get('maxPerOrder', 0) <= 10
         && data.uses is int && data.uses >= 0
         && data.get('ticketsUsed', 0) is int && data.get('ticketsUsed', 0) >= 0
         && data.startsAt is string && data.startsAt.size() <= 40

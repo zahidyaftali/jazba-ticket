@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, findPromo, promoPackagesNote, promoTimingReason,
-  orderDiscount, salePrice,
+  orderDiscount, salePrice, promoQuantityNote,
 } from '../types';
 import { SaleBanner } from './SaleBadge';
 import { auth } from '../firebase';
@@ -171,6 +171,8 @@ export default function CheckoutPage({
   const discountRate = discount.rate;
   const promoNote = promoPackagesNote(appliedPromo, event, ticketTier) || (appliedPromo ? discount.note : '');
   const totals = computeOrderTotals(unitPrice, ticketCount, discountRate);
+  // A code limited to a few tickets per order, or with few discounted tickets left.
+  const promoLimit = discount.usesCode ? promoQuantityNote(appliedPromo, event.id, ticketCount) : '';
   // Same rounding as the payment server (toChargeAmount): what a card would be charged.
   const chargeMinor = currency === 'PKR' ? Math.round(totals.total * USD_RATES.PKR) * 100 : Math.round(totals.total * USD_RATES[currency] * 100);
   const isFree = discount.usesCode && totals.total === 0;
@@ -229,6 +231,10 @@ export default function CheckoutPage({
     };
     if (!fullName.trim() || !emailAddress.trim()) {
       focus('checkout-name-input');
+      return false;
+    }
+    if (promoLimit) {
+      focus('checkout-promo-input');
       return false;
     }
     // Same check as the server (api/_lib/consent.ts), which would otherwise
@@ -1060,6 +1066,7 @@ export default function CheckoutPage({
                 <label className={`${overline} text-[#666] block mb-2`}>Promo code</label>
                 <div className="flex gap-3">
                   <input
+                    id="checkout-promo-input"
                     type="text"
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value)}
@@ -1085,6 +1092,9 @@ export default function CheckoutPage({
                 )}
                 {promoError && (
                   <span className="block text-sm text-[#be6464] mt-3">{promoError}</span>
+                )}
+                {promoLimit && (
+                  <span className="block text-sm font-bold text-[#be6464] mt-3">{promoLimit}</span>
                 )}
               </div>
 

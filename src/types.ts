@@ -276,6 +276,29 @@ export interface PromoCode {
   /** Built-in codes: works from startsAt until (not including) endsAt. */
   startsAt?: string;
   endsAt?: string;
+  /** Codes from the database: most tickets per order (0 = no limit) and
+   *  discounted tickets left (null = no limit), as the server last said. */
+  maxPerOrder?: number;
+  ticketsLeft?: number | null;
+}
+
+/** Why this many tickets can't use the code ('' when they can). Same
+ *  wording as promoQuantityProblem() in api/_lib/promoCodes.ts. */
+export function promoQuantityNote(code: string, eventId: string, quantity: number): string {
+  const promo = promoForEvent(code, eventId);
+  if (!promo) return '';
+  const clean = code.trim().toUpperCase();
+  const perOrder = promo.maxPerOrder || 0;
+  if (perOrder > 0 && quantity > perOrder) {
+    return `${clean} works on up to ${perOrder} ticket${perOrder === 1 ? '' : 's'} per order — please choose fewer.`;
+  }
+  const left = promo.ticketsLeft;
+  if (typeof left === 'number' && quantity > left) {
+    return left <= 0
+      ? 'That code has been used up.'
+      : `${clean} has only ${left} discounted ticket${left === 1 ? '' : 's'} left — please choose fewer.`;
+  }
+  return '';
 }
 
 /** Rupees per US dollar — prices are stored in USD. Same as USD_RATES.PKR in

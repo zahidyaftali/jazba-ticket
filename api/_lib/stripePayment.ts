@@ -6,7 +6,7 @@ import { EMAIL_RE } from './sendEmail.js';
 import { newOrderId } from './orderId.js';
 import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wordpressEvents.js';
 import { availabilityForCheckout, salesHaveEnded } from './availability.js';
-import { lookupStoredPromo, storedPromoRate, type DbPromo } from './promoCodes.js';
+import { lookupStoredPromo, promoQuantityProblem, storedPromoRate, type DbPromo } from './promoCodes.js';
 import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
 import { CODE_EVENTS, packageSalesEnd } from './codeEvents.js';
 
@@ -416,16 +416,25 @@ export async function priceOrder(input: {
   }
 
   let stored: DbPromo | null = null;
+  let rejected = '';
   if (input.promoCode && !PROMO_CODES.has(input.promoCode)) {
     try {
       const sa = serviceAccountFromEnv(process.env);
       if (sa || process.env.FIRESTORE_EMULATOR_HOST) {
-        const check = await lookupStoredPromo(sa, input.promoCode, input.eventId, event.organizerId || '');
+        const check = await lookupStoredPromo(sa, input.promoCode, input.eventId, event.organizerId || '', now, Math.max(now, Date.now()));
         if (check.ok === true) stored = (check as { ok: true; promo: DbPromo }).promo;
+        else rejected = (check as { reason: string }).reason;
       }
     } catch (err: any) {
       console.error('Promo code lookup failed:', err?.message || err);
     }
+  }
+  // A code the buyer applied that no longer works (used up, expired,
+  // paused) is explained, never silently charged at full price.
+  if (rejected) throw new PaymentError(`${rejected} Remove the code to pay the full price.`, 409);
+  if (stored) {
+    const problem = promoQuantityProblem(stored, input.quantity);
+    if (problem) throw new PaymentError(problem, 409);
   }
   const discount = orderDiscountRate(input.promoCode, input.eventId, input.tier, selected, now, stored, Math.max(now, Date.now()));
   const amountUsd = computeTotalUsd(selected.price, input.quantity, discount.rate);
