@@ -14,6 +14,7 @@ import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, eventDateLine, layout, para } from './organizerEmails.js';
 import { savePayoutDetails, verifyPayoutDetails } from './payoutDetails.js';
+import { activityForOrganizer, logActivity } from './activityLog.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const UID_RE = /^[A-Za-z0-9]{1,128}$/;
@@ -292,10 +293,70 @@ export async function removeWaitlistEntry(sa: ServiceAccount, organizerId: strin
 
 // ── The route ─────────────────────────────────────────────────────────────
 
+/** What the activity log says about a finished action (null = not logged). */
+function activitySummary(action: string, body: any, result: any): string | null {
+  const s = (v: unknown, max = 80) => str(v, max);
+  switch (action) {
+    case 'staff-create':
+      return `Added door staff login ${s(result?.email || body.email)}`;
+    case 'staff-events':
+      return 'Changed which events a door staff login can scan';
+    case 'staff-password':
+      return 'Set a new password for a door staff login';
+    case 'staff-status':
+      return `${result?.status === 'suspended' ? 'Paused' : 'Turned on'} a door staff login`;
+    case 'staff-delete':
+      return 'Removed a door staff login';
+    case 'issue-ticket':
+      return `Issued ${Number(body.quantity) || 1} ticket${Number(body.quantity) === 1 ? '' : 's'} to ${s(body.name) || s(body.email)} (order ${s(result?.orderId, 40)})`;
+    case 'resend-ticket':
+      return `Resent the ticket for order ${s(body.orderId, 40)} to ${s(result?.sentTo, 120)}`;
+    case 'cancel-ticket':
+      return `Cancelled order ${s(body.orderId, 40)}`;
+    case 'waitlist-notify':
+      return `Told ${Number(result?.notified) || 0} people on the waitlist that tickets are available`;
+    case 'waitlist-remove':
+      return 'Removed someone from a waitlist';
+    default:
+      return null;
+  }
+}
+
 export async function runOrganizerTool(sa: ServiceAccount, mail: MailConfig | null, account: Account, body: any): Promise<unknown> {
+  const result: any = await runAction(sa, mail, account, body);
+  const summary = activitySummary(String(body.action || ''), body, result);
+  if (summary) {
+    await logActivity(sa, {
+      by: account.email || account.uid,
+      byUid: account.uid,
+      actor: account.isAdmin ? 'admin' : 'organizer',
+      action: `tools.${String(body.action)}`,
+      summary,
+      orderId: typeof result?.orderId === 'string' ? result.orderId : typeof body.orderId === 'string' ? str(body.orderId, 100) : '',
+      eventId: typeof body.eventId === 'string' ? str(body.eventId, 128) : '',
+      organizerId: targetOrganizer(account, body),
+    });
+  }
+  return result;
+}
+
+async function runAction(sa: ServiceAccount, mail: MailConfig | null, account: Account, body: any): Promise<unknown> {
   const organizerId = targetOrganizer(account, body);
   const by = account.email || account.uid;
   switch (body.action) {
+    case 'activity-list': {
+      const entries = await activityForOrganizer(sa, organizerId);
+      if (account.isAdmin) return { entries };
+      // Organisers see what Jazba staff did, but not which staff login did it.
+      return {
+        entries: entries.map((e) => ({
+          ...e,
+          by: e.actor === 'admin' || e.actor === 'manager' ? 'Jazba team' : e.by,
+          byUid: '',
+        })),
+      };
+    }
+
     case 'staff-list':
       return { staff: await listStaff(sa, organizerId) };
 

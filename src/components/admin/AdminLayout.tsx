@@ -12,6 +12,7 @@ import {
   Users,
   ScanLine,
   Settings,
+  History,
   ChevronsLeft,
   ChevronsRight,
   Menu,
@@ -184,7 +185,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { id: "door-staff", label: "Door staff", icon: ScanLine, to: "/admin/door-staff", count: data.users.filter((u) => u.role === "staff").length },
       ],
     },
-    { heading: "Account", items: [{ id: "settings", label: "Account settings", icon: Settings, to: "/admin/settings" }] },
+    {
+      heading: "Account",
+      items: [
+        { id: "activity", label: "Activity log", icon: History, to: "/admin/activity" },
+        { id: "settings", label: "Account settings", icon: Settings, to: "/admin/settings" },
+      ],
+    },
   ];
 
   // Limited admins only see the sections they can open (src/adminAccess.ts).

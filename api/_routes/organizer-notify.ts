@@ -3,7 +3,7 @@
 // organiser applications and event reviews — see api/_lib/organizerEmails.ts.
 import { HttpError, verifyAccount } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
-import { sendOrganizerNotice } from '../_lib/organizerEmails.js';
+import { recordNoticeActivity, sendOrganizerNotice } from '../_lib/organizerEmails.js';
 import { mailConfigFromEnv } from '../_lib/sendEmail.js';
 
 export default async function handler(req: any, res: any) {
@@ -15,12 +15,14 @@ export default async function handler(req: any, res: any) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const account = await verifyAccount(typeof body.idToken === 'string' ? body.idToken : '');
+    const sa = serviceAccountFromEnv(process.env);
+    // The activity log gets the step even when email isn't set up.
+    if (sa) await recordNoticeActivity(sa, account, body);
     const mail = mailConfigFromEnv(process.env);
     if (!mail) {
       res.status(200).json({ sent: false });
       return;
     }
-    const sa = serviceAccountFromEnv(process.env);
     if (!sa) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server.', 500);
     await sendOrganizerNotice(mail, sa, account, body);
     res.status(200).json({ sent: true });

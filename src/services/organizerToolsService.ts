@@ -263,6 +263,29 @@ export const savePayoutDetails = (payout: PayoutDetails, organizerId = '') =>
 /** Admin: the details were confirmed with the organiser (by phone). */
 export const verifyPayoutDetails = (organizerId: string) => organizerTool<{ verifiedAt: string }>('payout-verify', {}, organizerId);
 
+// ── Activity log (written by the server; see api/_lib/activityLog.ts) ──────
+
+export type ActivityActor = 'admin' | 'manager' | 'organizer' | 'door' | 'buyer' | 'stripe' | 'system';
+
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  /** Email of whoever did it ("Jazba team" in an organiser's own view). */
+  by: string;
+  byUid?: string;
+  actor: ActivityActor;
+  action: string;
+  summary: string;
+  orderId?: string;
+  eventId?: string;
+  organizerId?: string;
+  details?: Record<string, string | number | boolean>;
+}
+
+/** The newest activity for one organiser's events and account. */
+export const listActivity = (organizerId = '') =>
+  organizerTool<{ entries: ActivityEntry[] }>('activity-list', {}, organizerId).then((r) => r.entries || []);
+
 // ── Buyer: download your own ticket ───────────────────────────────────────
 
 export async function downloadMyTicket(orderId: string): Promise<void> {

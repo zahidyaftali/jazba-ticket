@@ -12,6 +12,7 @@ import {
   CircleCheck,
   CircleX,
   ExternalLink,
+  History,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -71,6 +72,7 @@ export default function OrganizerLayout({ children }: { children: React.ReactNod
     { id: "door-staff", label: "Door staff & scanning", icon: ScanLine, to: "/organizer/door-staff" },
     { id: "media", label: "Media", icon: Images, to: "/organizer/media" },
     { id: "payouts", label: "Payouts", icon: Wallet, to: "/organizer/payouts" },
+    { id: "activity", label: "Activity", icon: History, to: "/organizer/activity" },
     { id: "profile", label: "Organiser profile", icon: Building2, to: "/organizer/profile" },
     { id: "account", label: "Account", icon: UserCog, to: "/organizer/account" },
   ];

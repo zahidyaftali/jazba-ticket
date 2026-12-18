@@ -1,6 +1,15 @@
 // Admin portal → POST /api/admin-orders (see api/_routes/admin-orders.ts):
 // order actions that move money, done on the server.
-import { auth } from '../firebase';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import type { ActivityEntry } from './organizerToolsService';
+
+/** The newest activity log entries across the site (full admins only —
+ *  the Firestore rules refuse anyone else). */
+export async function fetchActivity(max = 300): Promise<ActivityEntry[]> {
+  const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), limit(max)));
+  return snap.docs.map((d) => ({ ...(d.data() as ActivityEntry), id: d.id }));
+}
 
 export type RefundMode = 'full' | 'less-fee' | 'custom' | 'none';
 

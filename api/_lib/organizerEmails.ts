@@ -6,6 +6,7 @@ import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, type DocData } from './firestoreAdmin.js';
 import { escapeHtml, isValidEmail, sendEmail, type MailConfig } from './sendEmail.js';
 import { announceToFollowers } from './saleNotices.js';
+import { logActivity, type ActivityActor } from './activityLog.js';
 
 export const ADMIN_INBOX = 'info@jazbatickets.com';
 // Links in emails always point at the live site, whatever host the request used.
@@ -72,6 +73,69 @@ function ticketTypesLine(ev: DocData): string {
 }
 
 export type NotifyAction = 'applied' | 'event-submitted' | 'decision' | 'event-decision' | 'event-public';
+
+/** Record an event review step or organiser decision in the activity log.
+ *  The change itself was made in the browser just before; the same checks
+ *  as for the email decide whether this account could have made it, and
+ *  the entry describes the document as it now is. Never throws. */
+export async function recordNoticeActivity(
+  sa: ServiceAccount | null,
+  account: Account,
+  body: { action?: unknown; eventId?: unknown; organizerId?: unknown; note?: unknown },
+): Promise<void> {
+  try {
+    const action = String(body.action || '');
+    const idParam = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : '');
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+    const by = account.email || account.uid;
+    const actor: ActivityActor = account.isAdmin ? 'admin' : account.role === 'manager' ? 'manager' : 'organizer';
+    if (action === 'event-submitted' || action === 'event-decision' || action === 'event-public') {
+      const eventId = idParam(body.eventId);
+      const ev = eventId ? await getDocument(sa, `events/${eventId}`) : null;
+      if (!ev) return;
+      const owner = account.isOrganizer && ev.organizerId === account.uid;
+      if (action === 'event-submitted' && !(owner && ev.status === 'pending')) return;
+      if (action === 'event-decision' && !hasPermission(account, 'events')) return;
+      if (action === 'event-public' && !(owner || hasPermission(account, 'events'))) return;
+      const title = String(ev.title || 'Untitled event');
+      const approved = ev.status === 'published';
+      await logActivity(sa, {
+        by,
+        byUid: account.uid,
+        actor,
+        action:
+          action === 'event-submitted' ? 'event.submit' : action === 'event-public' ? 'event.public' : approved ? 'event.approve' : 'event.changes',
+        summary:
+          action === 'event-submitted'
+            ? `Sent “${title}” for review`
+            : action === 'event-public'
+              ? `Made “${title}” public`
+              : approved
+                ? `Approved “${title}”${ev.visibility === 'link' ? ' (link only)' : ''}`
+                : `Asked for changes to “${title}”`,
+        eventId,
+        organizerId: String(ev.organizerId || ''),
+        details: note ? { note } : {},
+      });
+    } else if (action === 'decision' && account.isAdmin) {
+      const organizerId = idParam(body.organizerId);
+      const org = organizerId ? await getDocument(sa, `organizers/${organizerId}`) : null;
+      if (!org) return;
+      const verb = { approved: 'Approved', rejected: 'Turned down', suspended: 'Paused', pending: 'Reopened' }[String(org.status)] || 'Updated';
+      await logActivity(sa, {
+        by,
+        byUid: account.uid,
+        actor,
+        action: `organizer.${String(org.status || 'update')}`,
+        summary: `${verb} the organiser account ${String(org.companyName || '')}`.trim(),
+        organizerId: String(org.userId || organizerId),
+        details: note ? { note } : {},
+      });
+    }
+  } catch (err: any) {
+    console.error('Activity entry for a notice failed:', err?.message || err);
+  }
+}
 
 export async function sendOrganizerNotice(
   mail: MailConfig,
