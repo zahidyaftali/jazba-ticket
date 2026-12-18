@@ -47,6 +47,7 @@ import {
 } from "../../admin/ui";
 import { useOrg } from "../OrganizerContext";
 import { CurrencyPicker, ORG_EVENT_STATUS, SoldBar, eventDateText, useMoney } from "../orgUi";
+import { guestListRows, orderRows } from "../exports";
 
 type Tab = "all" | "published" | "pending" | "draft" | "past";
 
@@ -283,11 +284,10 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
     }
   };
 
-  const exportCsv = () =>
-    downloadCsv(`${String(event.title || "event").replace(/[^\w]+/g, "-").toLowerCase()}-attendees.csv`, [
-      ["Order", "Name", "Email", "Ticket", "Quantity", "Paid", "Currency", "Status", "Ordered at"],
-      ...orders.map((o) => [o.id, o.buyerName, o.buyerEmail, o.tierName, o.quantity, o.currency === "USD" ? o.amountUsd.toFixed(2) : o.amountLocal, o.currency, o.status, o.createdAt]),
-    ]);
+  const fileBase = String(event.title || "event").replace(/[^\w]+/g, "-").toLowerCase();
+  // One row per ticket, for the door; and one row per order, for the books.
+  const exportGuestList = () => downloadCsv(`${fileBase}-guest-list.csv`, guestListRows(orders));
+  const exportOrders = () => downloadCsv(`${fileBase}-orders.csv`, orderRows(orders, false));
 
   return (
     <div className="space-y-6">
@@ -492,9 +492,14 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
             <h3 className="font-display font-bold text-sm">Orders & attendees</h3>
             <p className="text-[11px] text-[#8a8a8a] font-medium mt-0.5">Everyone who has a ticket for this event.</p>
           </div>
-          <button type="button" className={btnOutline} onClick={exportCsv} disabled={!orders.length}>
-            <Download className="w-3.5 h-3.5" /> Export CSV
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnOutline} onClick={exportGuestList} disabled={!orders.length} title="One row per ticket, with check-in status">
+              <Download className="w-3.5 h-3.5" /> Guest list (CSV)
+            </button>
+            <button type="button" className={btnOutline} onClick={exportOrders} disabled={!orders.length} title="One row per order">
+              <Download className="w-3.5 h-3.5" /> Orders (CSV)
+            </button>
+          </div>
         </div>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email, order…" />

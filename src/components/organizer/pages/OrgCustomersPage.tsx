@@ -17,6 +17,11 @@ interface Customer {
   spentUsd: number;
   events: string[];
   last: string;
+  /** Opted in at checkout to hear from this organiser (latest choice). */
+  emailOk: boolean;
+  whatsappOk: boolean;
+  whatsappNumber: string;
+  consentAt: string;
 }
 
 /** Everyone who has bought (or been given) tickets to this organiser's
@@ -26,19 +31,30 @@ export default function OrgCustomersPage() {
   const show = useMoney();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Customer | null>(null);
+  const [optedInOnly, setOptedInOnly] = useState(false);
 
   const customers = useMemo(() => {
     const map = new Map<string, Customer>();
     for (const o of report?.orders || []) {
       if (o.status === "failed") continue;
       const key = (o.buyerEmail || `name:${o.buyerName || o.id}`).toLowerCase();
-      const c = map.get(key) || { key, name: "", email: o.buyerEmail || "", phone: "", orders: [], tickets: 0, spentUsd: 0, events: [], last: "" };
+      const c =
+        map.get(key) ||
+        { key, name: "", email: o.buyerEmail || "", phone: "", orders: [], tickets: 0, spentUsd: 0, events: [], last: "", emailOk: false, whatsappOk: false, whatsappNumber: "", consentAt: "" };
+      // Consent stands until withdrawn: a later order without the box ticked
+      // doesn't undo it. The newest consent's details win.
+      if (o.marketing && o.marketing.at >= c.consentAt) {
+        c.emailOk = c.emailOk || o.marketing.email;
+        c.whatsappOk = c.whatsappOk || o.marketing.whatsapp;
+        if (o.marketing.whatsapp && o.marketing.phone) c.whatsappNumber = o.marketing.phone;
+        c.consentAt = o.marketing.at;
+      }
       c.orders.push(o);
       if (!c.name && o.buyerName) c.name = o.buyerName;
       if (!c.phone && o.phone) c.phone = o.phone;
       if (o.status === "paid") {
         c.tickets += o.quantity;
-        c.spentUsd += o.amountUsd;
+        c.spentUsd += Math.max(0, o.amountUsd - (o.refundedUsd || 0));
       }
       if (!c.events.includes(o.eventTitle)) c.events.push(o.eventTitle);
       if (o.createdAt > c.last) c.last = o.createdAt;
@@ -48,13 +64,27 @@ export default function OrgCustomersPage() {
   }, [report]);
 
   const n = q.trim().toLowerCase();
-  const shown = customers.filter((c) => !n || [c.name, c.email, c.phone, ...c.events].some((v) => v.toLowerCase().includes(n)));
-  const paged = usePaged(shown, [n]);
+  const optedIn = customers.filter((c) => c.emailOk || c.whatsappOk);
+  const shown = customers.filter(
+    (c) => (!optedInOnly || c.emailOk || c.whatsappOk) && (!n || [c.name, c.email, c.phone, ...c.events].some((v) => v.toLowerCase().includes(n))),
+  );
+  const paged = usePaged(shown, [n, optedInOnly]);
 
   const exportCsv = () =>
     downloadCsv("jazba-customers.csv", [
-      ["Name", "Email", "Phone", "Orders", "Tickets", "Spent (USD)", "Events", "Last order"],
-      ...shown.map((c) => [c.name, c.email, c.phone, c.orders.length, c.tickets, c.spentUsd.toFixed(2), c.events.join("; "), c.last]),
+      ["Name", "Email", "Phone", "Orders", "Tickets", "Spent (USD)", "Events", "Last order", "Email updates OK", "WhatsApp updates OK", "WhatsApp number", "Agreed at"],
+      ...shown.map((c) => [
+        c.name, c.email, c.phone, c.orders.length, c.tickets, c.spentUsd.toFixed(2), c.events.join("; "), c.last,
+        c.emailOk ? "Yes" : "No", c.whatsappOk ? "Yes" : "No", c.whatsappNumber, c.consentAt,
+      ]),
+    ]);
+  // Only people who ticked the box for you: safe to use for marketing.
+  const exportOptedIn = () =>
+    downloadCsv("jazba-opted-in-contacts.csv", [
+      ["Name", "Email", "Email updates OK", "WhatsApp number", "WhatsApp updates OK", "Agreed at", "Events"],
+      ...optedIn.map((c) => [
+        c.name, c.emailOk ? c.email : "", c.emailOk ? "Yes" : "No", c.whatsappOk ? c.whatsappNumber : "", c.whatsappOk ? "Yes" : "No", c.consentAt, c.events.join("; "),
+      ]),
     ]);
 
   return (
@@ -68,6 +98,15 @@ export default function OrgCustomersPage() {
             <button type="button" className={btnOutline} onClick={exportCsv} disabled={!shown.length}>
               <Download className="w-3.5 h-3.5" /> Export CSV
             </button>
+            <button
+              type="button"
+              className={btnOutline}
+              onClick={exportOptedIn}
+              disabled={!optedIn.length}
+              title="Only people who agreed at checkout to hear from you"
+            >
+              <Download className="w-3.5 h-3.5" /> Opted-in contacts ({optedIn.length})
+            </button>
           </>
         }
       />
@@ -76,14 +115,19 @@ export default function OrgCustomersPage() {
       <div className="bg-[#fffbd6] border border-[#e6d200] px-4 py-3 mb-4 text-xs text-black/80 flex items-start gap-2.5 leading-relaxed">
         <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
         <span>
-          Use these details to run your events — sending tickets, updates about a show they booked, refunds. Under UK and EU data law (GDPR),
-          only send marketing emails to people who agreed to hear from you, and always let them unsubscribe.
+          Use these details to run your events — sending tickets, updates about a show they booked, refunds. Under UK and EU data law (GDPR
+          and PECR), only send marketing to people who agreed to hear from you — the “Opted-in contacts” export lists exactly them, with what
+          they agreed to and when — and always let them unsubscribe.
         </span>
       </div>
 
       <div className="bg-white border border-[#e4e4e4]">
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email, phone, event…" />
+          <label className="flex items-center gap-2 text-xs font-bold cursor-pointer whitespace-nowrap">
+            <input type="checkbox" checked={optedInOnly} onChange={(e) => setOptedInOnly(e.target.checked)} className="w-4 h-4 accent-black" />
+            Opted in only
+          </label>
         </Toolbar>
         <DataTable
           head={
@@ -94,6 +138,7 @@ export default function OrgCustomersPage() {
               <th className={thCls}>Tickets</th>
               <th className={thCls}>Spent</th>
               <th className={thCls}>Last order</th>
+              <th className={thCls}>Updates OK</th>
             </>
           }
         >
@@ -108,10 +153,13 @@ export default function OrgCustomersPage() {
               <td className={tdCls}>{c.tickets}</td>
               <td className={`${tdCls} font-bold whitespace-nowrap`}>{show(c.spentUsd)}</td>
               <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDate(c.last)}</td>
+              <td className={`${tdCls} whitespace-nowrap text-xs`}>
+                {[c.emailOk ? "Email" : "", c.whatsappOk ? "WhatsApp" : ""].filter(Boolean).join(" · ") || <span className="text-[#8a8a8a]">—</span>}
+              </td>
             </tr>
           ))}
           {paged.items.length === 0 && (
-            <EmptyRow colSpan={6} title={reportLoading ? "Loading customers…" : customers.length ? "No one matches" : "No customers yet"} sub={customers.length || reportLoading ? undefined : "People appear here as soon as they book."} />
+            <EmptyRow colSpan={7} title={reportLoading ? "Loading customers…" : customers.length ? "No one matches" : "No customers yet"} sub={customers.length || reportLoading ? undefined : "People appear here as soon as they book."} />
           )}
         </DataTable>
         <Pagination paged={paged} total={shown.length} noun="customers" />
@@ -160,6 +208,17 @@ export default function OrgCustomersPage() {
                 </li>
               ))}
             </ul>
+            <p className="text-xs bg-[#f7f7f7] px-3 py-2.5 leading-relaxed">
+              {open.emailOk || open.whatsappOk ? (
+                <>
+                  <span className="font-bold">Happy to hear from you by </span>
+                  {[open.emailOk ? "email" : "", open.whatsappOk ? `WhatsApp (${open.whatsappNumber})` : ""].filter(Boolean).join(" and ")}
+                  {open.consentAt && <span className="text-[#8a8a8a]"> · agreed {fmtDateTime(open.consentAt)}</span>}
+                </>
+              ) : (
+                <span className="text-[#666]">Hasn’t opted in to marketing — only contact them about events they’ve booked.</span>
+              )}
+            </p>
             {!open.email && (
               <p className="text-xs text-[#8a8a8a] flex items-center gap-1.5">
                 <Contact className="w-3.5 h-3.5" /> No email on file for this customer.

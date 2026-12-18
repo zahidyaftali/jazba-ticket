@@ -4,6 +4,7 @@ import { PageHeader, SearchInput, Toolbar, btnOutline, downloadCsv } from "../..
 import { useOrg } from "../OrganizerContext";
 import { CurrencyPicker } from "../orgUi";
 import { OrdersTable } from "./OrgEventsPage";
+import { guestListRows, orderRows } from "../exports";
 import { resendOrganizerTicket } from "../../../services/organizerToolsService";
 
 /** Every order across the organiser's events. */
@@ -25,15 +26,8 @@ export default function OrgOrdersPage() {
     (o) => (!eventId || o.eventId === eventId) && (!n || [o.buyerName, o.buyerEmail, o.id, o.eventTitle, o.tierName].some((v) => String(v || "").toLowerCase().includes(n))),
   );
 
-  const exportCsv = () =>
-    downloadCsv("jazba-orders.csv", [
-      ["Order", "Event", "Name", "Email", "Phone", "Ticket", "Quantity", "Paid", "Currency", "Promo code", "Type", "Status", "Ordered at"],
-      ...shown.map((o) => [
-        o.id, o.eventTitle, o.buyerName, o.buyerEmail, o.phone || "", o.tierName, o.quantity,
-        o.complimentary ? 0 : o.currency === "USD" ? o.amountUsd.toFixed(2) : o.amountLocal, o.currency, o.promoCode || "",
-        o.complimentary ? "Free / issued" : o.source === "online" ? "Online" : "Issued", o.status, o.createdAt,
-      ]),
-    ]);
+  const exportCsv = () => downloadCsv("jazba-orders.csv", orderRows(shown));
+  const exportGuestList = () => downloadCsv("jazba-guest-list.csv", guestListRows(shown));
 
   return (
     <div>
@@ -43,8 +37,11 @@ export default function OrgOrdersPage() {
         actions={
           <>
             <CurrencyPicker />
-            <button type="button" className={btnOutline} onClick={exportCsv} disabled={!shown.length}>
-              <Download className="w-3.5 h-3.5" /> Export CSV
+            <button type="button" className={btnOutline} onClick={exportGuestList} disabled={!shown.length} title="One row per ticket, with check-in status">
+              <Download className="w-3.5 h-3.5" /> Guest list (CSV)
+            </button>
+            <button type="button" className={btnOutline} onClick={exportCsv} disabled={!shown.length} title="One row per order">
+              <Download className="w-3.5 h-3.5" /> Orders (CSV)
             </button>
           </>
         }

@@ -55,6 +55,29 @@ export interface OrganizerWaitlistEntry {
   notifiedAt: string;
 }
 
+/** One admission pass of an order, for the organiser's guest list. */
+export interface OrganizerPass {
+  id: string;
+  status: 'active' | 'scanned' | 'cancelled';
+  /** People this pass admits once known (set at its first check-in; 0 before). */
+  people: number;
+  /** People let in on it so far. */
+  peopleIn: number;
+  /** Last check-in time ('' when nobody has come in). */
+  checkedInAt: string;
+}
+
+/** Marketing consent the buyer gave this organiser at checkout. */
+export interface OrganizerConsent {
+  email: boolean;
+  whatsapp: boolean;
+  /** WhatsApp number ('' unless whatsapp). */
+  phone: string;
+  at: string;
+  version: string;
+  wording: string;
+}
+
 export interface OrganizerOrder {
   id: string;
   eventId: string;
@@ -76,6 +99,12 @@ export interface OrganizerOrder {
   promoCode: string;
   emailedTo: string;
   tier: string;
+  passes: OrganizerPass[];
+  refundStatus: string;
+  /** When the buyer accepted the terms at checkout ('' for older orders). */
+  termsAcceptedAt: string;
+  /** Opt-in for this organiser's marketing; null when not given. */
+  marketing: OrganizerConsent | null;
 }
 
 export interface OrganizerReport {
@@ -123,6 +152,34 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
   );
 
   const titleOf = new Map(events.map((e) => [e.id, String(e.title || 'Untitled event')]));
+  const passesOf = new Map<string, OrganizerPass[]>();
+  for (const t of tickets) {
+    const list = passesOf.get(String(t.bookingId || '')) || [];
+    const checkIns: any[] = Array.isArray(t.checkIns) ? t.checkIns : [];
+    const peopleIn = Math.max(0, Number(t.peopleIn) || 0);
+    const status = t.status === 'scanned' || t.status === 'cancelled' ? t.status : 'active';
+    list.push({
+      id: t.id,
+      status,
+      people: Math.max(0, Number(t.people) || 0),
+      // Older passes were checked in without a head count: one person.
+      peopleIn: status === 'scanned' && peopleIn === 0 ? 1 : peopleIn,
+      checkedInAt: String(checkIns[checkIns.length - 1]?.at || t.scannedAt || ''),
+    });
+    passesOf.set(String(t.bookingId || ''), list);
+  }
+  const consentFor = (b: DocData): OrganizerConsent | null => {
+    const mc = b.marketingConsent;
+    if (!mc || typeof mc !== 'object' || mc.organizerId !== organizerUid || (!mc.email && !mc.whatsapp)) return null;
+    return {
+      email: mc.email === true,
+      whatsapp: mc.whatsapp === true,
+      phone: mc.whatsapp === true ? String(mc.phone || '') : '',
+      at: String(mc.at || ''),
+      version: String(mc.version || ''),
+      wording: String(mc.wording || ''),
+    };
+  };
   const orders: OrganizerOrder[] = bookings
     .map((b) => {
       const account = accounts.get(String(b.userId || ''));
@@ -147,6 +204,10 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         promoCode: b.promoApplied ? String(b.promoCode || 'Yes') : '',
         emailedTo: String(b.emailedTo || ''),
         tier: String(b.tier || b.ticketType || 'general'),
+        passes: (passesOf.get(b.id) || []).sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true })),
+        refundStatus: String(b.refundStatus || ''),
+        termsAcceptedAt: String(b.termsAcceptedAt || ''),
+        marketing: consentFor(b),
       };
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

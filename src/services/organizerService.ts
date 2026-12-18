@@ -245,6 +245,12 @@ export interface OrganizerOrder {
   promoCode?: string;
   emailedTo?: string;
   tier?: string;
+  /** The order's admission passes with their check-in state. */
+  passes?: { id: string; status: 'active' | 'scanned' | 'cancelled'; people: number; peopleIn: number; checkedInAt: string }[];
+  refundStatus?: string;
+  termsAcceptedAt?: string;
+  /** Opt-in to this organiser's marketing at checkout; null when not given. */
+  marketing?: { email: boolean; whatsapp: boolean; phone: string; at: string; version: string; wording: string } | null;
 }
 export interface OrganizerReport {
   organizerId: string;
