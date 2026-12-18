@@ -323,10 +323,13 @@ service cloud.firestore {
 
     // ── Organiser private details ───────────────────────────────────────
     // Bank details for payouts, sale-email setting and their application
-    // note: only the organiser and admins. The Jazba fee and review notes
-    // are set by admins only.
+    // note: only the organiser and admins can read them. The organiser
+    // changes only the sale-email setting and note here; bank details go
+    // through the server (api/_lib/payoutDetails.ts), which logs and emails
+    // every change. The Jazba fee and review notes are set by admins only.
     function isValidOrganizerPrivate(data) {
-      return data.keys().hasOnly(['payout', 'notifyOnSale', 'applicationNote', 'feePercent', 'reviewNote', 'updatedAt'])
+      return data.keys().hasOnly(['payout', 'notifyOnSale', 'applicationNote', 'feePercent', 'reviewNote', 'updatedAt',
+            'payoutChangedAt', 'payoutChangedBy', 'payoutVerified', 'payoutVerifiedAt', 'payoutVerifiedBy'])
         && data.get('payout', {}) is map && data.get('payout', {}).size() <= 12
         && data.get('notifyOnSale', true) is bool
         && data.get('applicationNote', '') is string && data.get('applicationNote', '').size() <= 3000
@@ -338,12 +341,11 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(organizerId) && (isAdmin() || (
         isOwner(organizerId) && isValidOrganizerPrivate(incoming())
-        && !incoming().keys().hasAny(['feePercent', 'reviewNote'])
+        && incoming().keys().hasOnly(['notifyOnSale', 'applicationNote', 'updatedAt'])
       ));
       allow update: if isValidId(organizerId) && (isAdmin() || (
         isOwner(organizerId) && isValidOrganizerPrivate(incoming())
-        && incoming().get('feePercent', -1) == existing().get('feePercent', -1)
-        && incoming().get('reviewNote', '') == existing().get('reviewNote', '')
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notifyOnSale', 'applicationNote', 'updatedAt'])
       ));
       allow delete: if isAdmin();
     }

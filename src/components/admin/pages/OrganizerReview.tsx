@@ -40,7 +40,7 @@ import {
   type OrganizerStatus,
 } from "../../../services/organizerService";
 import { eventPath } from "../../../types";
-import { getOrganizerPrivate, type OrganizerPrivate } from "../../../services/organizerToolsService";
+import { getOrganizerPrivate, verifyPayoutDetails, type OrganizerPrivate } from "../../../services/organizerToolsService";
 import { useAdmin, type AdminEvent } from "../AdminContext";
 import { DeleteOrganizerDialog, PayoutsPanel } from "./OrganizerMoney";
 import { OrganizerLoginEditor, OrganizerLoginPanel } from "./OrganizerLoginPanel";
@@ -332,6 +332,21 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
   const [followers, setFollowers] = useState<FollowRow[] | null>(null);
   const [eventBusy, setEventBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const payoutUnverified = !!priv?.payout?.accountName && !priv?.payoutVerified;
+  const confirmPayout = async () => {
+    if (!window.confirm("Have you called the organiser on the number you already had for them, and did they confirm these exact details?")) return;
+    setVerifying(true);
+    try {
+      const r = await verifyPayoutDetails(organizerId);
+      setPriv((p) => ({ ...(p || {}), payoutVerified: true, payoutVerifiedAt: r.verifiedAt, payoutVerifiedBy: auth.currentUser?.email || "" }));
+      notify("Payout details marked as confirmed.");
+    } catch (err: any) {
+      fail(err?.message || "Couldn’t mark the details as confirmed.");
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   useEffect(() => {
     if (!organizerId) return;
@@ -665,9 +680,39 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
         </div>
       </div>
 
-      <PayoutsPanel org={org} grossUsd={revenue} onFeeSaved={(feePercent) => setPriv((p) => ({ ...(p || {}), feePercent }))} />
+      <PayoutsPanel
+        org={org}
+        grossUsd={revenue}
+        onFeeSaved={(feePercent) => setPriv((p) => ({ ...(p || {}), feePercent }))}
+        detailsWarning={
+          payoutUnverified
+            ? "Their bank details changed and haven’t been confirmed yet. Call them on the number you already have before paying."
+            : ""
+        }
+      />
       {priv?.payout?.accountName && (
-        <Panel title="Their payout details" sub="Entered by the organiser. Private — only you and they can see these.">
+        <Panel
+          title="Their payout details"
+          sub="Entered by the organiser. Private — only you and they can see these."
+          action={
+            payoutUnverified ? (
+              <button type="button" className={btnOutline} onClick={confirmPayout} disabled={verifying}>
+                {verifying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark as confirmed
+              </button>
+            ) : undefined
+          }
+        >
+          {payoutUnverified ? (
+            <p className="text-xs font-bold text-[#8a5a00] bg-[#fdf6e3] px-3 py-2 mb-4">
+              Not confirmed{priv.payoutChangedAt ? ` — changed ${fmtDateTime(priv.payoutChangedAt)}` : ""}
+              {priv.payoutChangedBy ? ` by ${priv.payoutChangedBy}` : ""}. Confirm by phone before the next payout.
+            </p>
+          ) : priv.payoutVerifiedAt ? (
+            <p className="text-xs font-bold text-[#1f6b3a] bg-[#eaf5ee] px-3 py-2 mb-4">
+              Confirmed {fmtDateTime(priv.payoutVerifiedAt)}
+              {priv.payoutVerifiedBy ? ` by ${priv.payoutVerifiedBy}` : ""}.
+            </p>
+          ) : null}
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
             {[
               ["Method", { uk: "UK bank account", iban: "IBAN", pk: "Pakistan bank (IBAN)", other: "Other" }[priv.payout.method] || priv.payout.method],

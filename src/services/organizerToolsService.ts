@@ -205,6 +205,13 @@ export interface PayoutDetails {
 
 export interface OrganizerPrivate {
   payout?: PayoutDetails;
+  /** When and by whom the bank details last changed (set by the server). */
+  payoutChangedAt?: string;
+  payoutChangedBy?: string;
+  /** Confirmed by the Jazba team (by phone) since the last change. */
+  payoutVerified?: boolean;
+  payoutVerifiedAt?: string;
+  payoutVerifiedBy?: string;
   notifyOnSale?: boolean;
   applicationNote?: string;
   feePercent?: number;
@@ -221,14 +228,22 @@ export async function getOrganizerPrivate(organizerId: string): Promise<Organize
   }
 }
 
-/** Save the organiser's own private fields (never the fee or review note). */
-export async function saveOrganizerPrivate(organizerId: string, patch: Pick<OrganizerPrivate, 'payout' | 'notifyOnSale' | 'applicationNote'>): Promise<void> {
+/** Save the organiser's own settings (never bank details — see
+ *  savePayoutDetails — nor the fee or review note). */
+export async function saveOrganizerPrivate(organizerId: string, patch: Pick<OrganizerPrivate, 'notifyOnSale' | 'applicationNote'>): Promise<void> {
   const clean: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-  if (patch.payout) clean.payout = Object.fromEntries(Object.entries(patch.payout).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 120)]));
   if (typeof patch.notifyOnSale === 'boolean') clean.notifyOnSale = patch.notifyOnSale;
   if (typeof patch.applicationNote === 'string') clean.applicationNote = patch.applicationNote.slice(0, 3000);
   await setDoc(doc(db, 'organizerPrivate', organizerId), clean, { merge: true });
 }
+
+/** Bank details go through the server, which checks them, logs the change
+ *  and emails the organiser and the Jazba team (api/_lib/payoutDetails.ts). */
+export const savePayoutDetails = (payout: PayoutDetails, organizerId = '') =>
+  organizerTool<{ changed: boolean; payoutChangedAt: string; verified: boolean }>('payout-save', { payout }, organizerId);
+
+/** Admin: the details were confirmed with the organiser (by phone). */
+export const verifyPayoutDetails = (organizerId: string) => organizerTool<{ verifiedAt: string }>('payout-verify', {}, organizerId);
 
 // ── Buyer: download your own ticket ───────────────────────────────────────
 

@@ -150,7 +150,18 @@ export function DeleteOrganizerDialog({ org, onClose, onDeleted }: { org: Organi
 
 // ── Payouts & fee ──────────────────────────────────────────────────────────
 
-export function PayoutsPanel({ org, grossUsd, onFeeSaved }: { org: OrganizerProfile; grossUsd: number; onFeeSaved?: (fee: number) => void }) {
+export function PayoutsPanel({
+  org,
+  grossUsd,
+  onFeeSaved,
+  detailsWarning = "",
+}: {
+  org: OrganizerProfile;
+  grossUsd: number;
+  onFeeSaved?: (fee: number) => void;
+  /** Shown above "Record a payout", e.g. bank details not confirmed yet. */
+  detailsWarning?: string;
+}) {
   const { notify, fail, reload, currency: shownIn } = useAdmin();
   const key = payoutKey(org);
   const [payouts, setPayouts] = useState<Payout[] | null>(null);
@@ -259,6 +270,7 @@ export function PayoutsPanel({ org, grossUsd, onFeeSaved }: { org: OrganizerProf
               <span className="font-bold text-sm flex items-center gap-2">
                 <Wallet className="w-4 h-4" /> Record a payout
               </span>
+              {detailsWarning && <p className="text-xs font-bold text-[#8a5a00] bg-[#fdf6e3] px-3 py-2">{detailsWarning}</p>}
               <div className="grid grid-cols-3 gap-2">
                 <input type="number" min={0} step="0.01" required className={`${inputCls} col-span-2 !bg-white`} placeholder="Amount" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
                 <select className={`${inputCls} !bg-white`} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>

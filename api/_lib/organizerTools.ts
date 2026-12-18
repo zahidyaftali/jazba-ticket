@@ -13,6 +13,7 @@ import { newOrderId } from './orderId.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, eventDateLine, layout, para } from './organizerEmails.js';
+import { savePayoutDetails, verifyPayoutDetails } from './payoutDetails.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const UID_RE = /^[A-Za-z0-9]{1,128}$/;
@@ -373,6 +374,13 @@ export async function runOrganizerTool(sa: ServiceAccount, mail: MailConfig | nu
       return notifyWaitlist(sa, mail, organizerId, body);
     case 'waitlist-remove':
       return removeWaitlistEntry(sa, organizerId, body);
+
+    // Bank details only change here, so every change is checked, logged
+    // and emailed (api/_lib/payoutDetails.ts).
+    case 'payout-save':
+      return savePayoutDetails(sa, mail, account, organizerId, body.payout);
+    case 'payout-verify':
+      return verifyPayoutDetails(sa, account, organizerId);
   }
   throw new HttpError('Unknown action.');
 }
