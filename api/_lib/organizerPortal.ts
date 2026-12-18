@@ -7,6 +7,17 @@ import { getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { buildAvailability, type EventAvailability } from './availability.js';
 import { USD_RATES } from './currencyRates.js';
 
+/** A booking's refunds so far in its own currency (`currency`). */
+export function refundedLocalOf(b: DocData): number {
+  const minor = Number(b.refundedMinor) || 0;
+  if (minor <= 0) return 0;
+  const from = String(b.refundCurrency || b.currency || 'USD').toUpperCase();
+  const to = String(b.currency || 'USD').toUpperCase();
+  const major = minor / 100;
+  if (from === to) return major;
+  return Math.round(((major / (USD_RATES[from] || 1)) * (USD_RATES[to] || 1)) * 100) / 100;
+}
+
 /** A booking's refunds so far, in USD (refunds are kept in the charge
  *  currency's minor unit; see api/_lib/refunds.ts). */
 export function refundedUsdOf(b: DocData): number {
@@ -89,6 +100,10 @@ export interface OrganizerOrder {
   amountUsd: number;
   /** Refunded so far (USD). Sales figures count amountUsd − refundedUsd. */
   refundedUsd: number;
+  /** Refunded so far in the order's own currency (like amountLocal). */
+  refundedLocal: number;
+  /** Whether money was taken, whatever happened to the order since. */
+  paymentStatus: 'paid' | 'pending' | 'failed';
   currency: string;
   amountLocal: number;
   createdAt: string;
@@ -193,6 +208,8 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         quantity: Math.max(1, Number(b.quantity) || 1),
         amountUsd: Number(b.amount ?? b.pricePaid) || 0,
         refundedUsd: refundedUsdOf(b),
+        refundedLocal: refundedLocalOf(b),
+        paymentStatus: b.paymentStatus === 'paid' ? ('paid' as const) : b.paymentStatus === 'failed' ? ('failed' as const) : ('pending' as const),
         currency: String(b.currency || 'USD'),
         amountLocal: Number(b.amountLocal) || 0,
         createdAt: String(b.createdAt || b.bookingDate || ''),

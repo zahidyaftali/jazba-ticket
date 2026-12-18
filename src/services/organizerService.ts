@@ -235,6 +235,10 @@ export interface OrganizerOrder {
   amountUsd: number;
   /** Refunded so far (USD); sales figures already take it off. */
   refundedUsd?: number;
+  /** Refunded so far in the order's own currency. */
+  refundedLocal?: number;
+  /** Whether money was taken, whatever happened to the order since. */
+  paymentStatus?: 'paid' | 'pending' | 'failed';
   currency: string;
   amountLocal: number;
   createdAt: string;

@@ -9,6 +9,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  FileText,
   Loader2,
   Plus,
   Send,
@@ -48,6 +49,7 @@ import {
 import { useOrg } from "../OrganizerContext";
 import { CurrencyPicker, ORG_EVENT_STATUS, SoldBar, eventDateText, useMoney } from "../orgUi";
 import { guestListRows, orderRows } from "../exports";
+import { buildSettlement, printSettlement, settlementRows } from "../settlement";
 
 type Tab = "all" | "published" | "pending" | "draft" | "past";
 
@@ -193,7 +195,7 @@ export function OrgEventsList() {
 }
 
 export function OrgEventDetail({ eventId }: { eventId: string }) {
-  const { events, eventsLoading, report, reportLoading, navigate, notify, fail, reload, toolOrgId, actingAsAdmin } = useOrg();
+  const { events, eventsLoading, report, reportLoading, navigate, notify, fail, reload, toolOrgId, actingAsAdmin, org, priv } = useOrg();
   const show = useMoney();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -288,6 +290,19 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
   // One row per ticket, for the door; and one row per order, for the books.
   const exportGuestList = () => downloadCsv(`${fileBase}-guest-list.csv`, guestListRows(orders));
   const exportOrders = () => downloadCsv(`${fileBase}-orders.csv`, orderRows(orders, false));
+  const settlement = () =>
+    buildSettlement({
+      orders,
+      feePercent: Number(priv?.feePercent ?? org.feePercent) || 0,
+      organizerName: org.companyName || "",
+      eventTitle: String(event.title || ""),
+      eventDate: eventDateText(event),
+      venue: [event.venue, event.city].filter(Boolean).join(", "),
+    });
+  const openStatement = () => {
+    if (!printSettlement(settlement())) fail("Your browser blocked the new tab — allow pop-ups for this site and try again.");
+  };
+  const exportStatement = () => downloadCsv(`${fileBase}-settlement.csv`, settlementRows(settlement()));
 
   return (
     <div className="space-y-6">
@@ -498,6 +513,12 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
             </button>
             <button type="button" className={btnOutline} onClick={exportOrders} disabled={!orders.length} title="One row per order">
               <Download className="w-3.5 h-3.5" /> Orders (CSV)
+            </button>
+            <button type="button" className={btnOutline} onClick={openStatement} title="Sales, refunds, Jazba fee and what’s due — to print or save as PDF">
+              <FileText className="w-3.5 h-3.5" /> Settlement statement
+            </button>
+            <button type="button" className={btnOutline} onClick={exportStatement} title="The settlement statement as a spreadsheet">
+              <Download className="w-3.5 h-3.5" /> Statement (CSV)
             </button>
           </div>
         </div>
