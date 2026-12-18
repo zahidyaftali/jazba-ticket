@@ -353,7 +353,7 @@ service cloud.firestore {
     // them. How many times a code was used is counted by the server. The
     // payment server checks a code works on that organiser's events only.
     function isValidPromo(data, code) {
-      return data.keys().hasOnly(['code', 'organizerId', 'eventIds', 'tiers', 'percentOff', 'maxUses', 'uses',
+      return data.keys().hasOnly(['code', 'organizerId', 'eventIds', 'tiers', 'percentOff', 'maxUses', 'uses', 'ticketsUsed',
             'startsAt', 'endsAt', 'active', 'label', 'createdAt', 'updatedAt'])
         && code.matches('^[A-Z0-9]{3,24}$') && data.code == code
         && data.organizerId is string && data.organizerId.size() > 0 && data.organizerId.size() <= 128
@@ -362,6 +362,7 @@ service cloud.firestore {
         && data.percentOff is int && data.percentOff >= 1 && data.percentOff <= 100
         && data.maxUses is int && data.maxUses >= 0 && data.maxUses <= 100000
         && data.uses is int && data.uses >= 0
+        && data.get('ticketsUsed', 0) is int && data.get('ticketsUsed', 0) >= 0
         && data.startsAt is string && data.startsAt.size() <= 40
         && data.endsAt is string && data.endsAt.size() <= 40
         && data.active is bool
@@ -372,11 +373,13 @@ service cloud.firestore {
       allow get, list: if isSignedIn() && (isAdmin() || resource.data.organizerId == request.auth.uid);
       allow create: if isValidPromo(incoming(), code) && (isAdmin() || (
         isOrganizer() && incoming().organizerId == request.auth.uid && incoming().uses == 0
+        && incoming().get('ticketsUsed', 0) == 0
       ));
       allow update: if isValidPromo(incoming(), code) && (isAdmin() || (
         isOrganizer() && existing().organizerId == request.auth.uid
         && incoming().organizerId == existing().organizerId
         && incoming().uses == existing().uses
+        && incoming().get('ticketsUsed', 0) == existing().get('ticketsUsed', 0)
       ));
       allow delete: if isAdmin() || (isOrganizer() && existing().organizerId == request.auth.uid);
     }
