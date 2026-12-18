@@ -372,7 +372,13 @@ export function OrgEventDetail({ eventId }: { eventId: string }) {
       )}
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatTile dark label="Gross sales" icon={Wallet} value={stats ? show(stats.revenueUsd) : reportLoading ? "…" : show(0)} />
+        <StatTile
+          dark
+          label="Ticket sales so far"
+          icon={Wallet}
+          value={stats ? show(stats.revenueUsd) : reportLoading ? "…" : show(0)}
+          sub={stats && stats.revenueUsd > 0 ? "Paid orders, before the Jazba fee" : "No sales yet"}
+        />
         <StatTile
           label="Tickets sold"
           icon={Ticket}
@@ -534,7 +540,10 @@ export function OrdersTable({
             <td className={`${tdCls} whitespace-nowrap`}>
               {o.quantity} × {o.tierName}
             </td>
-            <td className={`${tdCls} font-bold whitespace-nowrap`}>{show(o.amountUsd)}</td>
+            <td className={`${tdCls} font-bold whitespace-nowrap`}>
+              {o.complimentary ? "Free" : show(o.amountUsd)}
+              {(o.refundedUsd || 0) > 0 && <span className="block text-[11px] font-medium text-[#8a8a8a]">Refunded {show(o.refundedUsd || 0)}</span>}
+            </td>
             <td className={tdCls}>
               {o.status === "paid" ? (
                 <Badge tone="positive">{o.complimentary ? "Free" : o.source === "admin" || o.source === "organizer" ? "Issued" : "Paid"}</Badge>

@@ -233,6 +233,8 @@ export interface OrganizerOrder {
   tierName: string;
   quantity: number;
   amountUsd: number;
+  /** Refunded so far (USD); sales figures already take it off. */
+  refundedUsd?: number;
   currency: string;
   amountLocal: number;
   createdAt: string;

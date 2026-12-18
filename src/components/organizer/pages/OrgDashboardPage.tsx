@@ -66,7 +66,13 @@ export default function OrgDashboardPage() {
       />
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatTile dark label="Gross ticket sales" icon={Wallet} value={t ? show(t.revenueUsd) : "—"} sub={t ? `${t.liveEvents} event${t.liveEvents === 1 ? "" : "s"} on sale` : undefined} />
+        <StatTile
+          dark
+          label="Ticket sales so far"
+          icon={Wallet}
+          value={t ? show(t.revenueUsd) : "—"}
+          sub={t ? (t.revenueUsd > 0 ? "Paid orders, before the Jazba fee" : `No sales yet · ${t.liveEvents} event${t.liveEvents === 1 ? "" : "s"} on sale`) : undefined}
+        />
         <StatTile label="Tickets sold" icon={Ticket} value={t ? t.ticketsSold.toLocaleString() : "—"} sub={t ? `${t.checkedIn} checked in` : undefined} />
         <StatTile label="Orders" icon={ShoppingBag} value={t ? t.orders.toLocaleString() : "—"} onClick={() => navigate("/organizer/orders")} />
         <StatTile label="Followers" icon={Heart} value={t ? t.followers.toLocaleString() : "—"} sub="People following your page" />

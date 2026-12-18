@@ -154,6 +154,7 @@ export default function OrgCustomersPage() {
                   </span>
                   <span className="text-right shrink-0">
                     <span className="font-bold block">{o.complimentary ? "Free" : show(o.amountUsd)}</span>
+                    {(o.refundedUsd || 0) > 0 && <span className="text-[11px] text-[#8a8a8a] block">Refunded {show(o.refundedUsd || 0)}</span>}
                     <span className="text-[11px] text-[#8a8a8a] capitalize">{o.status}</span>
                   </span>
                 </li>

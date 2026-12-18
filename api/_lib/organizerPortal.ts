@@ -5,6 +5,16 @@
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { buildAvailability, type EventAvailability } from './availability.js';
+import { USD_RATES } from './currencyRates.js';
+
+/** A booking's refunds so far, in USD (refunds are kept in the charge
+ *  currency's minor unit; see api/_lib/refunds.ts). */
+export function refundedUsdOf(b: DocData): number {
+  const minor = Number(b.refundedMinor) || 0;
+  if (minor <= 0) return 0;
+  const rate = USD_RATES[String(b.refundCurrency || b.currency || 'USD').toUpperCase()] || 1;
+  return Math.round((minor / 100 / rate) * 100) / 100;
+}
 
 export interface OrganizerTierStats {
   name: string;
@@ -54,6 +64,8 @@ export interface OrganizerOrder {
   tierName: string;
   quantity: number;
   amountUsd: number;
+  /** Refunded so far (USD). Sales figures count amountUsd − refundedUsd. */
+  refundedUsd: number;
   currency: string;
   amountLocal: number;
   createdAt: string;
@@ -123,6 +135,7 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         tierName: String(b.tierName || b.ticketType || 'General admission'),
         quantity: Math.max(1, Number(b.quantity) || 1),
         amountUsd: Number(b.amount ?? b.pricePaid) || 0,
+        refundedUsd: refundedUsdOf(b),
         currency: String(b.currency || 'USD'),
         amountLocal: Number(b.amountLocal) || 0,
         createdAt: String(b.createdAt || b.bookingDate || ''),
@@ -144,7 +157,7 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
     for (const o of sold) {
       const t = tiers.get(o.tierName) || { name: o.tierName, sold: 0, revenueUsd: 0 };
       t.sold += o.quantity;
-      t.revenueUsd += o.amountUsd;
+      t.revenueUsd += Math.max(0, o.amountUsd - o.refundedUsd);
       tiers.set(o.tierName, t);
     }
     const passes = tickets.filter((t) => t.eventId === e.id && t.status !== 'cancelled');
@@ -158,7 +171,7 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
       venue: [e.venue, e.city].filter(Boolean).join(', '),
       capacity: Number(e.capacity) || 0,
       ticketsSold: sold.reduce((s, o) => s + o.quantity, 0),
-      revenueUsd: sold.reduce((s, o) => s + o.amountUsd, 0),
+      revenueUsd: sold.reduce((s, o) => s + Math.max(0, o.amountUsd - o.refundedUsd), 0),
       orders: sold.length,
       passes: passes.length,
       checkedIn: passes.filter((t) => t.status === 'scanned').length,

@@ -32,8 +32,12 @@ export default function OrgPayoutsPage() {
       {error && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{error}</p>}
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatTile label="Gross ticket sales" value={loading ? "…" : show(e.gross)} />
-        <StatTile label={`Your share (after ${fee}% Jazba fee)`} value={loading ? "…" : show(e.net)} sub={fee ? `Fee: ${show(e.fee)}` : "No fee set"} />
+        <StatTile label="Ticket sales so far" value={loading ? "…" : show(e.gross)} sub="Paid orders, less refunds" />
+        <StatTile
+          label={fee ? `Your share (after ${fee}% Jazba fee)` : "Your share"}
+          value={loading ? "…" : show(e.net)}
+          sub={fee ? `Jazba fee: ${show(e.fee)}` : "Jazba fee not set yet — we’ll agree it with you"}
+        />
         <StatTile label="Paid to you" value={loading ? "…" : show(e.paid)} />
         <StatTile dark label={e.owed >= 0 ? "Still to be paid" : "Paid in advance"} icon={Wallet} value={loading ? "…" : show(Math.abs(e.owed))} />
       </div>
