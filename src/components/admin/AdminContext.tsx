@@ -614,6 +614,7 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
 
   const paidLabel = useCallback((b: Booking) => {
     if (b.paymentMethod === "complimentary") return "Complimentary";
+    if (b.paymentMethod === "free") return b.promoCode ? `Free (code ${b.promoCode})` : "Free (100% code)";
     if (b.currency && b.currency !== "USD" && typeof b.amountLocal === "number") return money(b.amountLocal, b.currency);
     return money(Number(b.amount ?? b.pricePaid) || 0);
   }, []);
@@ -626,7 +627,8 @@ export function AdminProvider({ children, onLogout }: { children: React.ReactNod
     [currency],
   );
   const amountLabel = useCallback(
-    (b: Booking) => (b.paymentMethod === "complimentary" ? "Complimentary" : money(bookingValue(b), currency)),
+    (b: Booking) =>
+      b.paymentMethod === "complimentary" ? "Complimentary" : b.paymentMethod === "free" ? "Free (code)" : money(bookingValue(b), currency),
     [bookingValue, currency],
   );
 

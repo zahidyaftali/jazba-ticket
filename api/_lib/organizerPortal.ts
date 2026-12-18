@@ -128,7 +128,8 @@ export async function organizerReport(sa: ServiceAccount | null, organizerUid: s
         createdAt: String(b.createdAt || b.bookingDate || ''),
         status: orderStatus(b),
         source: b.source === 'admin' ? ('admin' as const) : b.source === 'organizer' ? ('organizer' as const) : ('online' as const),
-        complimentary: b.paymentMethod === 'complimentary',
+        // No money taken: guest list passes and orders a 100% code covered.
+        complimentary: b.paymentMethod === 'complimentary' || b.paymentMethod === 'free',
         phone: String(b.billingPhone || ''),
         promoCode: b.promoApplied ? String(b.promoCode || 'Yes') : '',
         emailedTo: String(b.emailedTo || ''),

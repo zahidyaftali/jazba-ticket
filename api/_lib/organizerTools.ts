@@ -115,7 +115,7 @@ async function emailTicket(mail: MailConfig, booking: DocData, ev: DocData, to: 
       orderId: booking.id,
       seat: booking.seat || '',
       code: booking.id,
-      amount: booking.paymentMethod === 'complimentary' ? 'Complimentary' : '',
+      amount: booking.paymentMethod === 'complimentary' ? 'Complimentary' : booking.paymentMethod === 'free' ? 'Free' : '',
       message,
       image: d.image,
     },

@@ -7,6 +7,7 @@ import type Stripe from 'stripe';
 import { createDocuments } from './firestoreAdmin.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import type { VerifiedCheckoutSession } from './stripePayment.js';
+import { consentFromMetadata } from './consent.js';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -25,6 +26,7 @@ export async function saveCardOrder(
   const now = new Date();
   const pi = session.payment_intent;
   const quantity = Math.max(1, Math.min(10, order.quantity));
+  const consent = consentFromMetadata(m);
 
   const booking: Record<string, unknown> = {
     id,
@@ -58,6 +60,8 @@ export async function saveCardOrder(
     billingEmail: order.ticketEmail || order.buyerEmail,
     qrCode: id,
     barCode: id,
+    termsAcceptedAt: m.terms_accepted_at || undefined,
+    marketingConsent: consent || undefined,
     createdAt: now.toISOString(),
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
   };

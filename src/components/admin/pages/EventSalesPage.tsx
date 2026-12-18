@@ -143,7 +143,8 @@ export function EventSalesPage() {
       } else {
         p.people += qty * p.groupSize;
       }
-      if (b.paymentMethod === "complimentary") p.complimentary += qty;
+      // No money taken: guest list passes and orders a 100% code covered.
+      if (b.paymentMethod === "complimentary" || (b.paymentMethod === "free" && b.paymentStatus === "paid")) p.complimentary += qty;
       else if (b.paymentStatus === "paid") {
         p.paid += qty;
         const { currency, amount } = paidAmount(b);
@@ -448,7 +449,7 @@ function EventDetail({ ev, onExport }: { ev: EventStats; onExport: () => void })
             {t.cancelled > 0 && ` ${plural(t.cancelled, "ticket")} on cancelled orders ${t.cancelled === 1 ? "is" : "are"} not counted.`}
           </p>
           <p>
-            Free = complimentary tickets. Unpaid = orders still marked pending or failed. Revenue counts paid orders only, shown in {currency} at
+            Free = complimentary tickets and orders a 100% code covered. Unpaid = orders still marked pending or failed. Revenue counts paid orders only, shown in {currency} at
             the checkout&rsquo;s rates ($1 = £0.78 = PKR 280).
           </p>
         </div>

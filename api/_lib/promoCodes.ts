@@ -10,7 +10,7 @@
 // same code can exist on several events with different discounts.
 import { USD_RATES } from './currencyRates.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
-import { getDocument, incrementField, type DocData } from './firestoreAdmin.js';
+import { getDocument, incrementFields, type DocData } from './firestoreAdmin.js';
 
 export const PROMO_CODE_RE = /^[A-Z0-9]{3,24}$/;
 
@@ -110,13 +110,14 @@ export async function lookupStoredPromo(
   return checkStoredPromo(doc, eventId, eventOrganizerId);
 }
 
-/** Count one more use of a stored code (after a paid order on `eventId`).
- *  Codes that aren't stored are left alone. */
-export async function countPromoUse(sa: ServiceAccount | null, code: string, eventId: string): Promise<void> {
+/** Count one more use of a stored code, and the tickets it covered, after
+ *  a paid (or free) order on `eventId`. Codes that aren't stored are left alone. */
+export async function countPromoUse(sa: ServiceAccount | null, code: string, eventId: string, tickets = 1): Promise<void> {
   const clean = code.trim().toUpperCase();
   if (!PROMO_CODE_RE.test(clean)) return;
-  if (eventId && (await incrementField(sa, eventPromoPath(eventId, clean), 'uses', 1).catch(() => false))) return;
-  await incrementField(sa, `promoCodes/${clean}`, 'uses', 1).catch(() => false);
+  const by = { uses: 1, ticketsUsed: Math.max(1, Math.floor(tickets) || 1) };
+  if (eventId && (await incrementFields(sa, eventPromoPath(eventId, clean), by).catch(() => false))) return;
+  await incrementFields(sa, `promoCodes/${clean}`, by).catch(() => false);
 }
 
 // One person can't try thousands of codes: a few dozen checks per address

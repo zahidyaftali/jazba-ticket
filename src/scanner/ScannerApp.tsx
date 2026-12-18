@@ -310,6 +310,7 @@ const METHOD: Record<string, string> = {
 
 function paymentLabel(b: Booking): string {
   if (b.paymentMethod === 'complimentary') return 'Complimentary';
+  if (b.paymentMethod === 'free' && b.paymentStatus === 'paid') return b.promoCode ? `Free (code ${b.promoCode})` : 'Free (100% code)';
   if (b.paymentStatus !== 'paid') return b.paymentStatus === 'failed' ? 'Payment failed' : 'Not paid yet';
   const amount = b.currency && b.currency !== 'USD' && typeof b.amountLocal === 'number' ? money(b.amountLocal, b.currency) : '';
   const method = METHOD[b.paymentMethod || ''] || b.paymentMethod || '';

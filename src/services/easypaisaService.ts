@@ -78,6 +78,10 @@ export interface EasypaisaOrderPayload {
   email: string;
   phone: string;
   screenshot: { type: string; data: string };
+  /** The buyer ticked "I accept the terms and refund policy". */
+  acceptedTerms: boolean;
+  /** Optional updates from the event's organiser (api/_lib/consent.ts). */
+  marketing?: { email: boolean; whatsapp: boolean; phone: string };
 }
 
 export async function submitEasypaisaOrder(

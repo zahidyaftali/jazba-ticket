@@ -28,7 +28,29 @@ export async function afterNewCardOrder(
   order: VerifiedCheckoutSession,
 ): Promise<void> {
   const m = session.metadata || {};
-  if (m.promo) await countPromoUse(sa, m.promo, order.eventId).catch(() => undefined);
+  if (m.promo) await countPromoUse(sa, m.promo, order.eventId, order.quantity).catch(() => undefined);
+  await emailOrganizerOfOrder(sa, mail, order, paid(session.amount_total, session.currency), m.promo || '');
+}
+
+/** What the organiser's new-order email needs to know about an order. */
+export interface NewOrderInfo {
+  orderId: string;
+  eventId: string;
+  quantity: number;
+  tierName: string;
+  buyerName: string;
+  ticketEmail: string;
+}
+
+/** Tell the event's organiser about a new order (unless they turned these
+ *  emails off). `amount` is what was paid, e.g. "£10.00" or "Free". Never throws. */
+export async function emailOrganizerOfOrder(
+  sa: ServiceAccount | null,
+  mail: MailConfig | null,
+  order: NewOrderInfo,
+  amount: string,
+  promo: string,
+): Promise<void> {
   if (!mail || !order.eventId || order.eventId.startsWith('wp-')) return;
   try {
     const ev = await getDocument(sa, `events/${order.eventId}`);
@@ -44,7 +66,6 @@ export async function afterNewCardOrder(
     const bookings = await queryDocuments(sa, 'bookings', [{ field: 'eventId', op: 'EQUAL', value: order.eventId }]).catch(() => []);
     const avail = buildAvailability({ ...ev, id: order.eventId }, bookings);
     const soldLine = avail.capacity ? `${avail.sold} of ${avail.capacity}` : String(avail.sold);
-    const amount = paid(session.amount_total, session.currency);
 
     const html = layout(
       `You sold ${order.quantity} ticket${order.quantity === 1 ? '' : 's'}`,
@@ -53,7 +74,7 @@ export async function afterNewCardOrder(
           row('Order', order.orderId),
           row('Tickets', `${order.quantity} × ${order.tierName}`),
           row('Paid', amount),
-          row('Promo code', m.promo || ''),
+          row('Promo code', promo),
           row('Buyer', order.buyerName),
           row('Buyer email', EMAIL_RE.test(order.ticketEmail) ? order.ticketEmail : ''),
           row('Tickets sold so far', soldLine),

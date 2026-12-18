@@ -115,6 +115,22 @@ export interface Booking {
   paymentRegion?: string;
   stripeTransactionId?: string;
   promoApplied?: boolean;
+  /** The code used, when promoApplied. */
+  promoCode?: string;
+  /** When the buyer ticked "I accept the terms and refund policy". */
+  termsAcceptedAt?: string;
+  /** Optional updates the buyer agreed to from the event's organiser
+   *  (api/_lib/consent.ts). */
+  marketingConsent?: {
+    organizerId: string;
+    organizerName: string;
+    email: boolean;
+    whatsapp: boolean;
+    phone: string;
+    wording: string;
+    version: string;
+    at: string;
+  };
   billingName?: string;
   billingEmail?: string;
   billingPhone?: string;

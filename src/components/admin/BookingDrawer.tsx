@@ -32,6 +32,7 @@ const METHOD_LABELS: Record<string, string> = {
   easypaisa: "Easypaisa",
   jazzcash: "JazzCash",
   complimentary: "Complimentary",
+  free: "Free (100% code)",
   paypal: "PayPal",
 };
 export const paymentMethodLabel = (m?: string) => (m ? METHOD_LABELS[m] || m : "—");

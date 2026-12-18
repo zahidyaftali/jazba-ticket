@@ -5,6 +5,7 @@ import {
   toChargeAmount,
   verifyFirebaseUser,
 } from './stripePayment.js';
+import { readConsent } from './consent.js';
 
 // Manual Easypaisa payments. The buyer sends the order total to our
 // Easypaisa account, then submits the receipt screenshot from the checkout.
@@ -33,6 +34,8 @@ export interface EasypaisaOrderBody {
   email?: unknown;
   phone?: unknown;
   screenshot?: unknown;
+  acceptedTerms?: unknown;
+  marketing?: unknown;
 }
 
 function str(v: unknown, max: number): string {
@@ -75,6 +78,7 @@ export async function submitEasypaisaOrder(
     throw new PaymentError('That screenshot is too large. Please upload one under 3 MB.', 413);
   }
   if (!idToken) throw new PaymentError('You must be signed in to buy tickets. Please log in and try again.', 401);
+  if (body.acceptedTerms !== true) throw new PaymentError('Please confirm you accept the terms and refund policy.');
 
   const user = await verifyFirebaseUser(idToken);
   // A transfer made just before a sale ends can be submitted a little after,
@@ -83,6 +87,7 @@ export async function submitEasypaisaOrder(
     eventId, tier, quantity, promoCode, idToken, now: Date.now() - SALE_GRACE_MS,
   });
   const promoApplied = discount.code !== '';
+  const consent = readConsent(body.marketing, event.organizerId || '', event.organizerName || '');
   if (event.priceCurrency === 'GBP') throw new PaymentError('This event is paid by card in pounds. Please choose Card.');
   if (amountUsd <= 0 || amountUsd > 10000) throw new PaymentError('Invalid payment amount.');
   // Same rupee figure the checkout shows and a PKR Stripe charge would take.
@@ -103,6 +108,13 @@ export async function submitEasypaisaOrder(
     row('Phone', phone),
     row('Email', email),
     row('Account email', user.email && user.email.toLowerCase() !== email.toLowerCase() ? user.email : ''),
+    row('Terms accepted', new Date().toISOString()),
+    row(
+      'Marketing consent',
+      consent
+        ? `${[consent.email ? 'email' : '', consent.whatsapp ? `WhatsApp ${consent.phone}` : ''].filter(Boolean).join(' and ')} — ${consent.organizerName} (${consent.version}). Add it to the booking when you issue the ticket.`
+        : '',
+    ),
   ].filter(Boolean).join('');
 
   const html = `

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, MapPin, Clock, Check,
   ShieldCheck, Globe, Calendar, Loader2, Minus, Plus, AlertCircle, Lock,
@@ -18,6 +19,8 @@ import {
 import { GlowField } from './Decor';
 import { tierState, useAvailability } from '../useAvailability';
 import { checkPromoCode } from '../services/organizerToolsService';
+import { MIN_CHARGE_MINOR, USD_RATES } from '../../api/_lib/currencyRates';
+import { consentWording } from '../../api/_lib/consent';
 
 interface CheckoutPageProps {
   event: EventItem;
@@ -79,6 +82,24 @@ export default function CheckoutPage({
   const [epError, setEpError] = useState('');
   const [epResult, setEpResult] = useState<{ orderRef: string; amountPkr: number } | null>(null);
   const [copied, setCopied] = useState<'amount' | 'account' | ''>('');
+
+  // Terms (required) and optional updates from the organiser — unticked
+  // until the buyer chooses; buying a ticket is never consent by itself.
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsError, setTermsError] = useState(false);
+  const [mktEmail, setMktEmail] = useState(false);
+  const [mktWhatsapp, setMktWhatsapp] = useState(false);
+  const [mktPhone, setMktPhone] = useState('');
+  const [mktPhoneError, setMktPhoneError] = useState(false);
+  const organizerName = (event.organizerName || '').trim();
+  const offersConsent = !!event.organizerId && !!organizerName;
+  const consentText = consentWording(organizerName);
+
+  // A code that covers the whole price: tickets are issued without a payment.
+  const [freeSubmitting, setFreeSubmitting] = useState(false);
+  const [freeError, setFreeError] = useState('');
+  const [freeResult, setFreeResult] = useState<{ orderId: string; emailedTo: string } | null>(null);
+  const navigate = useNavigate();
 
   // Promo — appliedPromo is the code that passed the check ('' when none)
   const [promoCode, setPromoCode] = useState('');
@@ -150,6 +171,14 @@ export default function CheckoutPage({
   const discountRate = discount.rate;
   const promoNote = promoPackagesNote(appliedPromo, event, ticketTier) || (appliedPromo ? discount.note : '');
   const totals = computeOrderTotals(unitPrice, ticketCount, discountRate);
+  // Same rounding as the payment server (toChargeAmount): what a card would be charged.
+  const chargeMinor = currency === 'PKR' ? Math.round(totals.total * USD_RATES.PKR) * 100 : Math.round(totals.total * USD_RATES[currency] * 100);
+  const isFree = discount.usesCode && totals.total === 0;
+  const belowMinimum = !isFree && chargeMinor > 0 && chargeMinor < MIN_CHARGE_MINOR[currency];
+  const minimumLabel =
+    currency === 'PKR'
+      ? `Rs ${(MIN_CHARGE_MINOR.PKR / 100).toLocaleString('en-US')}`
+      : `${currency === 'GBP' ? '£' : '$'}${(MIN_CHARGE_MINOR[currency] / 100).toFixed(2)}`;
 
   // Local pricing follows the detected region — same shared rates as the
   // rest of the site, so card prices and checkout totals always match.
@@ -187,11 +216,79 @@ export default function CheckoutPage({
   // entirely on checkout.stripe.com, never inside this site. Stripe then
   // redirects the browser back to /checkout/success, which verifies the
   // payment server-side and writes the booking.
+  /** The marketing ticks as the payment server reads them (consent.ts). */
+  const marketingPayload = () =>
+    offersConsent && (mktEmail || mktWhatsapp) ? { email: mktEmail, whatsapp: mktWhatsapp, phone: mktWhatsapp ? mktPhone.trim() : '' } : undefined;
+
+  /** Name, email, WhatsApp number (if ticked) and the terms box, in that order. */
+  const checkDetails = (): boolean => {
+    const focus = (id: string) => {
+      const el = document.getElementById(id);
+      el?.focus();
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    if (!fullName.trim() || !emailAddress.trim()) {
+      focus('checkout-name-input');
+      return false;
+    }
+    // Same check as the server (api/_lib/consent.ts), which would otherwise
+    // drop the WhatsApp tick without saying so.
+    const waPhone = mktPhone.trim();
+    if (offersConsent && mktWhatsapp && (!/^\+?[\d\s()-]{7,20}$/.test(waPhone) || waPhone.replace(/\D/g, '').length < 7)) {
+      setMktPhoneError(true);
+      focus('checkout-whatsapp-input');
+      return false;
+    }
+    if (!acceptedTerms) {
+      setTermsError(true);
+      focus('checkout-terms');
+      return false;
+    }
+    return true;
+  };
+
+  const handleFreeOrder = async () => {
+    if (!checkDetails()) return;
+    const user = auth.currentUser;
+    if (!user) {
+      setFreeError('You need to be signed in to get tickets. Please log in and try again.');
+      return;
+    }
+    setFreeError('');
+    setFreeSubmitting(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/free-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: event.id,
+          tier: ticketTier,
+          quantity: ticketCount,
+          promoCode: appliedPromo,
+          idToken,
+          fullName: fullName.trim(),
+          email: emailAddress.trim(),
+          acceptedTerms: true,
+          marketing: marketingPayload(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.orderId) throw new Error(data.error || 'Your tickets couldn’t be issued. Please try again.');
+      setFreeResult({ orderId: data.orderId, emailedTo: data.emailedTo || '' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      setFreeError(err?.message || 'Your tickets couldn’t be issued. Please try again.');
+    } finally {
+      setFreeSubmitting(false);
+    }
+  };
+
   const handleStartStripeCheckout = async () => {
-    if (!fullName || !emailAddress) {
-      const nameEl = document.getElementById('checkout-name-input');
-      nameEl?.focus();
-      nameEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!checkDetails()) return;
+    if (belowMinimum) {
+      // The note beside the card button says why; bring it into view.
+      document.getElementById('checkout-minimum-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     const user = auth.currentUser;
@@ -216,6 +313,8 @@ export default function CheckoutPage({
           idToken,
           fullName,
           email: emailAddress.trim(),
+          acceptedTerms: true,
+          marketing: marketingPayload(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -265,10 +364,7 @@ export default function CheckoutPage({
       el?.focus();
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
-    if (!fullName || !emailAddress) {
-      focusField('checkout-name-input');
-      return;
-    }
+    if (!checkDetails()) return;
     if (!phone.trim()) {
       setEpError('Please enter your phone number so we can reach you about this payment.');
       focusField('checkout-phone-input');
@@ -299,6 +395,8 @@ export default function CheckoutPage({
         email: emailAddress,
         phone: phone.trim(),
         screenshot: { type: screenshot.type, data: screenshot.data },
+        acceptedTerms: true,
+        marketing: marketingPayload(),
       });
       setEpResult(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -346,6 +444,47 @@ export default function CheckoutPage({
             className="w-full bg-black text-white py-4 mt-8 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors"
           >
             Back to event
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (freeResult) {
+    return (
+      <div className="jz-page min-h-[70vh] bg-white flex items-center justify-center px-4 sm:px-6 py-16">
+        <div className="max-w-md w-full text-center">
+          <span className="w-14 h-14 rounded-full bg-black mx-auto flex items-center justify-center">
+            <Check className="w-7 h-7 text-[#ffed00]" />
+          </span>
+          <h1 className="font-display font-bold text-3xl mt-6">You’re going!</h1>
+          <p className="text-sm text-[#666] mt-3 leading-relaxed">
+            Your code covered the full price, so there was nothing to pay.{' '}
+            {freeResult.emailedTo ? (
+              <>Your tickets are on their way to <span className="font-bold text-black break-all">{freeResult.emailedTo}</span>.</>
+            ) : (
+              <>We couldn’t email your tickets just now, but they’re saved under My tickets in your account.</>
+            )}
+          </p>
+          <div className="border border-black text-left mt-8 divide-y divide-[#f2f2f2]">
+            {[
+              ['Order', freeResult.orderId],
+              ['Event', event.title],
+              ['Tickets', `${ticketCount} × ${selectedTierName}`],
+              ['Paid', 'Free'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 px-5 py-3.5 text-sm">
+                <span className="text-[#666] shrink-0">{label}</span>
+                <span className="font-bold text-right">{value}</span>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard?tab=passes')}
+            className="w-full bg-black text-white py-4 mt-8 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors"
+          >
+            See my tickets
           </button>
         </div>
       </div>
@@ -473,15 +612,131 @@ export default function CheckoutPage({
                   <p className="text-xs text-[#8a8a8a] mt-2">Tickets are delivered to this address.</p>
                 </div>
               </div>
+
+              {/* Optional, unticked: buying a ticket is never consent by itself. */}
+              {offersConsent && (
+                <fieldset className="mt-8">
+                  <legend className={`${overline} text-[#666] mb-3`}>
+                    Updates from {organizerName} <span className="normal-case tracking-normal font-normal">(optional)</span>
+                  </legend>
+                  <label className="flex items-start gap-3 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={mktEmail}
+                      onChange={(e) => setMktEmail(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-black shrink-0 cursor-pointer"
+                    />
+                    <span className="text-[#444] leading-relaxed">{consentText.email}</span>
+                  </label>
+                  <label className="flex items-start gap-3 text-sm cursor-pointer mt-3">
+                    <input
+                      type="checkbox"
+                      checked={mktWhatsapp}
+                      onChange={(e) => {
+                        setMktWhatsapp(e.target.checked);
+                        if (!e.target.checked) setMktPhoneError(false);
+                      }}
+                      className="mt-0.5 w-4 h-4 accent-black shrink-0 cursor-pointer"
+                    />
+                    <span className="text-[#444] leading-relaxed">{consentText.whatsapp}</span>
+                  </label>
+                  {mktWhatsapp && (
+                    <div className="pl-7 mt-3 max-w-xs">
+                      <label htmlFor="checkout-whatsapp-input" className={`${overline} text-[#666] block mb-2`}>WhatsApp number</label>
+                      <input
+                        id="checkout-whatsapp-input"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={mktPhone}
+                        onChange={(e) => {
+                          setMktPhone(e.target.value);
+                          setMktPhoneError(false);
+                        }}
+                        placeholder="+44 7XXX XXXXXX"
+                        aria-invalid={mktPhoneError}
+                        aria-describedby={mktPhoneError ? 'checkout-whatsapp-error' : undefined}
+                        className="w-full bg-white px-0 py-3 text-base text-black placeholder-[#8a8a8a]"
+                      />
+                      {mktPhoneError && (
+                        <p id="checkout-whatsapp-error" className="text-xs font-bold text-[#be6464] mt-2">
+                          Enter your WhatsApp number with its country code, or untick the box.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-xs text-[#8a8a8a] mt-3 leading-relaxed">
+                    Your tickets don't depend on these. See how your details are used in our{' '}
+                    <a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-black">privacy policy</a>.
+                  </p>
+                </fieldset>
+              )}
+
+              <div className="mt-8">
+                <label className="flex items-start gap-3 text-sm cursor-pointer">
+                  <input
+                    id="checkout-terms"
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setAcceptedTerms(e.target.checked);
+                      if (e.target.checked) setTermsError(false);
+                    }}
+                    aria-invalid={termsError}
+                    aria-describedby={termsError ? 'checkout-terms-error' : undefined}
+                    className="mt-0.5 w-4 h-4 accent-black shrink-0 cursor-pointer"
+                  />
+                  <span className="leading-relaxed">
+                    I accept the{' '}
+                    <a href="/terms-of-use" target="_blank" rel="noopener" className="font-bold underline underline-offset-2 hover:opacity-60">terms of use</a>{' '}
+                    and the{' '}
+                    <a href="/refund-policies" target="_blank" rel="noopener" className="font-bold underline underline-offset-2 hover:opacity-60">refund policy</a>.
+                  </span>
+                </label>
+                {termsError && (
+                  <p id="checkout-terms-error" className="text-xs font-bold text-[#be6464] mt-2 pl-7">
+                    Please tick this box to continue.
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* 2 · Payment */}
             <div className="mt-12" id="payment-system-container">
               <div className="flex items-baseline gap-3 border-b border-black pb-3">
                 <span className="font-display font-bold text-lg">2</span>
-                <h2 className="font-display font-bold text-xl">Payment</h2>
+                <h2 className="font-display font-bold text-xl">{isFree ? 'Confirm' : 'Payment'}</h2>
               </div>
 
+              {isFree ? (
+              <div className="bg-[#f7f7f7] p-6 sm:p-8 mt-8" id="free-order-gate">
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <Check className="w-4 h-4" /> Nothing to pay
+                </h3>
+                <p className="text-xs text-[#666] mt-1">
+                  Your code covers the full price, so no payment is needed. Your tickets are issued straight away and emailed to you.
+                </p>
+
+                {freeError && (
+                  <div className="flex items-start gap-2 bg-white border border-[#be6464] text-[#be6464] text-xs font-bold p-3 mt-5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{freeError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleFreeOrder}
+                  disabled={freeSubmitting}
+                  className="w-full mt-6 bg-black text-white py-4 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-wait"
+                >
+                  {freeSubmitting
+                    ? <><Loader2 className="w-4 h-4 animate-spin" /> Getting your tickets…</>
+                    : <><Check className="w-4 h-4" /> Get free tickets</>}
+                </button>
+              </div>
+              ) : (
+              <>
               {/* Method picker */}
               <div role="radiogroup" aria-label="Payment method" className={`grid grid-cols-1 ${methods.length > 1 ? 'sm:grid-cols-2' : ''} gap-3 mt-8`}>
                 {methods.map(({ id, title, note }) => (
@@ -524,6 +779,15 @@ export default function CheckoutPage({
                   <Lock className="w-5 h-5 text-[#8a8a8a] shrink-0" />
                 </div>
 
+                {belowMinimum && (
+                  <div id="checkout-minimum-note" className="flex items-start gap-2 bg-white border border-[#b45309] text-[#b45309] text-xs font-bold p-3 mt-5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      After the discount your total is below {minimumLabel}, the smallest card payment we can take. Add a ticket or use a different code.
+                    </span>
+                  </div>
+                )}
+
                 {payError && (
                   <div className="flex items-start gap-2 bg-white border border-[#be6464] text-[#be6464] text-xs font-bold p-3 mt-5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -534,7 +798,8 @@ export default function CheckoutPage({
                 <button
                   type="button"
                   onClick={handleStartStripeCheckout}
-                  className="w-full mt-6 bg-black text-white py-4 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2"
+                  disabled={belowMinimum}
+                  className="disabled:opacity-40 disabled:cursor-not-allowed w-full mt-6 bg-black text-white py-4 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2"
                 >
                   <Lock className="w-4 h-4" /> Continue to Stripe — pay {formatMoney(totals.total)}
                 </button>
@@ -691,6 +956,8 @@ export default function CheckoutPage({
                 </p>
               </div>
               )}
+              </>
+              )}
             </div>
           </div>
 
@@ -843,21 +1110,24 @@ export default function CheckoutPage({
                 {/* Primary CTA — the page's single yellow moment */}
                 <button
                   type="button"
-                  onClick={paymentMethod === 'card' ? handleStartStripeCheckout : handleSubmitEasypaisa}
-                  disabled={epSubmitting || preparingShot}
+                  onClick={isFree ? handleFreeOrder : paymentMethod === 'card' ? handleStartStripeCheckout : handleSubmitEasypaisa}
+                  disabled={freeSubmitting || epSubmitting || preparingShot}
                   className="jz-cta w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors disabled:opacity-60 disabled:cursor-wait flex items-center justify-center gap-2"
                 >
-                  <Lock className="w-4 h-4 jz-cta-icon" />
-                  {paymentMethod === 'card' ? 'Continue to secure payment' : epSubmitting ? 'Submitting…' : 'Submit Easypaisa payment'}
+                  {isFree ? <Check className="w-4 h-4 jz-cta-icon" /> : <Lock className="w-4 h-4 jz-cta-icon" />}
+                  {isFree
+                    ? freeSubmitting ? 'Getting your tickets…' : 'Get free tickets'
+                    : paymentMethod === 'card' ? 'Continue to secure payment' : epSubmitting ? 'Submitting…' : 'Submit Easypaisa payment'}
                 </button>
-                {paymentMethod === 'easypaisa' && (
+                {paymentMethod === 'easypaisa' && !isFree && (
                   <p className="text-xs text-[#666] text-center mt-3">
                     Send {easypaisaAmount} to Easypaisa {EASYPAISA_ACCOUNT_DISPLAY}, then submit your screenshot.
                   </p>
                 )}
 
                 <p className="text-xs text-[#8a8a8a] text-center mt-4 leading-relaxed">
-                  Every order is covered by our refund guarantee. By paying you accept the terms of use.
+                  Free cancellation within 24 hours of booking, as set out in our{' '}
+                  <a href="/refund-policies" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-black">refund policy</a>.
                 </p>
               </div>
             </div>

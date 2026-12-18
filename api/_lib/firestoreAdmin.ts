@@ -94,18 +94,23 @@ export async function patchDocument(
 /** Add `by` to a number field of an existing document (atomic). A missing
  *  document is left missing. */
 export async function incrementField(sa: ServiceAccount | null, path: string, field: string, by = 1): Promise<boolean> {
+  return incrementFields(sa, path, { [field]: by });
+}
+
+/** Add to several number fields of an existing document at once (atomic).
+ *  A missing document is left missing (returns false). */
+export async function incrementFields(sa: ServiceAccount | null, path: string, by: Record<string, number>): Promise<boolean> {
+  const fieldTransforms = Object.entries(by)
+    .filter(([, n]) => Number.isInteger(n) && n !== 0)
+    .map(([fieldPath, n]) => ({ fieldPath, increment: { integerValue: String(n) } }));
+  if (!fieldTransforms.length) return true;
   const { docs, auth } = await endpoint(sa);
   const base = docs.replace(/^https?:\/\/[^/]+\/v1\//, '');
   const res = await fetch(`${docs}:commit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: auth },
     body: JSON.stringify({
-      writes: [
-        {
-          transform: { document: `${base}/${path}`, fieldTransforms: [{ fieldPath: field, increment: { integerValue: String(by) } }] },
-          currentDocument: { exists: true },
-        },
-      ],
+      writes: [{ transform: { document: `${base}/${path}`, fieldTransforms }, currentDocument: { exists: true } }],
     }),
   });
   return res.ok;

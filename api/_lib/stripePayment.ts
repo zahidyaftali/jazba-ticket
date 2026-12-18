@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 // The .js extensions are required: Vercel runs these as native ESM.
-import { USD_RATES } from './currencyRates.js';
+import { MIN_CHARGE_MINOR, USD_RATES } from './currencyRates.js';
+import { consentToMetadata, readConsent } from './consent.js';
 import { EMAIL_RE } from './sendEmail.js';
 import { newOrderId } from './orderId.js';
 import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wordpressEvents.js';
@@ -223,6 +224,8 @@ interface EventPricing {
   organizerId?: string;
   /** The currency the event was priced in. 'GBP': charged in GBP to everyone. */
   priceCurrency?: string;
+  /** The name the event is presented under (for checkout's consent wording). */
+  organizerName?: string;
 }
 
 /** Date line for a ticket, e.g. "15 November 2026". */
@@ -351,6 +354,7 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
     capacity: Math.max(0, Math.floor(Number(fsValue(f.capacity)) || 0)),
     organizerId: String(fsValue(f.organizerId) || ''),
     priceCurrency: String(fsValue(f.priceCurrency) || ''),
+    organizerName: String(fsValue(f.organizerName) || '').slice(0, 120),
     title: fsValue(f.title) || 'Event',
     path: `/events/${encodeURIComponent(eventId)}`,
     tiers,
@@ -457,6 +461,10 @@ export interface CreateCheckoutSessionBody {
   fullName?: unknown;
   /** The email typed at checkout — where the e-ticket is sent. */
   email?: unknown;
+  /** The buyer ticked "I accept the terms and refund policy". */
+  acceptedTerms?: unknown;
+  /** Optional marketing consent for the event's organiser (see consent.ts). */
+  marketing?: unknown;
 }
 
 /** Stripe metadata values are capped at 500 characters. */
@@ -483,15 +491,21 @@ export async function createCheckoutSession(
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) throw new PaymentError('Invalid ticket quantity.');
   if (!(currency in USD_RATES)) throw new PaymentError('Unsupported currency.');
   if (!idToken) throw new PaymentError('You must be signed in to pay. Please log in and try again.', 401);
+  if (body.acceptedTerms !== true) throw new PaymentError('Please confirm you accept the terms and refund policy.');
 
   const user = await verifyFirebaseUser(idToken);
   const { event, selected, discount, amountUsd } = await priceOrder({ eventId, tier, quantity, promoCode, idToken });
   const promoApplied = discount.code !== '';
   const salePercent = discount.sale ? `${Math.round(discount.sale * 100)}%` : '';
+  if (amountUsd === 0 && promoApplied) throw new PaymentError('Your code covers the whole price — choose “Get free tickets” instead.');
   if (amountUsd <= 0 || amountUsd > 10000) throw new PaymentError('Invalid payment amount.');
   // An event priced in pounds is charged in pounds, whatever the page sent:
   // a £10 ticket costs exactly £10.
   const chargeCurrency = event.priceCurrency === 'GBP' ? 'GBP' : currency;
+  if (toChargeAmount(amountUsd, chargeCurrency) < MIN_CHARGE_MINOR[chargeCurrency]) {
+    throw new PaymentError('After the discount the total is below the smallest card payment we can take. Add a ticket or use a different code.');
+  }
+  const consent = readConsent(body.marketing, event.organizerId || '', event.organizerName || '');
 
   // The e-ticket goes to the email typed at checkout (it starts out as the
   // login email); the login email gets a copy when the two differ.
@@ -548,6 +562,8 @@ export async function createCheckoutSession(
       event_venue: meta(event.details.venue),
       event_image: meta(event.details.image),
       event_category: meta(event.details.category),
+      terms_accepted_at: new Date().toISOString(),
+      ...consentToMetadata(consent),
     },
   });
 
