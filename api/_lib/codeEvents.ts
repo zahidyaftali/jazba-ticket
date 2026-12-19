@@ -114,3 +114,26 @@ export const RELISTED_EVENTS: { id: string; key: string }[] = [
   // TYOT stays listed, with its sales closed (SALES_CLOSED above).
   { id: 'tyot-ten-years-of-toshi-karachi-2026', key: 'tyot-sales-closed-2026-12-16' },
 ];
+
+/** A Night of Barakah, Birmingham, 31 January 2027 (made in the portal). */
+const NIGHT_OF_BARAKAH = 'wvaF8ukd7xssyPU5ZHCx';
+
+/** Events made on the site whose URL isn't the one from their title. The sync
+ *  saves `slug` on the database copy; links to the `was` ones still open the
+ *  event (and move to the new URL). */
+export const EVENT_SLUGS: { id: string; slug: string; was: string[] }[] = [
+  { id: NIGHT_OF_BARAKAH, slug: 'barakha-birmingham', was: ['a-night-of-barakah'] },
+];
+
+/** The id of the event in EVENT_SLUGS with this URL, now or before; or ''. */
+export function eventIdForSlug(slug: string): string {
+  return EVENT_SLUGS.find((e) => e.slug === slug || e.was.includes(slug))?.id || '';
+}
+
+/** Events whose description is shown formatted: **bold** lines as headings,
+ *  blank lines between paragraphs, line breaks kept. */
+const FORMATTED_DESCRIPTIONS = new Set([NIGHT_OF_BARAKAH]);
+
+export function hasFormattedDescription(eventId: string): boolean {
+  return FORMATTED_DESCRIPTIONS.has(eventId);
+}

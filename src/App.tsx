@@ -50,6 +50,7 @@ import HowItWorks from './components/HowItWorks';
 import { Reveal, TicketDoodles } from './components/Decor';
 import { categories, faqs } from './data';
 import { SEED_LIVE_EVENTS, fixedPrice } from './seedLiveEvents';
+import { eventIdForSlug } from '../api/_lib/codeEvents';
 import { sameOrganizerName } from './organizerLookup';
 import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isListed, isPastEvent, salesClosed, withEventSlugs } from './types';
 import { getEventPreview, getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
@@ -332,7 +333,7 @@ function EventDetailView({
   // Readable slug first; the raw id still resolves so older links
   // (e.g. /events/wp-700, Stripe's cancel link) keep working. Link-only
   // events open here too — they're only left out of the listings.
-  const found = events.find((e) => e.slug === slug) || events.find((e) => e.id === slug);
+  const found = events.find((e) => e.slug === slug) || events.find((e) => e.id === slug || e.id === eventIdForSlug(slug));
 
   // Not on sale: a draft or an event in review, which its organiser and the
   // Jazba team can preview by its id (/events/<id>).
@@ -775,6 +776,7 @@ function AppShell() {
           }
         />
         <Route path="/tyotkarachi" element={<Navigate to="/events/tyotkarachi" replace />} />
+        <Route path="/barakha-birmingham" element={<Navigate to={`/events/barakha-birmingham${location.search}`} replace />} />
         {/* Shaam-e-Jazba was one event for all three cities, now one per city:
             its old links list the three. */}
         <Route path="/events/shaam-e-jazba-mehak-ali" element={<Navigate to="/events?q=Mehak%20Ali" replace />} />

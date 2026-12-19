@@ -1,6 +1,7 @@
 // The .js extension is required: Vercel runs these as native ESM.
 import { FALLBACK_IMAGE, fetchWordPressEventBySlug } from './wordpressEvents.js';
 import { SEED_EVENT_PREVIEWS } from './seedEvents.js';
+import { eventIdForSlug, hasFormattedDescription } from './codeEvents.js';
 
 // ── Link previews for event pages ──────────────────────────────────────────
 // This site is a single-page app: every URL is answered with the same
@@ -99,12 +100,13 @@ async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, '
     if (!doc?.name) continue;
     const id = String(doc.name).split('/').pop() || '';
     const str = (key: string) => String(doc.fields?.[key]?.stringValue ?? '').trim();
-    if (!firestoreSlugs(id, str('title'), str('slug')).includes(slug)) continue;
+    if (id !== eventIdForSlug(slug) && !firestoreSlugs(id, str('title'), str('slug')).includes(slug)) continue;
+    const about = hasFormattedDescription(id) ? str('description').replace(/\*\*/g, '') : str('description');
     // Same fallbacks as normalizeEvent() in src/services/backendService.ts.
     const location = str('location') || [str('venue'), str('city')].filter(Boolean).join(', ');
     return {
       title: str('title') || 'Event',
-      description: describe(str('fullDate') || str('date'), location, str('description')),
+      description: describe(str('fullDate') || str('date'), location, about),
       image: shareImage(str('image') || str('bannerImage')),
     };
   }

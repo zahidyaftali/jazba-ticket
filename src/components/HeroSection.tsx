@@ -5,6 +5,8 @@ import { EventItem, eventFromPrice, eventPath, isPastEvent, salesClosed, tickets
 import { eventCities, eventEndDay, eventSortTime, eventStartDay } from '../eventDates';
 import { categories } from '../data';
 import { useLocalCurrency } from '../currency';
+import { hasFormattedDescription } from '../../api/_lib/codeEvents';
+import { isHeadingLine } from '../descriptionBlocks';
 import { TicketShape } from './Decor';
 
 // ── Home page hero: a slider of the next upcoming events ──────────────────
@@ -33,7 +35,9 @@ const CATEGORY_NAMES = new Map(categories.map((c) => [c.id, c.name]));
 
 /** One or two sentences from the event's description, for the slide. */
 function shortDescription(event: EventItem, max = 170): string {
-  const first = (event.description || '').split(/\n+/).map((s) => s.trim()).find(Boolean) || '';
+  const lines = (event.description || '').split(/\n+/).map((s) => s.trim());
+  // A formatted description opens with a heading: use the text under it.
+  const first = lines.find((s) => s && !(hasFormattedDescription(event.id) && isHeadingLine(s))) || '';
   const text = first.replace(/\s+/g, ' ');
   if (!text) return event.location ? `Live at ${event.location}.` : '';
   if (text.length <= max) return text;

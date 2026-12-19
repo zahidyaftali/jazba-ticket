@@ -48,7 +48,7 @@ function splitFact(runs: TextRun[]): { label: string; value: TextRun[] } {
 
 const isNumeric = (cell: string) => /^[\s\d.,+%£$€-]+$/.test(cell) && /\d/.test(cell);
 
-function Block({ block, lineup }: { key?: React.Key; block: ContentBlock; lineup: React.ReactNode }) {
+export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock; lineup: React.ReactNode }) {
   switch (block.type) {
     case 'paragraph':
       return (
