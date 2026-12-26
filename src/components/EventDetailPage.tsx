@@ -6,7 +6,8 @@ import {
 import { Link } from 'react-router-dom';
 import { Block, ContentSectionView } from './EventContent';
 import { descriptionBlocks } from '../descriptionBlocks';
-import { hasFormattedDescription } from '../../api/_lib/codeEvents';
+import { eventVideo, hasFormattedDescription } from '../../api/_lib/codeEvents';
+import EventVideoSection from './EventVideo';
 import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote, promoTimingReason,
   orderDiscount, salePrice, salePriceLabel, eventFromPrice, salesClosed, ticketsOnSale,
@@ -170,6 +171,7 @@ export default function EventDetailPage({
   const mapUrl = event.venueInfo?.mapUrl?.trim() || '';
   const galleryImages = event.gallery?.length ? event.gallery : [];
   const faqList = (event.faqs || []).map((f, idx) => ({ ...f, id: idx }));
+  const promoVideo = eventVideo(event.id);
 
   // Live Google Map: accepts a Google Maps embed URL, a share/place URL, or a
   // plain venue address. Share URLs are reduced to a clean place query (or
@@ -546,6 +548,8 @@ export default function EventDetailPage({
             )}
 
             {ticketsAfter === -1 && ticketSections}
+            {/* Promo video — reel on phones, landscape on wider screens */}
+            {promoVideo && <EventVideoSection video={promoVideo} title={event.title} />}
             {/* Schedule — only when a running order was added */}
             {agendaSchedule.length > 0 && (
             <section>

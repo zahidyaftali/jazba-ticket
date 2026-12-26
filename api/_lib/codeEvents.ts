@@ -137,3 +137,20 @@ const FORMATTED_DESCRIPTIONS = new Set([NIGHT_OF_BARAKAH]);
 export function hasFormattedDescription(eventId: string): boolean {
   return FORMATTED_DESCRIPTIONS.has(eventId);
 }
+
+/** A promo video on an event's page, as YouTube video ids: `landscape` plays
+ *  on tablets and computers, `vertical` (a Short) on phones. */
+export interface EventVideo {
+  landscape: string;
+  vertical?: string;
+}
+
+// Shaam-e-Jazba promo (youtu.be/bz9MvE9fsBw) and reel (shorts/tCd-YGZXYQU).
+const MEHAK_ALI_VIDEO: EventVideo = { landscape: 'bz9MvE9fsBw', vertical: 'tCd-YGZXYQU' };
+
+const EVENT_VIDEOS = new Map<string, EventVideo>(MEHAK_ALI_DATES.map((d) => [d.id, MEHAK_ALI_VIDEO]));
+
+/** The event's promo video, or null. */
+export function eventVideo(eventId: string): EventVideo | null {
+  return EVENT_VIDEOS.get(eventId) || null;
+}
