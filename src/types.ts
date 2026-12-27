@@ -359,6 +359,14 @@ export const PROMO_CODES = new Map<string, PromoCode>([
     startsAt: '2026-12-18T00:00:00+05:00',
     endsAt: '2026-12-29T00:00:00+05:00',
   }],
+  // NEWYEAR27, the New Year offer: 30% off every package of Shaam-e-Jazba:
+  // Mehak Ali Live in all 3 cities, from now until the end of Fri 1 Jan 2027,
+  // Pakistan time.
+  ['NEWYEAR27', {
+    rate: 0.3,
+    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
+    endsAt: '2027-01-02T00:00:00+05:00',
+  }],
 ]);
 
 /** Events where only codes made for them work: the site-wide codes above

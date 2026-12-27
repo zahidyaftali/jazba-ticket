@@ -6,9 +6,9 @@ import type { EventItem, TicketOption } from '../../src/types';
 
 /** Shaam-e-Jazba: Mehak Ali Live is three events, one per city, each with its
  *  own date and venue and the same banner, packages and offers. The student
- *  code JAZBA20 and the early-bird code EARLYBIRD20 (PROMO_CODES in src/types.ts
- *  and stripePayment.ts) work on
- *  all three. */
+ *  code JAZBA20, the early-bird code EARLYBIRD20 and the New Year code
+ *  NEWYEAR27 (PROMO_CODES in src/types.ts and stripePayment.ts) work on all
+ *  three. */
 const MEHAK_ALI_DATES = [
   { city: 'Karachi', id: 'shaam-e-jazba-mehak-ali-karachi-2027', day: 16, venue: 'Club432, Commercial Lane, Zamzama', short: 'Club432, Zamzama' },
   { city: 'Islamabad', id: 'shaam-e-jazba-mehak-ali-islamabad-2027', day: 23, venue: 'PNCA, F-5/1', short: 'PNCA' },
