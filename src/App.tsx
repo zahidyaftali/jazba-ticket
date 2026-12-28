@@ -390,7 +390,7 @@ function EventDetailView({
       allEvents={listedEvents}
       preview={!!previewEvent}
       onBack={() => navigate('/events')}
-      onBook={(evt, quantity, tier) => navigate('/checkout', { state: { event: evt, quantity, tier } })}
+      onBook={(evt, quantity, tier, promo) => navigate('/checkout', { state: { event: evt, quantity, tier, promo } })}
       onSelectRelatedEvent={(evt) => navigate(eventPath(evt))}
       onRequireLogin={() => navigate('/login')}
     />
@@ -411,7 +411,7 @@ function CheckoutView({
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier } | null;
+  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier; promo?: string } | null;
 
   // Direct links from other sites carry no router state, only the URL:
   // /checkout?event=<slug or id>&qty=1&tier=general
@@ -444,7 +444,7 @@ function CheckoutView({
     return (
       <Navigate
         to="/login"
-        state={{ redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity, tier } }}
+        state={{ redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity, tier, promo: state?.promo } }}
         replace
       />
     );
@@ -455,6 +455,7 @@ function CheckoutView({
       event={event}
       initialQuantity={quantity}
       initialTier={tier}
+      initialPromo={state?.promo}
       onBack={() => navigate(-1)}
     />
   );

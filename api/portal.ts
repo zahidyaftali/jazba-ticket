@@ -4,6 +4,7 @@
 // with ?route=<name>, and the URLs the browser uses stay the same. Each
 // route's own code lives in api/_routes/ (folders starting with _ aren't
 // turned into functions).
+import adminArtistDrafts from './_routes/admin-artist-drafts.js';
 import adminMedia from './_routes/admin-media.js';
 import adminOrders from './_routes/admin-orders.js';
 import adminPayments from './_routes/admin-payments.js';
@@ -23,6 +24,7 @@ import organizerPortal from './_routes/organizer-portal.js';
 import syncCodeEvents from './_routes/sync-code-events.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
+  'admin-artist-drafts': adminArtistDrafts,
   'admin-media': adminMedia,
   'admin-orders': adminOrders,
   'admin-payments': adminPayments,

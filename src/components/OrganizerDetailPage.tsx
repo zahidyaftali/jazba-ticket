@@ -365,7 +365,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
           </div>
 
           {/* RIGHT — contact rail */}
-          <div className="lg:col-span-4 lg:sticky lg:top-20 lg:self-start space-y-6">
+          <div className="lg:col-span-4 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))] lg:self-start space-y-6">
 
             {/* Contact tile — only rows that exist */}
             {(shownOrg.email || shownOrg.phone || webLink(shownOrg.website) || socials.length > 0) && (

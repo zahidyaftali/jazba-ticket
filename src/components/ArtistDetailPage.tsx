@@ -219,7 +219,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
       </section>
 
       {/* ── TABS — white catalogue band (Past shows only when added) ── */}
-      <div className="border-b border-[#f2f2f2] bg-white sticky top-[60px] z-20">
+      <div className="border-b border-[#f2f2f2] bg-white sticky top-[calc(60px+var(--promo-h,0px))] z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 flex">
           {([
             { id: 'about', label: 'About & booking' },

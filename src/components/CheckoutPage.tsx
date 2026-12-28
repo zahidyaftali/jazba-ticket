@@ -27,6 +27,8 @@ interface CheckoutPageProps {
   event: EventItem;
   initialQuantity?: number;
   initialTier?: TicketTier;
+  /** A code applied on the event page; used only if it still works. */
+  initialPromo?: string;
   onBack: () => void;
 }
 
@@ -57,6 +59,7 @@ export default function CheckoutPage({
   event,
   initialQuantity = 1,
   initialTier = 'general',
+  initialPromo = '',
   onBack,
 }: CheckoutPageProps) {
   const [redirecting, setRedirecting] = useState(false);
@@ -103,8 +106,8 @@ export default function CheckoutPage({
   const navigate = useNavigate();
 
   // Promo — appliedPromo is the code that passed the check ('' when none)
-  const [promoCode, setPromoCode] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState('');
+  const [promoCode, setPromoCode] = useState(initialPromo);
+  const [appliedPromo, setAppliedPromo] = useState(() => (findPromo(initialPromo, event.id) ? initialPromo : ''));
   const [promoError, setPromoError] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
 

@@ -12,6 +12,7 @@ import {
   EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote, promoTimingReason,
   orderDiscount, salePrice, salePriceLabel, eventFromPrice, salesClosed, ticketsOnSale,
 } from '../types';
+import { NewYearBox } from './NewYearOffer';
 import { SaleBanner, SaleTag } from './SaleBadge';
 import { motion, AnimatePresence } from 'motion/react';
 import type { OrganizerProfile } from '../services/backendService';
@@ -32,7 +33,8 @@ interface EventDetailPageProps {
   event: EventItem;
   allEvents: EventItem[];
   onBack: () => void;
-  onBook: (event: EventItem, quantity: number, tier: TicketTier) => void;
+  /** promo: the code applied on this page ('' when none), kept at checkout. */
+  onBook: (event: EventItem, quantity: number, tier: TicketTier, promo: string) => void;
   onSelectRelatedEvent: (event: EventItem) => void;
   onRequireLogin: () => void;
   /** A draft or event in review, seen by its organiser or an admin: shown
@@ -267,7 +269,8 @@ export default function EventDetailPage({
   const scrollToTickets = () => {
     const el = ticketsRef.current;
     if (!el) return;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' });
+    const header = document.getElementById('main-navigation-header')?.offsetHeight ?? 60;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - header - 16, behavior: 'smooth' });
   };
 
   // Tours and partner-sold events list each date/city with its prices.
@@ -766,7 +769,7 @@ export default function EventDetailPage({
           </div>
 
           {/* RIGHT — sticky booking rail (or "event ended" notice) */}
-          <div ref={ticketsRef} id="tickets" className="lg:col-span-5 lg:sticky lg:top-20 lg:self-start">
+          <div ref={ticketsRef} id="tickets" className="lg:col-span-5 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))] lg:self-start">
             {eventEnded ? (
             <div className="border border-black p-8">
               <span className={`${overline} bg-black text-white px-3 py-1.5 inline-block`}>Past event</span>
@@ -829,6 +832,15 @@ export default function EventDetailPage({
             <div className="border border-black">
 
               <SaleBanner eventId={event.id} />
+              <NewYearBox
+                eventId={event.id}
+                applied={promoApplied && appliedPromo === 'NEWYEAR27'}
+                onApply={(code) => {
+                  setPromoCode(code);
+                  setAppliedPromo(code);
+                  setPromoError('');
+                }}
+              />
 
               <div className="px-6 py-5 border-b border-[#f2f2f2]">
                 <span className={`${overline} text-[#666]`}>Tickets</span>
@@ -960,7 +972,7 @@ export default function EventDetailPage({
                   </button>
                 ) : (
                   <button
-                    onClick={() => selectedTier && onBook(event, quantity, selectedTier.tier)}
+                    onClick={() => selectedTier && onBook(event, quantity, selectedTier.tier, appliedPromo)}
                     className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2"
                     id="btn-confirm-reserve"
                   >

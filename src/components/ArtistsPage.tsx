@@ -190,7 +190,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
       </section>
 
       {/* ── TOOLBAR — search + view switch ────────────────────── */}
-      <div className="border-b border-[#f2f2f2] sticky top-[60px] bg-white z-20">
+      <div className="border-b border-[#f2f2f2] sticky top-[calc(60px+var(--promo-h,0px))] bg-white z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a]" />

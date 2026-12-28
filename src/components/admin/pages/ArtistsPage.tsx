@@ -7,6 +7,13 @@ import {
   purgeCollection,
   ArtistProfile,
 } from "../../../services/backendService";
+import {
+  ArtistDraft,
+  deleteArtistDraft,
+  fetchArtistDrafts,
+  publishArtistDraft,
+  saveArtistDraft,
+} from "../../../services/artistDraftsService";
 import { SEED_ARTISTS } from "../../../seedArtists";
 import { auth } from "../../../firebase";
 import { useAdmin } from "../AdminContext";
@@ -66,6 +73,7 @@ const BLANK_ARTIST_FORM = {
   pastShows: [] as { title: string; date: string; venue: string }[],
 };
 type ArtistForm = typeof BLANK_ARTIST_FORM;
+const BLANK_CONTACT = { email: "", phone: "", notes: "" };
 
 const CATEGORY_LABELS: Record<string, string> = {
   music: "Music",
@@ -85,7 +93,127 @@ export default function ArtistsPage() {
       </React.Fragment>
     );
   }
+  if (route.sub === "new-draft" || route.sub === "draft") {
+    return (
+      <React.Fragment key={`${route.sub}:${route.id}`}>
+        <DraftLoader draftId={route.sub === "draft" ? route.id : undefined} />
+      </React.Fragment>
+    );
+  }
   return <ArtistsList />;
+}
+
+// ── Drafts (private: kept by the server, never on the site) ───────────────
+
+function DraftLoader({ draftId }: { draftId?: string }) {
+  const { navigate } = useAdmin();
+  const [draft, setDraft] = useState<ArtistDraft | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!draftId) return;
+    fetchArtistDrafts()
+      .then((all) => {
+        const found = all.find((d) => d.id === draftId && !d.publishedAt);
+        if (found) setDraft(found);
+        else setError("This draft could not be found.");
+      })
+      .catch((err) => setError(err.message));
+  }, [draftId]);
+  if (!draftId) return <ArtistEditor asDraft />;
+  if (draft) return <ArtistEditor asDraft draft={draft} />;
+  return (
+    <div className="py-24 text-center">
+      {error ? (
+        <>
+          <p className="font-bold">{error}</p>
+          <button type="button" className={`${btnOutline} mt-4`} onClick={() => navigate("/admin/artists")}>
+            Back to artists
+          </button>
+        </>
+      ) : (
+        <Loader2 className="w-6 h-6 animate-spin mx-auto" />
+      )}
+    </div>
+  );
+}
+
+function DraftsPanel() {
+  const { navigate, notify, fail, reload } = useAdmin();
+  const [drafts, setDrafts] = useState<ArtistDraft[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    fetchArtistDrafts().then(setDrafts).catch((err) => setError(err.message));
+  }, []);
+
+  const run = async (question: string, action: () => Promise<ArtistDraft[]>, done: string) => {
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    try {
+      setDrafts(await action());
+      notify(done);
+      reload();
+    } catch (err: any) {
+      fail(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (error) return <p className="mb-6 bg-[#f7ecec] text-[#7a2f2f] text-sm font-bold px-4 py-3">Drafts: {error}</p>;
+  if (!drafts.length) return null;
+  return (
+    <div className="mb-6">
+      <EditorPanel title="Drafts & contacts" sub="Private to the Jazba team. A draft isn't on the site until you publish it, and contact details never are.">
+        <div className="divide-y divide-[#f2f2f2]">
+          {drafts.map((d) => (
+            <div key={d.id} className="py-3 flex items-center gap-3 flex-wrap">
+              <Avatar src={d.profile.profileImage} name={d.profile.stageName} size={40} />
+              <div className="flex-1 min-w-[220px]">
+                <p className="font-bold flex items-center gap-2">
+                  {d.profile.stageName}
+                  <Badge tone={d.publishedAt ? "positive" : "warning"}>{d.publishedAt ? "Published" : "Draft"}</Badge>
+                </p>
+                <p className="text-[11px] text-[#666]">{[d.contact.email, d.contact.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
+                {d.contact.notes && <p className="text-[11px] text-[#8a8a8a] whitespace-pre-line">{d.contact.notes}</p>}
+              </div>
+              {!d.publishedAt && (
+                <>
+                  <button type="button" className={btnOutline} disabled={busy} onClick={() => navigate(`/admin/artists/draft/${d.id}`)}>
+                    <Edit3 className="w-4 h-4" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={btnDark}
+                    disabled={busy}
+                    onClick={() =>
+                      run(`Publish ${d.profile.stageName}? The profile goes on the public Artists page. Contact details stay private.`, () => publishArtistDraft(d.id), `${d.profile.stageName} is published.`)
+                    }
+                  >
+                    Publish
+                  </button>
+                </>
+              )}
+              <IconButton
+                title={d.publishedAt ? "Delete contact record" : "Delete draft"}
+                danger
+                onClick={() =>
+                  !busy &&
+                  run(
+                    d.publishedAt ? "Delete these contact details? The published artist stays." : "Delete this draft? This cannot be undone.",
+                    () => deleteArtistDraft(d.id),
+                    "Deleted.",
+                  )
+                }
+              >
+                <Trash2 className="w-4 h-4" />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+      </EditorPanel>
+    </div>
+  );
 }
 
 // ── List ───────────────────────────────────────────────────────────────────
@@ -308,12 +436,17 @@ Type DELETE to confirm.`);
               {importingRoster ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />}
               {importingRoster ? "Importing…" : `Import roster (${SEED_ARTISTS.length})`}
             </button>
+            <button type="button" onClick={() => navigate("/admin/artists/new-draft")} className={btnOutline} title="Private until you publish it">
+              <PlusCircle className="w-4 h-4" /> Add draft
+            </button>
             <button type="button" onClick={() => navigate("/admin/artists/new")} className={btnPrimary}>
               <PlusCircle className="w-4 h-4" /> Add artist
             </button>
           </>
         }
       />
+
+      <DraftsPanel />
 
       <div className="bg-white border border-[#e4e4e4]">
         <FilterTabs
@@ -565,9 +698,11 @@ Type DELETE to confirm.`);
 
 // ── Editor ─────────────────────────────────────────────────────────────────
 
-function ArtistEditor({ artistId }: { artistId?: string }) {
+function ArtistEditor({ artistId, asDraft = false, draft }: { artistId?: string; asDraft?: boolean; draft?: ArtistDraft }) {
   const { data, loading, navigate, notify, fail, reload } = useAdmin();
-  const editing = data.artists.find((a) => a.id === artistId);
+  const editing: Partial<ArtistProfile> | undefined = draft ? draft.profile : data.artists.find((a) => a.id === artistId);
+  const sourceId = draft?.id || artistId;
+  const [contact, setContact] = useState(draft?.contact || BLANK_CONTACT);
   const [artistForm, setArtistForm] = useState<ArtistForm>(BLANK_ARTIST_FORM);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [genreInput, setGenreInput] = useState("");
@@ -575,7 +710,7 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
-    if (!artistId || !editing || loadedId === artistId) return;
+    if (!sourceId || !editing || loadedId === sourceId) return;
     const artist = editing;
     setArtistForm({
       stageName: artist.stageName || "",
@@ -601,8 +736,8 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
       totalAudience: artist.totalAudience || "",
       pastShows: artist.pastShows || [],
     });
-    setLoadedId(artistId);
-  }, [artistId, editing, loadedId]);
+    setLoadedId(sourceId);
+  }, [sourceId, editing, loadedId]);
 
   if (artistId && !editing) {
     return (
@@ -677,7 +812,10 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
 
     setSaving(true);
     try {
-      if (artistId) {
+      if (asDraft) {
+        await saveArtistDraft({ id: draft?.id, profile: payload, contact });
+        notify("Draft saved. It isn't on the site.");
+      } else if (artistId) {
         await updateArtistProfile(artistId, payload);
         notify("Artist profile updated successfully.");
       } else {
@@ -686,7 +824,12 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
       }
       reload();
       navigate("/admin/artists");
-    } catch {
+    } catch (err: any) {
+      if (asDraft) {
+        setFormError(err.message);
+        fail("Failed to save the draft.");
+        return;
+      }
       setFormError("Failed to save artist profile. Make sure updated Firestore rules have been deployed.");
       fail("Failed to save artist profile.");
     } finally {
@@ -699,11 +842,11 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
   return (
     <div className="space-y-6 text-left">
       <EditorHeader
-        crumb={artistId ? "Artists · Edit profile" : "Artists · Add new"}
+        crumb={asDraft ? "Artists · Draft (not public)" : artistId ? "Artists · Edit profile" : "Artists · Add new"}
         title={artistForm.stageName || "New artist"}
         onBack={() => navigate("/admin/artists")}
         formId="admin-artist-form"
-        saveLabel={artistId ? "Save changes" : "Create artist"}
+        saveLabel={asDraft ? "Save draft" : artistId ? "Save changes" : "Create artist"}
         saving={saving}
       />
       {formError && <div className="bg-[#f7ecec] text-[#7a2f2f] text-sm font-bold px-4 py-3">{formError}</div>}
@@ -711,6 +854,21 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
       <form id="admin-artist-form" onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start text-sm">
         {/* ── MAIN COLUMN — artist profile ────────────────── */}
         <div className="xl:col-span-2 space-y-6">
+          {asDraft && (
+            <EditorPanel title="Contact details (private)" sub="Only the Jazba team sees these, also after the artist is published.">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Email">
+                  <input type="email" className={inputCls} value={contact.email} onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))} />
+                </Field>
+                <Field label="Phone">
+                  <input className={inputCls} value={contact.phone} onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))} />
+                </Field>
+              </div>
+              <Field label="Notes" hint="Fee range, insurance, what's still to agree…">
+                <textarea className={`${inputCls} h-24`} value={contact.notes} onChange={(e) => setContact((c) => ({ ...c, notes: e.target.value }))} />
+              </Field>
+            </EditorPanel>
+          )}
           <EditorPanel title="Artist identity" sub="Name, imagery, genres and story shown on the artist page.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Stage name">
@@ -901,7 +1059,7 @@ function ArtistEditor({ artistId }: { artistId?: string }) {
           </EditorPanel>
 
           <button type="submit" disabled={saving} className={`${btnPrimary} w-full py-3.5 text-sm`}>
-            {saving ? "Saving…" : artistId ? "Save changes" : "Create artist"}
+            {saving ? "Saving…" : asDraft ? "Save draft" : artistId ? "Save changes" : "Create artist"}
           </button>
           {artistId && (
             <a href={`/artists/${encodeURIComponent(artistId)}`} target="_blank" rel="noopener noreferrer" className={`${btnOutline} w-full`}>

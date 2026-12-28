@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Ticket, Menu, X, ChevronRight, LayoutDashboard, Settings, LogOut } from 'lucide-react';
+import { NewYearBar } from './NewYearOffer';
 import mainLogo from '../../assets/images/Main Logo.png';
 
 interface NavbarProps {
@@ -69,6 +70,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-[#f2f2f2]" id="main-navigation-header">
+      <NewYearBar />
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 h-[60px] flex items-center justify-between gap-6">
 
         {/* LOGO — flat yellow mark + wordmark */}
@@ -211,7 +213,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
 
       {/* MOBILE DRAWER */}
       {isOpen && (
-        <div className="md:hidden absolute top-full left-0 right-0 bg-white border-b border-black max-h-[calc(100vh-60px)] overflow-y-auto" id="mobile-navbar-drawer">
+        <div className="md:hidden absolute top-full left-0 right-0 bg-white border-b border-black max-h-[calc(100vh-60px-var(--promo-h,0px))] overflow-y-auto" id="mobile-navbar-drawer">
           <div className="border-t border-[#f2f2f2]">
             {NAV_LINKS.map((link) => (
               <button

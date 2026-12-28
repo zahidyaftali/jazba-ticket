@@ -683,7 +683,7 @@ export default function UserDashboardPage({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* SIDEBAR NAV */}
-          <aside className="lg:col-span-3 lg:sticky lg:top-20">
+          <aside className="lg:col-span-3 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))]">
             <nav className="border border-[#e4e4e4]">
               {navItems
                 .filter((n) => n.show)
