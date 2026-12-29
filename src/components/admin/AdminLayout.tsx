@@ -26,8 +26,8 @@ import {
 } from "lucide-react";
 import brandMark from "../../../assets/images/Favicon.png";
 import { countOpenRequests } from "../../services/adminOrdersService";
-import { DISPLAY_CURRENCIES, useAdmin } from "./AdminContext";
-import { Avatar, overline } from "./ui";
+import { useAdmin } from "./AdminContext";
+import { Avatar, CurrencyTabs, overline } from "./ui";
 
 interface NavPage {
   label: string;
@@ -96,7 +96,7 @@ const SUB_TITLES: Record<string, string> = {
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, canOpen } =
+  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, canOpen, currency, setCurrency } =
     useAdmin();
   const [pinned, setCollapsed] = useState(readCollapsedPref);
   // Editing an event has its own steps on the left: the menu makes room for
@@ -452,7 +452,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            <CurrencySwitch />
+            <CurrencyTabs value={currency} onChange={setCurrency} />
             <button
               type="button"
               onClick={() => reload()}
@@ -627,37 +627,6 @@ function AccountMenu({
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** GBP / USD / PKR — every amount in the portal is shown in the one picked.
- *  Converted at the checkout's fixed rates; nothing stored changes. */
-function CurrencySwitch() {
-  const { currency, setCurrency } = useAdmin();
-  const names: Record<string, string> = { GBP: "pounds", USD: "US dollars", PKR: "Pakistani rupees" };
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Show amounts in"
-      title="Amounts are converted at the checkout's rates: $1 = £0.78 = PKR 280"
-      className="flex border border-[#d9d9d9] shrink-0"
-    >
-      {DISPLAY_CURRENCIES.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={currency === c}
-          onClick={() => setCurrency(c)}
-          title={`Show every amount in ${names[c]}`}
-          className={`h-8 px-2 sm:px-2.5 text-xs font-bold cursor-pointer transition-colors ${
-            currency === c ? "bg-black text-white" : "bg-white text-[#555] hover:text-black hover:bg-[#f2f2f2]"
-          }`}
-        >
-          {c}
-        </button>
-      ))}
     </div>
   );
 }

@@ -49,6 +49,8 @@ export function toUsd(amount: number, currency: string): number {
   return (Number(amount) || 0) / (RATES[currency] ?? 1);
 }
 
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
 /** An amount in one currency → another, at the same fixed rates. */
 export function convertMoney(amount: number, from: string, to: string): number {
   const v = Number(amount) || 0;
@@ -995,6 +997,36 @@ export function DateBlock({ timestamp }: { timestamp: number | null }) {
       <span className="block text-xs font-bold uppercase text-[#555]">{d ? d.toLocaleDateString("en-GB", { month: "short" }) : "Date"}</span>
       <span className="block text-xl font-bold leading-tight">{d ? d.getDate() : "TBA"}</span>
       {d && d.getFullYear() !== new Date().getFullYear() && <span className="block text-xs text-[#6b6b6b]">{d.getFullYear()}</span>}
+    </div>
+  );
+}
+
+/** GBP / USD / PKR: every amount in the portal is shown in the one picked.
+ *  Converted at the checkout's fixed rates; nothing stored changes. */
+export function CurrencyTabs({ value, onChange }: { value: string; onChange: (c: "GBP" | "USD" | "PKR") => void }) {
+  const names: Record<string, string> = { GBP: "pounds", USD: "US dollars", PKR: "Pakistani rupees" };
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Show amounts in"
+      title="Amounts are converted at the checkout's rates: $1 = £0.78 = PKR 280"
+      className="flex border border-[#d9d9d9] shrink-0"
+    >
+      {(["GBP", "USD", "PKR"] as const).map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={value === c}
+          onClick={() => onChange(c)}
+          title={`Show every amount in ${names[c]}`}
+          className={`h-8 px-2 sm:px-2.5 text-xs font-bold cursor-pointer transition-colors ${
+            value === c ? "bg-black text-white" : "bg-white text-[#555] hover:text-black hover:bg-[#f2f2f2]"
+          }`}
+        >
+          {c}
+        </button>
+      ))}
     </div>
   );
 }

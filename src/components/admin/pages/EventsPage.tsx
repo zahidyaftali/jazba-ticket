@@ -28,7 +28,7 @@ import {
   savedPackages,
   type PackageRow,
 } from "./EventPackages";
-import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, StepRail, StepTitle, editInput } from "./eventEditorUi";
+import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, SaveBar, StepRail, StepTitle, editInput, useUnsavedWarning } from "./eventEditorUi";
 import { EventPromoCodesPanel } from "./EventPromoCodes";
 import EventsListPage from "./EventsListPage";
 import ManageEventPage from "./ManageEventPage";
@@ -892,37 +892,21 @@ function EventEditor({ eventId }: { eventId?: string }) {
         </form>
       </div>
 
-      {/* ── Save bar ── */}
-      <div className="sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mb-6 lg:-mb-8 bg-white border-t border-[#d9d9d9] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
-        <span role="status" className="text-[13px] font-bold flex items-center gap-2 min-w-0">
-          {isDirty ? <><span className="w-2 h-2 rounded-full bg-[#e0952b] shrink-0" /> Unsaved changes</> : eventId ? <><Check className="w-4 h-4 shrink-0 text-[#2f5d1f]" /> <span className="text-[#666]">All changes saved</span></> : null}
-        </span>
-        <div className="flex items-center gap-2 sm:gap-3">
-          {isLive ? (
-            <>
-              {stepAfter && <span className="hidden sm:block"><button type="button" onClick={() => setStep(stepAfter.id)} className={`${btnOutline} h-11 !text-sm`}>Next: {stepAfter.label}</button></span>}
-              <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save changes"}</button>
-            </>
-          ) : step === "publish" ? (
-            <>
-              <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnOutline} h-11 !text-sm`}>{eventForm.status === "draft" ? "Save draft" : "Save"}</button>
-              <button type="button" disabled={saving || checks.some((c) => c.blocking)} onClick={() => void save(undefined, "published")} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Publish now"}</button>
-            </>
-          ) : (
-            <button type="button" disabled={saving} onClick={() => void save(stepAfter?.id)} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save and continue"}</button>
-          )}
-        </div>
-      </div>
+      <SaveBar dirty={isDirty} saved={!!eventId}>
+        {isLive ? (
+          <>
+            {stepAfter && <span className="hidden sm:block"><button type="button" onClick={() => setStep(stepAfter.id)} className={`${btnOutline} h-11 !text-sm`}>Next: {stepAfter.label}</button></span>}
+            <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save changes"}</button>
+          </>
+        ) : step === "publish" ? (
+          <>
+            <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnOutline} h-11 !text-sm`}>{eventForm.status === "draft" ? "Save draft" : "Save"}</button>
+            <button type="button" disabled={saving || checks.some((c) => c.blocking)} onClick={() => void save(undefined, "published")} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Publish now"}</button>
+          </>
+        ) : (
+          <button type="button" disabled={saving} onClick={() => void save(stepAfter?.id)} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save and continue"}</button>
+        )}
+      </SaveBar>
     </div>
   );
-}
-
-/** Asks before the tab is closed with unsaved changes. */
-function useUnsavedWarning(on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [on]);
 }

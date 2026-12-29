@@ -1,203 +1,148 @@
 import React from "react";
-import { AlertTriangle, ArrowRight, CalendarPlus, Check, Clock, Heart, Plus, ShoppingBag, Ticket, Wallet } from "lucide-react";
-import { Badge, DataTable, EmptyState, PageHeader, Panel, StatTile, StatusBadge, btnPrimary, fmtDateTime, tdCls, thCls } from "../../admin/ui";
+import { ArrowRight, BellRing, CalendarPlus, Check, CheckCircle2, ChevronRight, Eye, FileEdit, PlusCircle, ScanLine, TriangleAlert } from "lucide-react";
+import type { EventItem } from "../../../types";
+import { DateBlock, EmptyState, Panel, SoldBar, StatTile, btnOutline, btnPrimary, plural } from "../../admin/ui";
+import { ticketLimit } from "../../admin/pages/EventPackages";
+import SalesTrend from "../../admin/pages/SalesTrend";
 import { useOrg } from "../OrganizerContext";
-import { CurrencyPicker, ORG_EVENT_STATUS, SoldBar, eventDateText, useMoney } from "../orgUi";
+import { eventInfoOf, phaseOf, useMoney } from "../orgUi";
+import { useSalePoints } from "../orgStats";
+import { RecentOrders } from "./OrgManageEventPage";
 
+const DAY = 86_400_000;
+const NO_ORDERS: never[] = [];
+const enc = encodeURIComponent;
+
+/** Home: what needs doing, what's coming up, and how sales are going. */
 export default function OrgDashboardPage() {
-  const { org, me, events, eventsLoading, report, reportError, reportLoading, navigate, priv } = useOrg();
+  const { org, me, events: all, eventsLoading, report, reportError, reportLoading, navigate, priv, currency } = useOrg();
   const show = useMoney();
-  const statsFor = (id: string) => report?.events.find((e) => e.id === id);
-  const declined = events.filter((e) => e.status === "draft" && e.reviewNote);
-  const inReview = events.filter((e) => e.status === "pending");
+  const orders = report?.orders || NO_ORDERS;
+  const points = useSalePoints(orders);
   const t = report?.totals;
   const firstName = (org.contactName || me?.name || "").split(" ")[0];
+  const statsFor = (id: string) => report?.events.find((e) => e.id === id);
+
+  const events = all.map((e) => ({ e, info: eventInfoOf(e), phase: phaseOf(e).id }));
+  const upcoming = events.filter((x) => x.phase === "live").sort((a, b) => (a.info.timestamp ?? Infinity) - (b.info.timestamp ?? Infinity) || 0);
+  const soon = upcoming.filter((x) => x.info.timestamp && x.info.timestamp < Date.now() + 7 * DAY);
+  const declined = events.filter((x) => x.phase === "draft" && x.e.reviewNote);
+  const drafts = events.filter((x) => x.phase === "draft" && !x.e.reviewNote);
+  const inReview = events.filter((x) => x.phase === "review").length;
+  const linkOnly = upcoming.filter((x) => x.e.visibility === "link");
+  const waiting = (report?.waitlist || []).filter((w) => w.status !== "notified").length;
+
+  const todo: { icon: React.ElementType; title: string; note: string; to: string }[] = [
+    ...declined.map((x) => ({ icon: TriangleAlert, title: `Changes needed: ${x.e.title}`, note: String(x.e.reviewNote), to: `/organizer/events/edit/${enc(x.e.id)}` })),
+    ...soon.map((x) => ({ icon: ScanLine, title: `Get ready for ${x.e.title}`, note: `${[x.info.date, x.info.time].filter(Boolean).join(", ")}. Check the guest list and the scanner.`, to: `/organizer/events/view/${enc(x.e.id)}?tab=attendees` })),
+    ...linkOnly.map((x) => ({ icon: Eye, title: `Make ${x.e.title} public`, note: "Only people with the link can find it now.", to: `/organizer/events/view/${enc(x.e.id)}` })),
+    ...(waiting ? [{ icon: BellRing, title: "Answer the waitlist", note: `${waiting} ${waiting === 1 ? "person is" : "people are"} waiting for tickets.`, to: "/organizer/waitlist" }] : []),
+    ...(drafts.length ? [{ icon: FileEdit, title: `Finish ${plural(drafts.length, "draft event")}`, note: "Send it for review to go on sale.", to: drafts.length === 1 ? `/organizer/events/edit/${enc(drafts[0].e.id)}` : "/organizer/events?status=draft" }] : []),
+  ];
+  const link = "text-[13px] font-bold underline underline-offset-4 cursor-pointer shrink-0";
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={firstName ? `Welcome, ${firstName}` : "Welcome"}
-        sub={`${org.companyName} · organiser dashboard`}
-        actions={
-          <>
-            <CurrencyPicker />
-            <button type="button" className={btnPrimary} onClick={() => navigate("/organizer/events/new")}>
-              <Plus className="w-4 h-4" /> Create event
-            </button>
-          </>
-        }
-      />
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+        <div className="min-w-0">
+          <h1 className="font-display font-bold text-[32px] sm:text-[44px] leading-[1.05]">{firstName ? `Hello, ${firstName}` : "Hello"}</h1>
+          <p className="text-[15px] text-[#555] mt-2">{org.companyName}</p>
+        </div>
+        <button type="button" className={`${btnPrimary} h-12 px-5 !text-sm self-start md:self-auto`} onClick={() => navigate("/organizer/events/new")}>
+          <PlusCircle className="w-4 h-4" /> Create event
+        </button>
+      </div>
 
-      {declined.map((e) => (
-        <div key={e.id} className="bg-[#fff8c2] border border-[#e6d200] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3 text-sm">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <div>
-              <p className="font-bold">Changes requested: {e.title}</p>
-              <p className="text-black/75 mt-0.5">{e.reviewNote}</p>
-            </div>
-          </div>
-          <button type="button" className={`${btnPrimary} !bg-black !text-white`} onClick={() => navigate(`/organizer/events/edit/${encodeURIComponent(e.id)}`)}>
-            Edit event
-          </button>
-        </div>
-      ))}
-      {inReview.length > 0 && (
-        <div className="bg-white border border-[#e4e4e4] p-4 flex items-center gap-3 text-sm">
-          <Clock className="w-5 h-5 shrink-0" />
-          <span>
-            <span className="font-bold">
-              {inReview.length} event{inReview.length === 1 ? " is" : "s are"} waiting for review.
-            </span>{" "}
-            We’ll email you as soon as {inReview.length === 1 ? "it’s" : "they’re"} live.
-          </span>
-        </div>
+      {/* Once the events are in, so nothing done already shows as still to do. */}
+      {!(eventsLoading && !all.length) && (
+        <SetupChecklist
+          steps={[
+            { done: !!org.logoUrl && String(org.description || "").length > 20, label: "Add your logo and a short story", to: "/organizer/profile" },
+            { done: all.length > 0, label: "Create your first event", to: "/organizer/events/new" },
+            { done: all.some((e) => e.status === "published" || e.everPublished), label: "Get an event approved and on sale", to: "/organizer/events" },
+            { done: !!priv?.payout?.accountName, label: "Add your payout details", to: "/organizer/payouts" },
+            { done: false, optional: true, label: "Set up door scanning for your team", to: "/organizer/door-staff" },
+          ]}
+          onGo={navigate}
+        />
       )}
 
-      <SetupChecklist
-        steps={[
-          { done: !!org.logoUrl && String(org.description || "").length > 20, label: "Add your logo and a short story", to: "/organizer/profile" },
-          { done: events.length > 0, label: "Create your first event", to: "/organizer/events/new" },
-          { done: events.some((e) => e.status === "published"), label: "Get an event approved and on sale", to: "/organizer/events" },
-          { done: !!priv?.payout?.accountName, label: "Add your payout details", to: "/organizer/payouts" },
-          { done: false, optional: true, label: "Set up door scanning for your team", to: "/organizer/door-staff" },
-        ]}
-        onGo={navigate}
-      />
-
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatTile
-          dark
-          label="Ticket sales so far"
-          icon={Wallet}
-          value={t ? show(t.revenueUsd) : "—"}
-          sub={t ? (t.revenueUsd > 0 ? "Paid orders, before the Jazba fee" : `No sales yet · ${t.liveEvents} event${t.liveEvents === 1 ? "" : "s"} on sale`) : undefined}
-        />
-        <StatTile label="Tickets sold" icon={Ticket} value={t ? t.ticketsSold.toLocaleString() : "—"} sub={t ? `${t.checkedIn} checked in` : undefined} />
-        <StatTile label="Orders" icon={ShoppingBag} value={t ? t.orders.toLocaleString() : "—"} onClick={() => navigate("/organizer/orders")} />
-        <StatTile label="Followers" icon={Heart} value={t ? t.followers.toLocaleString() : "—"} sub="People following your page" />
-      </div>
-      {reportError && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{reportError}</p>}
-
-      <Panel
-        title="Your events"
-        sub="Sales update as orders come in."
-        action={
-          events.length > 0 && (
-            <button type="button" className="text-xs font-bold flex items-center gap-1 hover:underline cursor-pointer" onClick={() => navigate("/organizer/events")}>
-              All events <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )
-        }
-        bodyClassName=""
-      >
-        {events.length === 0 && eventsLoading ? (
-          <p className="px-5 py-14 text-sm text-[#8a8a8a] text-center">Loading your events…</p>
-        ) : events.length === 0 ? (
-          <div className="py-14 px-4">
-            <EmptyState
-              icon={CalendarPlus}
-              title="Create your first event"
-              sub="Add the details, set your ticket prices and submit it — our team reviews it and puts it on sale."
-              action={
-                <button type="button" className={btnPrimary} onClick={() => navigate("/organizer/events/new")}>
-                  <Plus className="w-4 h-4" /> Create event
-                </button>
-              }
-            />
-          </div>
-        ) : (
-          <DataTable
-            head={
-              <>
-                <th className={thCls}>Event</th>
-                <th className={thCls}>Status</th>
-                <th className={thCls}>Sold</th>
-                <th className={`${thCls} text-right`}>Sales</th>
-              </>
-            }
-          >
-            {[...events]
-              .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))
-              .slice(0, 8)
-              .map((e) => {
-                const s = statsFor(e.id);
-                return (
-                  <tr key={e.id} className="hover:bg-[#fafafa] cursor-pointer" onClick={() => navigate(`/organizer/events/view/${encodeURIComponent(e.id)}`)}>
-                    <td className={tdCls}>
-                      <div className="flex items-center gap-3 min-w-[220px]">
-                        <img src={e.image || e.bannerImage} alt="" className="w-14 h-10 object-cover bg-[#f2f2f2] shrink-0" referrerPolicy="no-referrer" />
-                        <div className="min-w-0">
-                          <p className="font-bold truncate max-w-[260px]">{e.title}</p>
-                          <p className="text-[11px] text-[#8a8a8a]">{eventDateText(e)}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className={tdCls}>
-                      <StatusBadge map={ORG_EVENT_STATUS} value={e.status} />
-                    </td>
-                    <td className={tdCls}>
-                      <SoldBar sold={s?.ticketsSold || 0} capacity={Number(e.capacity) || 0} />
-                    </td>
-                    <td className={`${tdCls} text-right font-bold whitespace-nowrap`}>{reportLoading && !s ? "…" : show(s?.revenueUsd || 0)}</td>
-                  </tr>
-                );
-              })}
-          </DataTable>
-        )}
-      </Panel>
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <Panel
-          className="xl:col-span-2"
-          title="Latest orders"
-          action={
-            <button type="button" className="text-xs font-bold flex items-center gap-1 hover:underline cursor-pointer" onClick={() => navigate("/organizer/orders")}>
-              All orders <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          }
-          bodyClassName=""
-        >
-          {(report?.orders || []).length === 0 ? (
-            <p className="px-5 py-10 text-sm text-[#8a8a8a] text-center">{reportLoading ? "Loading…" : "No orders yet — they’ll show here as soon as tickets sell."}</p>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <Panel title="To do" bodyClassName="">
+          {todo.length === 0 ? (
+            <p className="flex items-center gap-3 px-5 py-8 text-[15px]"><CheckCircle2 className="w-5 h-5 text-[#3f7a26] shrink-0" /> You’re all caught up.</p>
           ) : (
-            <ul className="divide-y divide-[#f2f2f2]">
-              {report!.orders.slice(0, 6).map((o) => (
-                <li key={o.id} className="px-5 py-3 flex items-center justify-between gap-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="font-bold truncate">{o.buyerName || o.buyerEmail || "Guest"}</p>
-                    <p className="text-[11px] text-[#8a8a8a] truncate">
-                      {o.quantity} × {o.tierName} · {o.eventTitle} · {fmtDateTime(o.createdAt)}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-bold">{show(o.amountUsd)}</p>
-                    {o.status !== "paid" && <Badge tone={o.status === "cancelled" ? "negative" : "warning"}>{o.status}</Badge>}
-                  </div>
+            <ul className="divide-y divide-[#ececec]">
+              {todo.map((x) => (
+                <li key={x.title + x.to}>
+                  <button type="button" onClick={() => navigate(x.to)} className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-[#fafafa] cursor-pointer">
+                    <span className="w-10 h-10 bg-[#ffed00] flex items-center justify-center shrink-0"><x.icon className="w-5 h-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold text-[15px]">{x.title}</span>
+                      <span className="block text-[13px] text-[#555] mt-0.5 line-clamp-2">{x.note}</span>
+                    </span>
+                    <ChevronRight className="w-5 h-5 shrink-0" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {inReview > 0 && <p className="px-5 py-4 border-t border-[#ececec] text-[13px] text-[#555]">{plural(inReview, "event")} with the Jazba team for review. We’ll email you.</p>}
+        </Panel>
+
+        <Panel title="Upcoming events" bodyClassName="" action={all.length > 0 ? <button type="button" onClick={() => navigate("/organizer/events")} className={link}>All events</button> : undefined}>
+          {upcoming.length === 0 ? (
+            all.length || eventsLoading ? (
+              <p className="px-5 py-8 text-[15px]">{eventsLoading ? "Loading your events…" : "Nothing on sale right now."}</p>
+            ) : (
+              <div className="py-10 px-4">
+                <EmptyState
+                  icon={CalendarPlus}
+                  title="Create your first event"
+                  sub="Add the details and your tickets, then send it. Our team checks it and puts it on sale."
+                  action={<button type="button" className={btnOutline} onClick={() => navigate("/organizer/events/new")}>Create event</button>}
+                />
+              </div>
+            )
+          ) : (
+            <ul className="divide-y divide-[#ececec]">
+              {upcoming.slice(0, 5).map(({ e, info }) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => navigate(`/organizer/events/view/${enc(e.id)}`)} className="w-full flex items-center gap-4 px-4 py-3.5 text-left hover:bg-[#fafafa] cursor-pointer text-sm">
+                    <DateBlock timestamp={info.timestamp} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold text-[15px] line-clamp-2">{e.title}</span>
+                      <span className="block text-[13px] text-[#555] truncate">{info.venue || "No venue yet"}</span>
+                    </span>
+                    <span className="shrink-0 w-24"><SoldBar sold={statsFor(e.id)?.ticketsSold || 0} limit={ticketLimit(e as EventItem)} /><span className="block text-[13px] text-[#555] mt-0.5">sold</span></span>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
         </Panel>
-        <Panel title="How you get paid">
-          <div className="text-sm text-[#444] space-y-3 leading-relaxed">
-            <p>Buyers pay Jazba Tickets securely by card (Stripe) or Easypaisa. You never handle card details.</p>
-            <p>After your event, the Jazba team settles your ticket earnings with you directly, as agreed when you were approved.</p>
-            <p>
-              <button type="button" className="font-bold underline cursor-pointer" onClick={() => navigate("/organizer/payouts")}>
-                See your earnings and payouts
-              </button>
-            </p>
-            <p>
-              Questions about a payout? Email <a className="font-bold underline" href="mailto:info@jazbatickets.com">info@jazbatickets.com</a>.
-            </p>
-          </div>
-        </Panel>
       </div>
+
+      {reportError && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{reportError}</p>}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatTile dark label="Ticket sales" value={t ? show(t.revenueUsd) : reportLoading ? "…" : "—"} sub="Paid orders, before the Jazba fee" onClick={() => navigate("/organizer/payouts")} />
+        <StatTile label="Tickets sold" value={t ? t.ticketsSold.toLocaleString() : reportLoading ? "…" : "—"} sub={t ? `${t.checkedIn.toLocaleString()} checked in` : undefined} onClick={() => navigate("/organizer/reports")} />
+        <StatTile label="Followers" value={t ? t.followers.toLocaleString() : reportLoading ? "…" : "—"} sub="People following your page" />
+      </div>
+
+      <SalesTrend points={points} currency={currency} note="Paid and free orders, less refunds." />
+
+      <Panel title="Recent orders" bodyClassName="" action={orders.length > 0 ? <button type="button" onClick={() => navigate("/organizer/orders")} className={link}>All orders</button> : undefined}>
+        <RecentOrders orders={orders.slice(0, 6)} loading={reportLoading && !report} showEvent onOpen={() => navigate("/organizer/orders")} />
+      </Panel>
+
+      <p className="text-[13px] text-[#555]">
+        Buyers pay Jazba Tickets securely, and we settle your earnings after the event.{" "}
+        <button type="button" className="font-bold text-black underline underline-offset-4 cursor-pointer" onClick={() => navigate("/organizer/payouts")}>See your payouts</button>
+      </p>
     </div>
   );
 }
-
 
 /** "Get set up" — the few things a new organiser needs, ticked off as they go.
  *  Hidden once the required steps are done. */

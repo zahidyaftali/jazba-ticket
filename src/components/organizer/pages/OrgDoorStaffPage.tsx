@@ -117,7 +117,7 @@ export default function OrgDoorStaffPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Door staff & scanning"
+        title="Check-in"
         sub="Check tickets in at the door with Jazba Scan on any phone. Every ticket works once only — even with several phones at the same door."
         actions={
           <button type="button" className={btnPrimary} onClick={openNew}>

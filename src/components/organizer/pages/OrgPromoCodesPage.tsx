@@ -71,8 +71,9 @@ const limitOf = (v: string, max: number) => {
 };
 
 /** Discount codes for the organiser's own events — checked by the payment
- *  server, so they only ever work on this organiser's events. */
-export default function OrgPromoCodesPage() {
+ *  server, so they only ever work on this organiser's events. `eventId` shows one
+ *  event's codes, inside its Marketing page. */
+export default function OrgPromoCodesPage({ eventId }: { eventId?: string }) {
   const { orgUid, toolOrgId, events, notify, fail } = useOrg();
   const [codes, setCodes] = useState<PromoCodeDoc[] | null>(null);
   const [editing, setEditing] = useState<{ draft: Draft; existing?: PromoCodeDoc } | null>(null);
@@ -125,6 +126,7 @@ export default function OrgPromoCodesPage() {
         : {
             draft: {
               ...BLANK,
+              eventIds: eventId ? [eventId] : [],
               // Events priced in pounds suggest pounds; otherwise rupees.
               currency: events.some((e: any) => e.priceCurrency === "GBP") ? "GBP" : "PKR",
             },
@@ -217,17 +219,27 @@ export default function OrgPromoCodesPage() {
     }
   };
 
+  const shown = (codes || []).filter((c) => !eventId || !c.eventIds?.length || c.eventIds.includes(eventId));
+  const newCode = (
+    <button type="button" className={eventId ? btnOutline : `${btnPrimary} h-12 px-5 !text-sm`} onClick={() => open()}>
+      <Plus className="w-4 h-4" /> New code
+    </button>
+  );
+
   return (
     <div>
+      {eventId ? (
+        <div className="flex items-center justify-between gap-4 mb-3">
+          <h2 className="font-display font-bold text-xl">Discount codes</h2>
+          {newCode}
+        </div>
+      ) : (
       <PageHeader
         title="Discount codes"
         sub="Give fans, sponsors or groups a percentage or an amount off. Buyers type the code on your event page or at checkout."
-        actions={
-          <button type="button" className={btnPrimary} onClick={() => open()}>
-            <Plus className="w-4 h-4" /> New code
-          </button>
-        }
+        actions={newCode}
       />
+      )}
 
       <div className="bg-white border border-[#e4e4e4]">
         <DataTable
@@ -251,7 +263,7 @@ export default function OrgPromoCodesPage() {
               </td>
             </tr>
           )}
-          {(codes || []).map((c) => {
+          {shown.map((c) => {
             const st = codeState(c);
             return (
               <tr key={c.code} className="hover:bg-[#fafafa]">
@@ -295,7 +307,7 @@ export default function OrgPromoCodesPage() {
               </tr>
             );
           })}
-          {codes && codes.length === 0 && (
+          {codes && shown.length === 0 && (
             <EmptyRow
               colSpan={8}
               title="No discount codes yet"

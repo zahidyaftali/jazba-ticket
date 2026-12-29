@@ -57,7 +57,7 @@ export default function OrgMediaPage() {
   return (
     <div>
       <PageHeader
-        title="Media"
+        title="Media library"
         sub={
           lib.configured && lib.status === "ready"
             ? `${lib.items.length} image${lib.items.length === 1 ? "" : "s"} · ${fmtBytes(lib.items.reduce((s, i) => s + i.size, 0))}. Upload here or from any image field — images are kept for reuse.`

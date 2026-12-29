@@ -34,7 +34,7 @@ export default function OrgActivityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activity"
+        title="Activity log"
         sub="A record of changes to your orders, tickets, door staff, payout details and events — who made each one and when. Entries are written by our server and can’t be edited."
         actions={
           <button type="button" className={btnOutline} onClick={load} disabled={loading}>

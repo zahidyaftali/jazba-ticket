@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, ExternalLink, ImagePlus, Images, Loader2, Lock, Pencil, Plus } from "lucide-react";
 import { MediaPicker, useUploader } from "../media/MediaPicker";
+import type { MediaFolder } from "../../../services/adminMediaService";
 import { btnOutline } from "../ui";
 
 // The parts of the event editor (EventsPage.tsx): the steps on the left,
@@ -82,7 +83,7 @@ export function OptionalSection({
 }
 
 /** The big cover picture, changed right on it. */
-export function CoverCard({ value, isStock, onChange }: { value: string; isStock: boolean; onChange: (url: string) => void }) {
+export function CoverCard({ value, isStock = false, folder = "events", onChange }: { value: string; isStock?: boolean; folder?: MediaFolder; onChange: (url: string) => void }) {
   const [picker, setPicker] = useState(false);
   const [link, setLink] = useState(false);
   const [broken, setBroken] = useState(false);
@@ -90,7 +91,7 @@ export function CoverCard({ value, isStock, onChange }: { value: string; isStock
   const uploader = useUploader();
   useEffect(() => setBroken(false), [value]);
   const upload = async (files: File[]) => {
-    const [item] = await uploader.uploadFiles(files.slice(0, 1), "events");
+    const [item] = await uploader.uploadFiles(files.slice(0, 1), folder);
     if (item) onChange(item.url);
   };
   return (
@@ -138,7 +139,7 @@ export function CoverCard({ value, isStock, onChange }: { value: string; isStock
       />
       {picker && (
         <MediaPicker
-          folder="events"
+          folder={folder}
           onClose={() => setPicker(false)}
           onSelect={(urls) => {
             if (urls[0]) onChange(urls[0]);
@@ -240,3 +241,25 @@ export const StepTitle = ({ title, note }: { title: string; note: string }) => (
     <p className="text-[15px] text-[#666] mt-1.5">{note}</p>
   </div>
 );
+
+/** What's saved, and the buttons, along the bottom of the editor. */
+export function SaveBar({ dirty, saved, children }: { dirty: boolean; saved: boolean; children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mb-6 lg:-mb-8 bg-white border-t border-[#d9d9d9] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
+      <span role="status" className="text-[13px] font-bold flex items-center gap-2 min-w-0">
+        {dirty ? <><span className="w-2 h-2 rounded-full bg-[#e0952b] shrink-0" /> Unsaved changes</> : saved ? <><Check className="w-4 h-4 shrink-0 text-[#2f5d1f]" /> <span className="text-[#666]">All changes saved</span></> : null}
+      </span>
+      <div className="flex items-center gap-2 sm:gap-3">{children}</div>
+    </div>
+  );
+}
+
+/** Asks before the tab is closed with unsaved changes. */
+export function useUnsavedWarning(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [on]);
+}

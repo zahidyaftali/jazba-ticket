@@ -1,63 +1,29 @@
-import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, Loader2, PlusCircle, Send, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Calendar, Check, Clock, EyeOff, Globe, HelpCircle, Image as ImageIcon, LayoutTemplate, Link2, ListChecks, Loader2, MapPin, Mic2, Plus, Send, Trash2, TriangleAlert, Undo2, X,
+} from "lucide-react";
 import { categories } from "../../../data";
+import { looseName } from "../../../organizerLookup";
+import { eventPath, type AgendaEntry, type EventItem } from "../../../types";
 import { notifyOrganizerEmail, saveOrganizerEvent } from "../../../services/organizerService";
 import { listOrgRequests, saveEventTickets, type OrgRequest } from "../../../services/organizerToolsService";
-import { EditorPanel, Field, addRowBtnCls, convertMoney, fromUsd, inputCls, labelCls, toUsd } from "../../admin/ui";
+import { btnOutline, btnPrimary, fmtDateTime, fromUsd, money } from "../../admin/ui";
 import { ImageUrlField, MediaPickButton } from "../../admin/media/ImageField";
+import {
+  EventPackagesPanel, convertRows, packageRows, packagesError, packagesFromRows, priceCurrencyOf, savedPackages, type PackageRow,
+} from "../../admin/pages/EventPackages";
+import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, SaveBar, StepRail, StepTitle, editInput, useUnsavedWarning } from "../../admin/pages/eventEditorUi";
 import { useOrg } from "../OrganizerContext";
-import { Hint } from "../orgUi";
-import { looseName } from "../../../organizerLookup";
-import { fixedPrice } from "../../../seedLiveEvents";
+import { canDelete, canEdit, phaseOf } from "../orgUi";
+import { useEventActions } from "../useEventActions";
+
+// An organiser's event editor: the same steps and cards as the Jazba team's
+// (admin/pages/EventsPage.tsx), with an organiser's limits. They can't publish
+// (they send the event for review), and ticket changes on an event that has
+// been on sale go to the Jazba team first unless they may make them directly.
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-interface LineupRow {
-  name: string;
-  role: string;
-  avatar: string;
-  bio: string;
-}
-interface FaqRow {
-  question: string;
-  answer: string;
-}
-/** One ticket type. `id` is kept once saved (orders refer to it). */
-interface TicketRow {
-  id: string;
-  name: string;
-  price: string;
-  quantity: string;
-  salesEnd: string;
-  groupSize: string;
-  note: string;
-}
-
-const blankTicket = (name = ""): TicketRow => ({ id: "", name, price: "", quantity: "", salesEnd: "", groupSize: "", note: "" });
-
-/** "Early bird (2 people)" → "early-bird-2-people", unique among `taken`. */
-function ticketId(name: string, taken: Set<string>): string {
-  const base =
-    name
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "ticket";
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  taken.add(id);
-  return id;
-}
-
-const toLocalInput = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 
 const BLANK = {
   title: "",
@@ -65,6 +31,7 @@ const BLANK = {
   description: "",
   highlightsText: "",
   bannerImage: "",
+  layoutImage: "",
   gallery: [] as string[],
   isoDate: "",
   startTime: "19:00",
@@ -73,15 +40,18 @@ const BLANK = {
   city: "",
   country: "Pakistan",
   mapUrl: "",
-  priceCurrency: "GBP",
-  tickets: [blankTicket("General admission")] as TicketRow[],
-  capacity: "",
-  lineup: [] as LineupRow[],
-  faqs: [] as FaqRow[],
-  /** "link": on sale to people with the link only — not listed, followers not told. */
+  transportText: "",
+  parkingText: "",
+  agenda: [] as AgendaEntry[],
+  lineup: [] as { name: string; role: string; avatar: string; bio: string }[],
+  faqs: [] as { question: string; answer: string }[],
+  /** "link": on sale to people with the link only: not listed, followers not told. */
   visibility: "public" as "public" | "link",
 };
 type Form = typeof BLANK;
+type ListKey = "agenda" | "lineup" | "faqs";
+
+type Step = "page" | "tickets" | "review";
 
 const lines = (t: string) =>
   t
@@ -98,22 +68,14 @@ function isoFrom(date?: string, year?: string): string {
   return `${year}-${String(mo + 1).padStart(2, "0")}-${String(Number(m[1])).padStart(2, "0")}`;
 }
 
-/** A stored USD price shown back in the currency it was entered in. */
-function priceIn(usd: unknown, currency: string): string {
-  const n = Number(usd) || 0;
-  if (n <= 0) return "";
-  const v = fromUsd(n, currency);
-  return String(currency === "PKR" ? Math.round(v) : Math.round(v * 100) / 100);
-}
-
 function formFrom(e: any): Form {
-  const cur = ["PKR", "GBP", "USD"].includes(e.priceCurrency) ? e.priceCurrency : "USD";
   return {
     title: e.title || "",
     category: e.category || "music",
     description: e.description || "",
     highlightsText: (e.highlights || []).join("\n"),
     bannerImage: e.bannerImage || e.image || "",
+    layoutImage: e.layoutImage || "",
     gallery: e.gallery || [],
     isoDate: isoFrom(e.date, e.year),
     startTime: e.startTime || "19:00",
@@ -122,56 +84,24 @@ function formFrom(e: any): Form {
     city: e.city || "",
     country: e.country || "",
     mapUrl: e.venueInfo?.mapUrl || "",
-    priceCurrency: cur,
-    tickets: ticketRowsFrom(e, cur),
-    capacity: e.capacity ? String(e.capacity) : "",
+    transportText: (e.venueInfo?.transport || []).join("\n"),
+    parkingText: (e.venueInfo?.parking || []).join("\n"),
+    agenda: e.agenda || [],
     lineup: e.lineup || [],
     faqs: e.faqs || [],
     visibility: e.visibility === "link" ? "link" : "public",
   };
 }
 
-/** The event's ticket types as editable rows: its own list, or the older
- *  General / VIP / Elite prices. */
-function ticketRowsFrom(e: any, cur: string): TicketRow[] {
-  if (Array.isArray(e.ticketOptions) && e.ticketOptions.length) {
-    return e.ticketOptions.map((o: any) => ({
-      id: String(o.id || ""),
-      name: String(o.name || ""),
-      // An impossibly low saved price shows the price in code, so saving
-      // the event repairs it.
-      price: priceIn(fixedPrice(String(e.id || ""), Number(o.price), String(o.id || "")), cur),
-      quantity: o.capacity ? String(o.capacity) : "",
-      salesEnd: toLocalInput(o.salesEnd),
-      groupSize: o.groupSize > 1 ? String(o.groupSize) : "",
-      note: String(o.note || ""),
-    }));
-  }
-  const rows: TicketRow[] = [];
-  const tp = e.tierPrices || {};
-  const general = tp.general || e.price;
-  if (general > 0) rows.push({ ...blankTicket("General admission"), id: "general", price: priceIn(general, cur) });
-  if (tp.vip > 0) rows.push({ ...blankTicket("VIP"), id: "vip", price: priceIn(tp.vip, cur) });
-  if (tp.elite > 0) rows.push({ ...blankTicket("Elite"), id: "elite", price: priceIn(tp.elite, cur) });
-  return rows.length ? rows : [blankTicket("General admission")];
+/** The tickets as typed: packages, their currency and the event's limit. */
+interface TicketForm {
+  rows: PackageRow[];
+  currency: string;
+  capacity: number;
 }
-
-/** What still needs filling in before an event can be sent for review. */
-function missingForReview(f: Form, withTickets: boolean): string[] {
-  const out: string[] = [];
-  if (!f.title.trim()) out.push("event title");
-  if (f.description.trim().length < 20) out.push("a description (at least a couple of sentences)");
-  if (!f.bannerImage.trim()) out.push("a cover image");
-  if (!f.isoDate) out.push("the date");
-  if (!f.startTime) out.push("the start time");
-  if (!f.venue.trim()) out.push("the venue");
-  if (!f.city.trim()) out.push("the city");
-  // Organisers may leave the ticket types to the Jazba team's review.
-  if (!withTickets) return out;
-  const priced = f.tickets.filter((t) => t.name.trim() && Number(t.price) > 0);
-  if (!priced.length) out.push("at least one ticket type with a name and price");
-  if (!(Number(f.capacity) > 0) && !priced.every((t) => Number(t.quantity) > 0)) out.push("the total capacity (or a quantity for every ticket type)");
-  return out;
+function ticketsFrom(e?: any): TicketForm {
+  const currency = priceCurrencyOf(e, "GBP");
+  return { rows: packageRows(savedPackages(e as EventItem | undefined), currency), currency, capacity: Math.max(0, Math.floor(Number(e?.capacity) || 0)) };
 }
 
 export default function OrgEventEditor({ eventId }: { eventId?: string }) {
@@ -185,123 +115,132 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   const existing = eventId ? events.find((e) => e.id === eventId) : undefined;
   const wasOnSale = !!existing && (existing.status === "published" || existing.everPublished === true);
   const needsApproval = ticketsViaServer && wasOnSale && access.tickets !== "direct";
-  const soldByTier: Record<string, number> = {};
-  for (const [id, t] of Object.entries(report?.events.find((e) => e.id === eventId)?.availability?.tiers || {})) soldByTier[id] = t.sold;
+  const soldByPackage = useMemo(() => {
+    const sold: Record<string, number> = {};
+    for (const [id, t] of Object.entries(report?.events.find((e) => e.id === eventId)?.availability?.tiers || {})) sold[id] = t.sold;
+    return sold;
+  }, [report, eventId]);
+
+  const [step, setStepState] = useState<Step>(() => (eventId && (["page", "tickets", "review"] as Step[]).find((s) => s === new URLSearchParams(window.location.search).get("step"))) || "page");
   const [form, setForm] = useState<Form>(() => (existing ? formFrom(existing) : { ...BLANK, city: org.location?.split(",")[0] || "" }));
+  /** The form as last saved, to tell whether anything changed. */
+  const [baseline, setBaseline] = useState(() => JSON.stringify(form));
+  // Tickets are only written when they were changed here, so saving anything
+  // else leaves an event's prices exactly as they are.
+  const [tickets, setTickets] = useState<TicketForm>(() => ticketsFrom(existing));
+  const [ticketsTouched, setTicketsTouched] = useState(false);
   const [loadedFor, setLoadedFor] = useState(existing ? eventId : "");
-  const [saving, setSaving] = useState<"" | "draft" | "submit" | "save">("");
+  const [openCards, setOpenCards] = useState<string[]>(eventId ? [] : ["name", "when", "about"]);
+  const [saving, setSaving] = useState<"" | "save" | "submit">("");
   const [error, setError] = useState("");
   /** A ticket change for this event still waiting for the Jazba team. */
   const [ticketRequest, setTicketRequest] = useState<OrgRequest | null>(null);
+  const act = useEventActions();
 
-  useEffect(() => {
+  const loadRequest = useCallback(async () => {
     if (!eventId || !ticketsViaServer) return;
-    let off = false;
-    listOrgRequests(toolOrgId)
-      .then((list) => {
-        if (!off) setTicketRequest(list.find((r) => r.type === "tickets" && r.eventId === eventId && (r.status === "open" || r.status === "processing")) || null);
-      })
-      .catch(() => undefined);
-    return () => {
-      off = true;
-    };
+    const list = await listOrgRequests(toolOrgId).catch(() => null);
+    if (list) setTicketRequest(list.find((r) => r.type === "tickets" && r.eventId === eventId && (r.status === "open" || r.status === "processing")) || null);
   }, [eventId, ticketsViaServer, toolOrgId]);
+  useEffect(() => {
+    void loadRequest();
+  }, [loadRequest]);
 
   // The event list may still be loading when the editor opens.
   if (eventId && existing && loadedFor !== eventId) {
-    setForm(formFrom(existing));
+    const f = formFrom(existing);
+    setForm(f);
+    setBaseline(JSON.stringify(f));
+    setTickets(ticketsFrom(existing));
     setLoadedFor(eventId);
   }
+
+  const isDirty = JSON.stringify(form) !== baseline || ticketsTouched;
+  useUnsavedWarning(isDirty);
+
   if (eventId && !existing) {
     return (
       <div className="py-24 text-center">
         {eventsLoading ? (
           <Loader2 className="w-6 h-6 animate-spin mx-auto" />
         ) : (
-          <p className="font-bold">
-            This event could not be found.{" "}
-            <button type="button" className="underline cursor-pointer" onClick={() => navigate("/organizer/events")}>
-              Back to events
-            </button>
-          </p>
+          <>
+            <p className="font-bold">This event could not be found.</p>
+            <button type="button" className={`${btnOutline} mt-4`} onClick={() => navigate("/organizer/events")}>Back to events</button>
+          </>
         )}
       </div>
     );
   }
-  if (existing && ["cancelled", "completed"].includes(existing.status)) {
+  if (existing && !canEdit(existing)) {
     return (
-      <div className="py-24 text-center text-sm">
+      <div className="py-24 text-center text-[15px]">
         <p className="font-bold">This event is {existing.status} and can’t be edited.</p>
         <p className="text-[#666] mt-1">Email info@jazbatickets.com if something needs changing.</p>
+        <button type="button" className={`${btnOutline} mt-4`} onClick={() => navigate(`/organizer/events/view/${encodeURIComponent(existing.id)}`)}>Event dashboard</button>
       </div>
     );
   }
 
   const status: string = existing?.status || "draft";
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const setRow = <K extends "lineup" | "faqs" | "tickets">(k: K, i: number, patch: Partial<Form[K][number]>) =>
-    setForm((f) => ({ ...f, [k]: (f[k] as any[]).map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
-  const removeRow = (k: "lineup" | "faqs" | "tickets", i: number) => setForm((f) => ({ ...f, [k]: (f[k] as any[]).filter((_, j) => j !== i) }));
-  const moveTicket = (i: number, dir: -1 | 1) =>
-    setForm((f) => {
-      const list = [...f.tickets];
-      const j = i + dir;
-      if (j < 0 || j >= list.length) return f;
-      [list[i], list[j]] = [list[j], list[i]];
-      return { ...f, tickets: list };
-    });
-  // Switching "Prices in" converts the prices already typed, so they keep
-  // their value: USD 10.71 becomes PKR 2,999, never PKR 10.71.
-  const changeCurrency = (next: string) =>
-    setForm((f) => ({
-      ...f,
-      priceCurrency: next,
-      tickets: f.tickets.map((t) => {
-        const n = Number(t.price);
-        if (!(n > 0) || f.priceCurrency === next) return t;
-        const v = convertMoney(n, f.priceCurrency, next);
-        return { ...t, price: String(next === "PKR" ? Math.round(v) : Math.round(v * 100) / 100) };
-      }),
-    }));
-
-  /** The ticket types, prices and capacity as they will be saved. */
-  const ticketSetup = () => {
-    const usd = (v: string) => (Number(v) > 0 ? toUsd(Number(v), form.priceCurrency) : 0);
-    // Ticket types: saved ones keep their id (orders point at it).
-    const taken = new Set<string>(form.tickets.map((t) => t.id).filter(Boolean));
-    const ticketOptions = form.tickets
-      .filter((t) => t.name.trim() && Number(t.price) > 0)
-      .map((t) => {
-        const capacity = Math.max(0, Math.round(Number(t.quantity) || 0));
-        const groupSize = Math.max(0, Math.round(Number(t.groupSize) || 0));
-        return {
-          id: t.id || ticketId(t.name, taken),
-          name: t.name.trim().slice(0, 80),
-          price: usd(t.price),
-          ...(t.note.trim() ? { note: t.note.trim().slice(0, 200) } : {}),
-          ...(capacity > 0 ? { capacity } : {}),
-          ...(t.salesEnd ? { salesEnd: new Date(t.salesEnd).toISOString() } : {}),
-          ...(groupSize > 1 ? { groupSize } : {}),
-        };
-      });
-    return { ticketOptions, capacity: Math.max(0, Math.round(Number(form.capacity) || 0)), priceCurrency: form.priceCurrency };
+  const isDraft = status === "draft";
+  const isLive = status === "published";
+  const isPast = !!existing && phaseOf(existing).id === "past";
+  const steps: { id: Step; label: string }[] = [
+    { id: "page", label: "Event page" },
+    { id: "tickets", label: "Tickets" },
+    { id: "review", label: isDraft ? "Send for review" : isLive ? "On sale" : "In review" },
+  ];
+  const stepAfter = steps[steps.findIndex((s) => s.id === step) + 1];
+  const setStep = (next: Step) => {
+    setStepState(next);
+    window.scrollTo({ top: 0 });
   };
 
-  const payload = () => {
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const addRow = (k: ListKey) =>
+    setForm((f) => ({ ...f, [k]: [...(f[k] as any[]), k === "agenda" ? { time: "", title: "", desc: "" } : k === "lineup" ? { name: "", role: "", avatar: "", bio: "" } : { question: "", answer: "" }] }) as Form);
+  const setRow = (k: ListKey, i: number, field: string, value: string) => setForm((f) => ({ ...f, [k]: (f[k] as any[]).map((r, j) => (j === i ? { ...r, [field]: value } : r)) }) as Form);
+  const removeRow = (k: ListKey, i: number) => setForm((f) => ({ ...f, [k]: (f[k] as any[]).filter((_, j) => j !== i) }) as Form);
+  const changeTickets = (patch: Partial<TicketForm>) => {
+    setTickets((t) => ({ ...t, ...patch }));
+    setTicketsTouched(true);
+  };
+
+  // ---- What the event still needs before it can be reviewed ----
+  const missing: { text: string; step: Step; card?: string; blocking: boolean }[] = [
+    { ok: !!form.title.trim(), text: "Add the event name.", step: "page" as Step, card: "name", blocking: true },
+    { ok: form.description.trim().length >= 20, text: "Add a description, at least a couple of sentences.", step: "page" as Step, card: "about", blocking: true },
+    { ok: !!form.bannerImage.trim(), text: "Add a cover picture.", step: "page" as Step, blocking: true },
+    { ok: !!form.isoDate, text: "Add the date.", step: "page" as Step, card: "when", blocking: true },
+    { ok: !!form.startTime, text: "Add the start time.", step: "page" as Step, card: "when", blocking: true },
+    { ok: !!form.venue.trim(), text: "Add the venue.", step: "page" as Step, card: "when", blocking: true },
+    { ok: !!form.city.trim(), text: "Add the city.", step: "page" as Step, card: "when", blocking: true },
+    // Organisers may leave the ticket types to the Jazba team's review.
+    { ok: tickets.rows.length > 0, text: actingAsAdmin ? "Add at least one ticket package." : "No tickets yet. Add them, or leave them to the Jazba team’s review.", step: "tickets" as Step, blocking: actingAsAdmin },
+    {
+      ok: !tickets.rows.length || tickets.capacity > 0 || tickets.rows.every((r) => Number(r.quantity) > 0),
+      text: "No ticket limit yet. Set how many you’ll sell in total, or for every package.",
+      step: "tickets" as Step,
+      blocking: actingAsAdmin,
+    },
+  ].filter((m) => !m.ok);
+
+  const payload = (ticketOptions: ReturnType<typeof packagesFromRows>) => {
     const [y, m, d] = form.isoDate ? form.isoDate.split("-").map(Number) : [0, 0, 0];
-    const setup = ticketSetup();
-    const fromPrice = setup.ticketOptions.length ? Math.min(...setup.ticketOptions.map((o) => o.price)) : 0;
+    const fromPrice = ticketOptions.length ? Math.min(...ticketOptions.map((o) => o.price)) : 0;
     // Organisers' ticket changes go through the server (see above).
-    const tickets = ticketsViaServer
-      ? {}
-      : {
-          capacity: setup.capacity,
-          price: fromPrice,
-          ticketOptions: setup.ticketOptions,
-          // Older screens read these; the ticket types above are what's sold.
-          tierPrices: { general: fromPrice },
-          priceCurrency: setup.priceCurrency,
-        };
+    const ticketFields =
+      ticketsViaServer || !ticketsTouched
+        ? {}
+        : {
+            capacity: tickets.capacity,
+            price: fromPrice,
+            ticketOptions,
+            // Older screens read these; the ticket types above are what's sold.
+            tierPrices: { general: fromPrice },
+            priceCurrency: tickets.currency,
+          };
     // An event can be presented under another name than the organiser's
     // (e.g. co-presented and billed as Jazba Entertainment): keep that name,
     // logo and bio as they are. New events and events already under this
@@ -337,18 +276,20 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       highlights: lines(form.highlightsText),
       bannerImage: form.bannerImage.trim(),
       image: form.bannerImage.trim(),
+      layoutImage: form.layoutImage.trim(),
       gallery: form.gallery,
       date: form.isoDate ? `${d} ${MONTHS_SHORT[m - 1]}` : "TBA",
       year: form.isoDate ? String(y) : "",
-      fullDate: form.isoDate ? `${d} ${MONTHS_LONG[m - 1]} ${y}` : "",
+      fullDate: fullDateText,
       startTime: form.startTime,
       endTime: form.endTime,
       venue: form.venue.trim(),
       city: form.city.trim(),
       country: form.country.trim(),
-      venueInfo: { mapUrl: form.mapUrl.trim(), transport: existing?.venueInfo?.transport || [], parking: existing?.venueInfo?.parking || [] },
-      ...tickets,
+      venueInfo: { mapUrl: form.mapUrl.trim(), transport: lines(form.transportText), parking: lines(form.parkingText) },
+      ...ticketFields,
       ...display,
+      agenda: form.agenda.filter((a) => a.time.trim() || a.title.trim()),
       lineup: form.lineup.filter((l) => l.name.trim()),
       faqs: form.faqs.filter((f) => f.question.trim()),
       visibility: form.visibility,
@@ -357,453 +298,452 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     };
   };
 
-  const save = async (mode: "draft" | "submit" | "save") => {
+  /** Saves the event and its tickets. `next`: the step to go to afterwards;
+   *  `submit`: send it to the Jazba team in the same go. */
+  const save = async (next?: Step, submit = false) => {
     setError("");
-    if (!form.title.trim()) return setError("Give your event a title first.");
-    // A price this low (under $0.50, about PKR 140) can't be charged and is
-    // almost always the currency set wrong, e.g. "10.71" saved as PKR.
-    const tooCheap = form.tickets.find((t) => t.name.trim() && Number(t.price) > 0 && toUsd(Number(t.price), form.priceCurrency) < 0.5);
-    if (tooCheap)
-      return setError(
-        `${tooCheap.name.trim()} is ${form.priceCurrency} ${tooCheap.price}, below the lowest price we can charge. Check the price and the “Prices in” currency.`,
-      );
-    if (mode === "submit" || (mode === "save" && status !== "draft")) {
-      const missing = missingForReview(form, actingAsAdmin);
-      if (missing.length) return setError(`Before ${mode === "submit" ? "sending for review" : "saving"}, add ${missing.join(", ")}.`);
+    const stop = (message: string, at: Step, card?: string) => {
+      setError(message);
+      fail(message);
+      if (card) setOpenCards((l) => [...new Set([...l, card])]);
+      setStep(at);
+    };
+    if (!form.title.trim()) return stop("Add the event name first.", "page", "name");
+    if (submit || !isDraft) {
+      const first = missing.find((m) => m.blocking);
+      if (first) return stop(first.text, first.step, first.card);
     }
-    // Quantities can't go below what's sold (the server checks this too).
-    for (const t of form.tickets) {
-      const sold = t.id ? Number(soldByTier[t.id] || 0) : 0;
-      const qty = Number(t.quantity) || 0;
-      if (t.name.trim() && qty > 0 && qty < sold) return setError(`${t.name.trim()}: ${sold} are sold already, so the quantity can’t be lower than that.`);
+    const ticketOptions = packagesFromRows(tickets.rows, tickets.currency);
+    if (ticketsTouched) {
+      const problem = packagesError(tickets.rows, tickets.currency);
+      if (problem) return stop(problem, "tickets");
+      // Quantities can't go below what's sold (the server checks this too).
+      for (const o of ticketOptions) {
+        const sold = soldByPackage[o.id] || 0;
+        if (o.capacity && o.capacity < sold) return stop(`${o.name}: ${sold} are sold already, so the quantity can’t be lower than that.`, "tickets");
+      }
+      const soldTotal = (Object.values(soldByPackage) as number[]).reduce((s, n) => s + n, 0);
+      if (tickets.capacity > 0 && tickets.capacity < soldTotal) return stop(`${soldTotal} tickets are sold already, so the total can’t be lower than that.`, "tickets");
+      if (ticketsViaServer && !ticketOptions.length) return stop(savedPackages(existing as EventItem | undefined).length ? "An event needs at least one ticket package." : "Add a ticket package first. The total is saved with it.", "tickets");
     }
-    const soldTotal = Object.values(soldByTier).reduce((s, n) => s + n, 0);
-    if (totalCapacity > 0 && totalCapacity < soldTotal) return setError(`${soldTotal} tickets are sold already, so the total capacity can’t be lower than that.`);
 
-    const nextStatus = mode === "draft" ? "draft" : mode === "submit" ? "pending" : status;
-    setSaving(mode);
+    const nextStatus = submit ? "pending" : status;
+    const pageChanged = JSON.stringify(form) !== baseline;
+    setSaving(submit ? "submit" : "save");
     let id = eventId || "";
     try {
       id = await saveOrganizerEvent(eventId || null, {
-        ...payload(),
+        ...payload(ticketOptions),
         status: nextStatus,
-        ...(mode === "submit" ? { submittedAt: new Date().toISOString() } : {}),
+        ...(submit ? { submittedAt: new Date().toISOString() } : {}),
       });
     } catch (err) {
       console.error("Saving event failed:", err);
       setError("Couldn’t save the event. Please check the details and try again.");
+      fail("Couldn’t save the event.");
       setSaving("");
       return;
     }
+    setBaseline(JSON.stringify(form));
 
     // An organiser's ticket types: saved by the server, at once or as a
     // request for the Jazba team (see ticketsViaServer above).
     let ticketNote = "";
     let ticketError = "";
-    if (ticketsViaServer) {
-      const setup = ticketSetup();
-      const hadTickets = Array.isArray(existing?.ticketOptions) && existing.ticketOptions.length > 0;
-      if (setup.ticketOptions.length || hadTickets) {
-        try {
-          const r = await saveEventTickets({ eventId: id, ...setup }, toolOrgId);
-          if (r.changed && !r.applied) ticketNote = " Your ticket changes were sent to the Jazba team for approval — we’ll email you.";
-        } catch (err: any) {
-          ticketError = err?.message || "Please try again.";
+    let asked = false;
+    if (ticketsTouched && ticketsViaServer) {
+      try {
+        const r = await saveEventTickets({ eventId: id, ticketOptions: ticketOptions.map((o) => ({ ...o })), capacity: tickets.capacity, priceCurrency: tickets.currency }, toolOrgId);
+        if (r.changed && !r.applied) {
+          asked = true;
+          ticketNote = " Your ticket changes were sent to the Jazba team for approval. We’ll email you.";
         }
+      } catch (err: any) {
+        ticketError = err?.message || "Please try again.";
       }
     }
 
-    if (mode === "submit") notifyOrganizerEmail("event-submitted", { eventId: id });
+    if (submit) notifyOrganizerEmail("event-submitted", { eventId: id });
     // A live link-only event made public: followers hear about it now.
     if (nextStatus === "published" && existing?.visibility === "link" && form.visibility === "public") {
       notifyOrganizerEmail("event-public", { eventId: id });
     }
     await reload();
-    if (ticketError) {
-      fail(`The event was saved, but not the ticket changes: ${ticketError}`);
-      setSaving("");
-      if (eventId) setError(`The ticket changes weren’t saved: ${ticketError}`);
-      else navigate(`/organizer/events/edit/${encodeURIComponent(id)}`);
-      return;
+    setSaving("");
+    if (ticketError) return stop(`The event was saved, but not the ticket changes: ${ticketError}`, "tickets");
+    if (ticketsTouched) {
+      // Waiting for approval: show what's on sale now. Otherwise saved
+      // packages keep their ids from now on, whatever they're renamed to.
+      setTickets(asked ? ticketsFrom(existing) : { ...tickets, rows: packageRows(ticketOptions, tickets.currency) });
+      setTicketsTouched(false);
+      if (asked) void loadRequest();
     }
     notify(
-      (mode === "submit"
-        ? "Sent for review — we’ll email you as soon as it’s live."
-        : nextStatus === "published"
-          ? "Changes saved — they’re live on your event page."
-          : "Saved.") + ticketNote,
+      (submit
+        ? "Sent for review. We’ll email you as soon as it’s live."
+        : !eventId
+          ? "Event saved as a draft."
+          : asked && !pageChanged
+            ? ""
+            : isLive
+              ? "Changes saved. They’re live on your event page."
+              : "Changes saved.") + (asked && !pageChanged && !submit ? ticketNote.trim() : ticketNote),
     );
-    navigate(`/organizer/events/view/${encodeURIComponent(id)}`);
+    if (submit) navigate(`/organizer/events/view/${encodeURIComponent(id)}`);
+    else if (!eventId) navigate(`/organizer/events/edit/${encodeURIComponent(id)}?step=tickets`);
+    else if (next) setStep(next);
   };
 
-  const busy = !!saving;
-  const firstPrice = Number(form.tickets.find((t) => Number(t.price) > 0)?.price || 0);
-  const pricesHint =
-    firstPrice > 0 && form.priceCurrency !== "USD"
-      ? `Buyers in other countries see prices converted to their currency (${form.priceCurrency} ${firstPrice} ≈ $${toUsd(firstPrice, form.priceCurrency).toFixed(2)}).`
-      : "Buyers see prices converted to their own currency.";
-  const totalCapacity = Number(form.capacity) || 0;
-  const typeQuantities = form.tickets.reduce((s, t) => s + (Number(t.quantity) || 0), 0);
+  // ---- How the page reads ----
+  const busy = !!saving || !!act.working;
+  const [iy, im, id_] = form.isoDate ? form.isoDate.split("-").map(Number) : [0, 0, 0];
+  const dateText = form.isoDate ? `${id_} ${MONTHS_LONG[im - 1]} ${iy}` : "";
+  const whenText = dateText ? [dateText, form.startTime].filter(Boolean).join(", ") : "No date yet";
+  const place = [form.venue, form.city].filter(Boolean).join(", ");
+  const saved = savedPackages(existing as EventItem | undefined);
+  const pageDone = !!eventId && !missing.some((m) => m.step === "page");
+  const countOf = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : "");
+  const railNotes: Record<Step, string> = {
+    page: pageDone ? "Name, date and place added" : "Name, date and place",
+    tickets: countOf(tickets.rows.length, "package") || "Packages and prices",
+    review: isDraft ? "Jazba checks it first" : isLive ? "On the site" : "With the Jazba team",
+  };
+  const toggleCard = (id: string, on?: boolean) => setOpenCards((l) => ((on ?? !l.includes(id)) ? [...l.filter((x) => x !== id), id] : l.filter((x) => x !== id)));
+  const card = (id: string) => ({ open: openCards.includes(id), onOpen: () => toggleCard(id, true), onDone: eventId ? () => toggleCard(id, false) : undefined });
+  const section = (id: string) => ({ open: openCards.includes(id), onToggle: () => toggleCard(id) });
+  const leave = () => {
+    if (isDirty && !window.confirm("Leave without saving your changes?")) return;
+    navigate(eventId ? `/organizer/events/view/${encodeURIComponent(eventId)}` : "/organizer/events");
+  };
+  const cover = <CoverCard value={form.bannerImage} folder="partners" onChange={(v) => set("bannerImage", v)} />;
+  const smallAdd = "inline-flex items-center gap-2 h-10 px-4 bg-white border border-black text-[13px] font-bold cursor-pointer hover:bg-[#f7f7f7]";
+  const rowRemove = "w-10 h-10 shrink-0 flex items-center justify-center text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer";
+  const dangerLink = "inline-flex items-center gap-2 h-11 px-4 text-sm font-bold text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer disabled:opacity-50";
 
   return (
-    <div className="space-y-6 text-left">
-      <div className="bg-black text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-4 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate(eventId ? `/organizer/events/view/${encodeURIComponent(eventId)}` : "/organizer/events")}
-            className="w-9 h-9 border border-white/30 hover:border-white flex items-center justify-center cursor-pointer shrink-0"
-            title="Back"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0">
-            <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#ffed00] block">
-              {eventId ? `Edit event · ${status === "published" ? "On sale" : status === "pending" ? "In review" : "Draft"}` : "Create event"}
-            </span>
-            <h3 className="font-display font-bold text-lg leading-tight truncate">{form.title || "New event"}</h3>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {status === "draft" ? (
-            <>
-              <button type="button" disabled={busy} onClick={() => save("draft")} className="py-2.5 px-4 border border-white/30 hover:border-white text-white text-xs font-bold cursor-pointer disabled:opacity-50">
-                {saving === "draft" ? "Saving…" : "Save draft"}
-              </button>
-              <button type="button" disabled={busy} onClick={() => save("submit")} className="py-2.5 px-5 bg-[#ffed00] hover:bg-[#e6d200] text-black text-xs font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1.5">
-                <Send className="w-3.5 h-3.5" /> {saving === "submit" ? "Sending…" : "Submit for review"}
-              </button>
-            </>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => save("save")} className="py-2.5 px-6 bg-[#ffed00] hover:bg-[#e6d200] text-black text-xs font-bold cursor-pointer disabled:opacity-60">
-              {saving ? "Saving…" : "Save changes"}
-            </button>
+    <div className="flex flex-col text-left min-h-[calc(100vh-88px)] lg:min-h-[calc(100vh-96px)]">
+      <div className="flex-1 flex flex-col lg:flex-row lg:items-start gap-6 lg:gap-8 pb-8">
+        <StepRail
+          title={form.title || "Untitled event"}
+          when={whenText}
+          status={!existing ? "New event" : isLive && !isPast && existing.visibility === "link" ? "On sale, link only" : phaseOf(existing).label}
+          live={isLive && !isPast}
+          viewHref={existing ? eventPath(existing as EventItem) : ""}
+          steps={steps.map((s) => ({ ...s, note: railNotes[s.id], done: s.id === "page" ? pageDone : s.id === "tickets" ? saved.length > 0 && !ticketsTouched : isLive, locked: !eventId && s.id !== "page" }))}
+          current={step}
+          onStep={(id) => setStep(id as Step)}
+          onBack={leave}
+          backLabel={eventId ? "Event dashboard" : "All events"}
+        />
+
+        <form
+          id="org-event-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void save();
+          }}
+          className="min-w-0 flex-1 text-sm space-y-5 max-w-[800px]"
+        >
+          {error && <div role="alert" className="bg-[#f7ecec] text-[#7a2f2f] text-[15px] font-bold px-5 py-4">{error}</div>}
+          {existing?.reviewNote && isDraft && (
+            <div className="bg-[#fff8c2] border border-[#e6d200] px-5 py-4 flex items-start gap-3 text-[15px]">
+              <TriangleAlert className="w-5 h-5 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">The Jazba team asked for changes</p>
+                <p className="mt-0.5 whitespace-pre-line">{existing.reviewNote}</p>
+              </div>
+            </div>
           )}
-        </div>
+
+          {/* ── 1. The event page ── */}
+          {step === "page" && (
+            <>
+              <StepTitle title="Event page" note={eventId ? "This is what buyers see. Click any part to change it." : "Start with the basics. You can change everything later."} />
+              {eventId && cover}
+
+              <EditCard
+                title="Name and type"
+                {...card("name")}
+                summary={
+                  <>
+                    <span className="block text-[13px] text-[#666]">{categories.find((c) => c.id === form.category)?.name || form.category}</span>
+                    <span className="block font-display font-bold text-[26px] leading-tight mt-1 break-words">{form.title || "Add the event name"}</span>
+                  </>
+                }
+              >
+                <F label="Event name"><input className={editInput} value={form.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Sufi Night with Abida Parveen" /></F>
+                <F label="Type of event" className="max-w-sm">
+                  <select value={form.category} onChange={(e) => set("category", e.target.value)} className={editInput}>
+                    {categories.filter((c) => c.id !== "all").map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </F>
+              </EditCard>
+
+              <EditCard
+                title="Date and place"
+                {...card("when")}
+                summary={
+                  <span className="grid sm:grid-cols-2 gap-5">
+                    <span className="flex items-start gap-3">
+                      <Calendar className="w-5 h-5 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="block text-[15px] font-bold">{dateText || "Add the date"}</span>
+                        <span className="block text-[13px] text-[#666] mt-0.5">{[form.startTime, form.endTime].filter(Boolean).join(" to ")}</span>
+                      </span>
+                    </span>
+                    <span className="flex items-start gap-3">
+                      <MapPin className="w-5 h-5 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="block text-[15px] font-bold">{form.venue || "Add the venue"}</span>
+                        <span className="block text-[13px] text-[#666] mt-0.5">{[form.city, form.country].filter(Boolean).join(", ")}</span>
+                      </span>
+                    </span>
+                  </span>
+                }
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <F label="Date" className="col-span-2 sm:col-span-1"><input type="date" className={editInput} value={form.isoDate} onChange={(e) => set("isoDate", e.target.value)} /></F>
+                  <F label="Starts"><input type="time" className={editInput} value={form.startTime} onChange={(e) => set("startTime", e.target.value)} /></F>
+                  <F label="Ends"><input type="time" className={editInput} value={form.endTime} onChange={(e) => set("endTime", e.target.value)} /></F>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-4">
+                  <F label="Venue"><input className={editInput} value={form.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Alhamra Hall" /></F>
+                  <F label="City"><input className={editInput} value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Lahore" /></F>
+                  <F label="Country"><input className={editInput} value={form.country} onChange={(e) => set("country", e.target.value)} /></F>
+                </div>
+              </EditCard>
+
+              <EditCard
+                title="About this event"
+                {...card("about")}
+                summary={
+                  <>
+                    <span className="block font-display font-bold text-lg">About this event</span>
+                    <span className={`block text-[15px] mt-1.5 leading-relaxed whitespace-pre-line line-clamp-4 ${form.description ? "text-[#333]" : "text-[#666]"}`}>{form.description || "Tell people what to expect."}</span>
+                  </>
+                }
+              >
+                <F label="Description"><textarea className={`${editInput} h-56 leading-relaxed`} value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="What’s the event, who’s performing, and why should people come?" /></F>
+              </EditCard>
+
+              {!eventId && cover}
+
+              <section aria-label="More sections" className="bg-white border border-[#e4e4e4]">
+                <div className="px-6 py-5">
+                  <h3 className="font-display font-bold text-lg">Add more to your page</h3>
+                  <p className="text-[13px] text-[#666] mt-1">All optional. A section shows on the page only once you fill it in.</p>
+                </div>
+                <div className="divide-y divide-[#e4e4e4] border-t border-[#e4e4e4]">
+                  <OptionalSection icon={Mic2} title="Performers" note="Who is on stage" count={countOf(form.lineup.length, "performer")} {...section("lineup")}>
+                    {form.lineup.map((row, i) => (
+                      <div key={i} className="bg-white border border-[#e4e4e4] p-4 flex items-start gap-3">
+                        <div className="w-16 shrink-0 text-center">
+                          {row.avatar ? <img src={row.avatar} alt="" referrerPolicy="no-referrer" className="w-16 h-16 object-cover bg-[#f2f2f2] mb-1.5" /> : <div className="w-16 h-16 bg-[#f2f2f2] mb-1.5" />}
+                          <MediaPickButton folder="partners" label="Photo" className="text-xs font-bold underline cursor-pointer inline-flex items-center gap-1" onSelect={(urls) => setRow("lineup", i, "avatar", urls[0])} />
+                        </div>
+                        <div className="min-w-0 flex-1 grid sm:grid-cols-2 gap-3">
+                          <input aria-label="Performer name" className={editInput} value={row.name} onChange={(e) => setRow("lineup", i, "name", e.target.value)} placeholder="Name" />
+                          <input aria-label="What they do" className={editInput} value={row.role} onChange={(e) => setRow("lineup", i, "role", e.target.value)} placeholder="e.g. Singer" />
+                          <input aria-label="A line about them" className={`${editInput} sm:col-span-2`} value={row.bio} onChange={(e) => setRow("lineup", i, "bio", e.target.value)} placeholder="A line about them (optional)" />
+                        </div>
+                        <button type="button" onClick={() => removeRow("lineup", i)} className={rowRemove} title="Remove" aria-label={`Remove ${row.name || "performer"}`}><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addRow("lineup")} className={smallAdd}><Plus className="w-4 h-4" /> Add a performer</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={Clock} title="Running order" note="What happens when" count={countOf(form.agenda.length, "entry", "entries")} {...section("agenda")}>
+                    {form.agenda.map((row, i) => (
+                      <div key={i} className="flex items-start gap-3 bg-white border border-[#e4e4e4] p-4">
+                        <div className="min-w-0 flex-1 grid sm:grid-cols-3 gap-3">
+                          <input aria-label="Time" className={editInput} value={row.time} onChange={(e) => setRow("agenda", i, "time", e.target.value)} placeholder="7:30 PM" />
+                          <input aria-label="What happens" className={`${editInput} sm:col-span-2`} value={row.title} onChange={(e) => setRow("agenda", i, "title", e.target.value)} placeholder="e.g. Doors open" />
+                          <input aria-label="Details" className={`${editInput} sm:col-span-3`} value={row.desc} onChange={(e) => setRow("agenda", i, "desc", e.target.value)} placeholder="Details (optional)" />
+                        </div>
+                        <button type="button" onClick={() => removeRow("agenda", i)} className={rowRemove} title="Remove" aria-label="Remove entry"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addRow("agenda")} className={smallAdd}><Plus className="w-4 h-4" /> Add a time</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={ListChecks} title="Highlights" note="Short points shown with ticks" count={countOf(lines(form.highlightsText).length, "highlight")} {...section("highlights")}>
+                    <F label="Highlights" hint="One on each line."><textarea className={`${editInput} h-32`} value={form.highlightsText} onChange={(e) => set("highlightsText", e.target.value)} placeholder={"Live band\nFood stalls\nFamily friendly"} /></F>
+                  </OptionalSection>
+
+                  <OptionalSection icon={ImageIcon} title="Photos" note="Pictures from past shows" count={countOf(form.gallery.length, "photo")} {...section("gallery")}>
+                    {form.gallery.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                        {form.gallery.map((src, i) => (
+                          <div key={`${i}-${src}`} className="relative aspect-square">
+                            <img src={src} alt="" className="w-full h-full object-cover bg-[#f2f2f2]" referrerPolicy="no-referrer" />
+                            <button type="button" title="Remove photo" aria-label="Remove photo" onClick={() => set("gallery", form.gallery.filter((_, j) => j !== i))} className="absolute top-1 right-1 w-7 h-7 bg-black text-white flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <MediaPickButton multiple folder="partners" label="Add photos" className={smallAdd} onSelect={(urls) => set("gallery", [...form.gallery, ...urls.filter((u) => !form.gallery.includes(u))])} />
+                  </OptionalSection>
+
+                  <OptionalSection icon={HelpCircle} title="Questions and answers" note="Age limit, parking, food, dress code" count={countOf(form.faqs.length, "question")} {...section("faqs")}>
+                    {form.faqs.map((row, i) => (
+                      <div key={i} className="flex items-start gap-3 bg-white border border-[#e4e4e4] p-4">
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <input aria-label="Question" className={editInput} value={row.question} onChange={(e) => setRow("faqs", i, "question", e.target.value)} placeholder="e.g. Is there parking?" />
+                          <textarea aria-label="Answer" className={`${editInput} h-20`} value={row.answer} onChange={(e) => setRow("faqs", i, "answer", e.target.value)} placeholder="Answer" />
+                        </div>
+                        <button type="button" onClick={() => removeRow("faqs", i)} className={rowRemove} title="Remove" aria-label="Remove question"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addRow("faqs")} className={smallAdd}><Plus className="w-4 h-4" /> Add a question</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={MapPin} title="Map and directions" note="A live map and how to get there" count={form.mapUrl.trim() || form.transportText.trim() || form.parkingText.trim() ? "Added" : ""} {...section("map")}>
+                    <F label="Venue address or Google Maps link"><input className={editInput} value={form.mapUrl} onChange={(e) => set("mapUrl", e.target.value)} placeholder="e.g. Alhamra Arts Council, Mall Road, Lahore" /></F>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <F label="By bus or train" hint="One on each line."><textarea className={`${editInput} h-24`} value={form.transportText} onChange={(e) => set("transportText", e.target.value)} placeholder="Bus: routes 24 and 88 stop at the gates" /></F>
+                      <F label="By car" hint="One on each line."><textarea className={`${editInput} h-24`} value={form.parkingText} onChange={(e) => set("parkingText", e.target.value)} placeholder="Parking: on site, opens at 6 PM" /></F>
+                    </div>
+                  </OptionalSection>
+
+                  <OptionalSection icon={LayoutTemplate} title="Picture of the venue layout" note="Shows buyers where each area is" count={form.layoutImage ? "Added" : ""} {...section("layout")}>
+                    <ImageUrlField label="Layout picture" folder="partners" value={form.layoutImage} onChange={(v) => set("layoutImage", v)} wide />
+                  </OptionalSection>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* ── 2. Tickets ── */}
+          {step === "tickets" && (
+            <>
+              <StepTitle title="Tickets" note="Add a package for each kind of ticket you sell. Click one to change it." />
+              {needsApproval && !ticketRequest && (
+                <p className="bg-[#fffbd6] border border-[#e6d200] px-5 py-4 text-[15px]">
+                  <b>The Jazba team approves ticket changes on this event.</b> It has been on sale, so buyers see your changes once they’re approved. We’ll email you.
+                </p>
+              )}
+              {ticketRequest && (
+                <div className="bg-[#fffbd6] border border-[#e6d200] px-5 py-4 text-[15px]">
+                  <p className="font-bold">A ticket change is waiting for approval</p>
+                  <p className="text-[13px] text-[#555] mt-0.5">Sent {fmtDateTime(ticketRequest.createdAt)}</p>
+                  {!!ticketRequest.lines?.length && (
+                    <ul className="list-disc pl-5 mt-2 text-sm space-y-0.5">
+                      {ticketRequest.lines.map((l, i) => <li key={i}>{l}</li>)}
+                    </ul>
+                  )}
+                  <p className="text-[13px] mt-2">Below are the tickets on sale now. Saving new changes replaces this request.</p>
+                </div>
+              )}
+              {existing?.seating === true && (
+                <p className="bg-white border border-[#e4e4e4] px-5 py-4 text-[15px]">
+                  <b>Buyers choose their seats for this event.</b> The Jazba team looks after the seating map. Email info@jazbatickets.com to change it.
+                </p>
+              )}
+              <EventPackagesPanel
+                rows={tickets.rows}
+                currency={tickets.currency}
+                capacity={tickets.capacity}
+                soldByPackage={soldByPackage}
+                onRows={(rows) => changeTickets({ rows })}
+                // Switching the currency converts the prices already typed, so they keep their value.
+                onCurrency={(next) => changeTickets({ currency: next, rows: convertRows(tickets.rows, tickets.currency, next) })}
+                onCapacity={(capacity) => changeTickets({ capacity })}
+              />
+              <p className="text-[13px] text-[#666]">When a package sells out or closes, your event page shows a waitlist for it.</p>
+            </>
+          )}
+
+          {/* ── 3. Review ── */}
+          {step === "review" && (
+            <>
+              <StepTitle
+                title={isPast ? "This event has finished" : isLive ? "Your event is on sale" : isDraft ? "Send it for review" : "Your event is in review"}
+                note={
+                  isPast
+                    ? "Its page stays on the site under past events."
+                    : isLive
+                      ? "Changes you save show on the site straight away."
+                      : isDraft
+                        ? "The Jazba team checks every event before it goes on sale, usually within a day."
+                        : "We’ll email you as soon as it’s live. You can still make changes."
+                }
+              />
+              <div className="bg-white border border-[#e4e4e4] sm:flex">
+                {form.bannerImage ? <img src={form.bannerImage} alt="" referrerPolicy="no-referrer" className="w-full sm:w-72 aspect-video object-cover bg-[#f2f2f2] shrink-0 self-start" /> : <div className="w-full sm:w-72 aspect-video bg-[#f2f2f2] shrink-0" />}
+                <div className="p-5 min-w-0">
+                  <h3 className="font-display font-bold text-xl leading-tight break-words">{form.title || "Untitled event"}</h3>
+                  <p className="text-[13px] text-[#666] mt-2">{whenText}</p>
+                  <p className="text-[13px] text-[#666]">{place}</p>
+                  {saved.length > 0 && <p className="text-[15px] font-bold mt-2">From {money(fromUsd(Math.min(...saved.map((p) => p.price)), tickets.currency), tickets.currency)}</p>}
+                </div>
+              </div>
+
+              {!isPast &&
+                (missing.length > 0 ? (
+                  <section className="bg-white border border-[#e4e4e4]">
+                    <h3 className="font-display font-bold text-lg px-6 pt-5 pb-3">{isDraft ? "Before you send it" : "Could be better"}</h3>
+                    <ul className="divide-y divide-[#e4e4e4] border-t border-[#e4e4e4]">
+                      {missing.map((m) => (
+                        <li key={m.text}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (m.card) toggleCard(m.card, true);
+                              setStep(m.step);
+                            }}
+                            className="w-full flex items-center gap-3 px-6 py-4 text-left cursor-pointer hover:bg-[#fafafa]"
+                          >
+                            <TriangleAlert className={`w-5 h-5 shrink-0 ${m.blocking ? "text-[#7a2f2f]" : "text-[#b07514]"}`} />
+                            <span className="flex-1 text-[15px]">{m.blocking && <b className="text-[#7a2f2f]">Needed: </b>}{m.text}</span>
+                            <span className="text-[13px] font-bold underline underline-offset-4 shrink-0">Fix</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : (
+                  <p className="bg-[#edf6e8] text-[#2f5d1f] text-[15px] font-bold px-5 py-4 flex items-center gap-3"><Check className="w-5 h-5" /> {isDraft ? "Everything is ready." : "Everything is filled in."}</p>
+                ))}
+
+              <div>
+                <h3 className="font-display font-bold text-lg mb-3">Who can find it?</h3>
+                <div role="radiogroup" aria-label="Who can find it" className="grid sm:grid-cols-2 gap-4">
+                  <ChoiceCard checked={form.visibility === "public"} onSelect={() => set("visibility", "public")} icon={Globe} title="Everyone" note="Listed on Jazba Tickets, in search and on your organiser page. Your followers get an email." />
+                  <ChoiceCard checked={form.visibility === "link"} onSelect={() => set("visibility", "link")} icon={Link2} title="Only people with the link" note="Not listed, and your followers aren’t told. Good for a test purchase and a door rehearsal first." />
+                </div>
+              </div>
+
+              {!isLive && <p className="text-[13px] text-[#666]">Jazba Tickets collects the payments and settles with you after the event.</p>}
+
+              {existing && (status === "pending" || isLive || canDelete(existing)) && (
+                <div className="flex flex-wrap gap-2 border-t border-[#d9d9d9] pt-5">
+                  {status === "pending" && <button type="button" disabled={busy} className={`${btnOutline} h-11 !text-sm`} onClick={() => void act.withdraw(existing)}><Undo2 className="w-4 h-4" /> Withdraw from review</button>}
+                  {isLive && <button type="button" disabled={busy} className={dangerLink} onClick={() => act.takeOffSale(existing)}><EyeOff className="w-4 h-4" /> Take off sale</button>}
+                  {canDelete(existing) && <button type="button" disabled={busy} className={dangerLink} onClick={() => void act.remove(existing)}><Trash2 className="w-4 h-4" /> Delete event</button>}
+                </div>
+              )}
+            </>
+          )}
+        </form>
       </div>
 
-      {existing?.reviewNote && status === "draft" && (
-        <div className="bg-[#fff8c2] border border-[#e6d200] p-4 flex items-start gap-3 text-sm">
-          <AlertTriangle className="w-5 h-5 shrink-0" />
-          <div>
-            <p className="font-bold">Changes requested by the Jazba team</p>
-            <p className="text-black/75 mt-0.5">{existing.reviewNote}</p>
-          </div>
-        </div>
-      )}
-      {status === "published" && (
-        <div className="bg-white border border-[#e4e4e4] p-4 text-sm">
-          <span className="font-bold">This event is on sale.</span> Changes you save go live straight away — double-check prices and dates.
-        </div>
-      )}
-      {error && <div className="bg-[#f7ecec] text-[#7a2f2f] text-sm font-bold px-4 py-3">{error}</div>}
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save(status === "draft" ? "draft" : "save");
-        }}
-        className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start text-sm"
-      >
-        <div className="xl:col-span-2 space-y-6">
-          <EditorPanel title="Event details">
-            <Field label="Event title *">
-              <input className={inputCls} value={form.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Sufi Night with Abida Parveen" />
-            </Field>
-            <ImageUrlField label="Cover image *" folder="partners" value={form.bannerImage} onChange={(v) => set("bannerImage", v)} wide />
-            <Hint>A wide image works best (about 1600 × 900). It’s shown at the top of your event page and on event cards.</Hint>
-            <Field label="Description *">
-              <textarea
-                className={`${inputCls} h-36`}
-                value={form.description}
-                onChange={(e) => set("description", e.target.value)}
-                placeholder="What’s the event, who’s performing, and why should people come?"
-              />
-            </Field>
-            <Field label="Highlights (one per line)">
-              <textarea
-                className={`${inputCls} h-20`}
-                value={form.highlightsText}
-                onChange={(e) => set("highlightsText", e.target.value)}
-                placeholder={"Live band\nFood stalls\nFamily friendly"}
-              />
-            </Field>
-          </EditorPanel>
-
-          <EditorPanel title="Date & venue">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Field label="Date *">
-                <input type="date" className={inputCls} value={form.isoDate} onChange={(e) => set("isoDate", e.target.value)} />
-              </Field>
-              <Field label="Starts *">
-                <input type="time" className={inputCls} value={form.startTime} onChange={(e) => set("startTime", e.target.value)} />
-              </Field>
-              <Field label="Ends">
-                <input type="time" className={inputCls} value={form.endTime} onChange={(e) => set("endTime", e.target.value)} />
-              </Field>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Field label="Venue *">
-                <input className={inputCls} value={form.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Alhamra Arts Council" />
-              </Field>
-              <Field label="City *">
-                <input className={inputCls} value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Lahore" />
-              </Field>
-              <Field label="Country">
-                <input className={inputCls} value={form.country} onChange={(e) => set("country", e.target.value)} />
-              </Field>
-            </div>
-            <Field label="Google Maps link or venue address">
-              <input className={inputCls} value={form.mapUrl} onChange={(e) => set("mapUrl", e.target.value)} placeholder="Shows a map on your event page" />
-            </Field>
-          </EditorPanel>
-
-          <EditorPanel
-            title="Ticket types"
-            sub="Add as many as you like — e.g. Early bird, Standard, VIP, Family (4 people). Each can have its own quantity and sales end."
-            action={
-              <button type="button" className={addRowBtnCls} onClick={() => set("tickets", [...form.tickets, blankTicket()])}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add ticket type
-              </button>
-            }
-          >
-            {needsApproval && (
-              <p className="bg-[#fffbd6] border border-[#efe2a0] text-xs text-[#4d3d00] px-3 py-2.5 leading-relaxed">
-                This event has been on sale, so changes to ticket types, prices or quantities go to the Jazba team for approval before buyers see
-                them. We’ll email you when they’re approved — you can follow them under Requests.
-              </p>
-            )}
-            {ticketsViaServer && wasOnSale && !needsApproval && (
-              <p className="bg-[#f7f7f7] border border-[#e4e4e4] text-xs text-[#555] px-3 py-2.5 leading-relaxed">
-                Changes go live as soon as you save, and are recorded in your Activity page.
-              </p>
-            )}
-            {ticketRequest && (
-              <div className="border border-black px-3 py-2.5 text-xs leading-relaxed">
-                <p className="font-bold">
-                  A ticket change is waiting for approval (sent {new Date(ticketRequest.createdAt).toLocaleString()})
-                </p>
-                {!!ticketRequest.lines?.length && (
-                  <ul className="list-disc pl-4 mt-1 text-[#555]">
-                    {ticketRequest.lines.map((l, i) => (
-                      <li key={i}>{l}</li>
-                    ))}
-                  </ul>
-                )}
-                <p className="text-[#666] mt-1">The list below shows the tickets on sale now. Saving new changes replaces this request.</p>
-              </div>
-            )}
-            {!ticketsViaServer || wasOnSale ? null : (
-              <Hint>Set your ticket types now — the Jazba team checks them with the rest of your event before it goes on sale.</Hint>
-            )}
-            {form.tickets.length === 0 && <Hint>No ticket types yet.</Hint>}
-            {form.tickets.map((row, i) => {
-              const sold = existing && row.id ? Number(soldByTier[row.id] || 0) : 0;
-              return (
-                <div key={i} className="bg-[#f7f7f7] p-3 border border-[#e4e4e4] space-y-2.5">
-                  <div className="grid grid-cols-12 gap-2">
-                    <label className="col-span-12 sm:col-span-6">
-                      <span className="text-[10px] font-bold text-[#666] block mb-1">Name *</span>
-                      <input className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.name} onChange={(e) => setRow("tickets", i, { name: e.target.value })} placeholder="e.g. Early bird" />
-                    </label>
-                    <label className="col-span-6 sm:col-span-3">
-                      <span className="text-[10px] font-bold text-[#666] block mb-1">Price ({form.priceCurrency}) *</span>
-                      <input type="number" min={0} step="0.01" className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.price} onChange={(e) => setRow("tickets", i, { price: e.target.value })} placeholder="0" />
-                    </label>
-                    <label className="col-span-6 sm:col-span-3">
-                      <span className="text-[10px] font-bold text-[#666] block mb-1">Quantity</span>
-                      <input type="number" min={0} className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.quantity} onChange={(e) => setRow("tickets", i, { quantity: e.target.value })} placeholder="No limit" />
-                    </label>
-                    <label className="col-span-12 sm:col-span-5">
-                      <span className="text-[10px] font-bold text-[#666] block mb-1">Sales end (optional)</span>
-                      <input type="datetime-local" className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.salesEnd} onChange={(e) => setRow("tickets", i, { salesEnd: e.target.value })} />
-                    </label>
-                    <label className="col-span-6 sm:col-span-3">
-                      <span className="text-[10px] font-bold text-[#666] block mb-1">People per ticket</span>
-                      <input type="number" min={1} max={20} className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.groupSize} onChange={(e) => setRow("tickets", i, { groupSize: e.target.value })} placeholder="1" />
-                    </label>
-                    <div className="col-span-6 sm:col-span-4 flex items-end justify-end gap-1">
-                      <button type="button" onClick={() => moveTicket(i, -1)} disabled={i === 0} className="p-2 border border-[#e4e4e4] bg-white text-xs font-bold cursor-pointer disabled:opacity-30" title="Move up">↑</button>
-                      <button type="button" onClick={() => moveTicket(i, 1)} disabled={i === form.tickets.length - 1} className="p-2 border border-[#e4e4e4] bg-white text-xs font-bold cursor-pointer disabled:opacity-30" title="Move down">↓</button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (sold > 0 && !window.confirm(`${sold} ${row.name} ticket${sold === 1 ? " has" : "s have"} been sold. Remove this type from sale anyway? Those tickets stay valid.`)) return;
-                          removeRow("tickets", i);
-                        }}
-                        className="p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer"
-                        title="Remove ticket type"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <input className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.note} onChange={(e) => setRow("tickets", i, { note: e.target.value })} placeholder="Short description (optional) — e.g. Includes a drink, front rows" />
-                  {sold > 0 && <Hint>{sold} sold so far.</Hint>}
-                </div>
-              );
-            })}
-            <Hint>{pricesHint} A sold-out or closed ticket type shows a waitlist on your event page.</Hint>
-          </EditorPanel>
-
-          <EditorPanel
-            title="Line-up"
-            sub="Optional — performers shown on your event page."
-            action={
-              <button type="button" className={addRowBtnCls} onClick={() => set("lineup", [...form.lineup, { name: "", role: "", avatar: "", bio: "" }])}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add performer
-              </button>
-            }
-          >
-            {form.lineup.length === 0 && <Hint>No performers added.</Hint>}
-            {form.lineup.map((row, i) => (
-              <div key={i} className="bg-[#f7f7f7] p-2.5 border border-[#e4e4e4] space-y-2">
-                <div className="grid grid-cols-12 gap-2">
-                  <input className="col-span-12 sm:col-span-4 bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.name} onChange={(e) => setRow("lineup", i, { name: e.target.value })} placeholder="Name" />
-                  <input className="col-span-12 sm:col-span-3 bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.role} onChange={(e) => setRow("lineup", i, { role: e.target.value })} placeholder="Role, e.g. Headliner" />
-                  <div className="col-span-10 sm:col-span-4 flex gap-1.5 min-w-0">
-                    <input className="flex-1 min-w-0 bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.avatar} onChange={(e) => setRow("lineup", i, { avatar: e.target.value })} placeholder="Photo (optional)" />
-                    <MediaPickButton folder="partners" onSelect={(urls) => setRow("lineup", i, { avatar: urls[0] })} />
-                  </div>
-                  <button type="button" onClick={() => removeRow("lineup", i)} className="col-span-2 sm:col-span-1 p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer flex items-center justify-center" title="Remove">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <input className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.bio} onChange={(e) => setRow("lineup", i, { bio: e.target.value })} placeholder="One line about them" />
-              </div>
-            ))}
-          </EditorPanel>
-
-          <EditorPanel
-            title="Questions & answers"
-            sub="Optional — parking, age limits, dress code, refunds…"
-            action={
-              <button type="button" className={addRowBtnCls} onClick={() => set("faqs", [...form.faqs, { question: "", answer: "" }])}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add question
-              </button>
-            }
-          >
-            {form.faqs.length === 0 && <Hint>No questions added.</Hint>}
-            {form.faqs.map((row, i) => (
-              <div key={i} className="bg-[#f7f7f7] p-2.5 border border-[#e4e4e4] space-y-2">
-                <div className="flex gap-2">
-                  <input className="flex-1 bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black" value={row.question} onChange={(e) => setRow("faqs", i, { question: e.target.value })} placeholder="Question" />
-                  <button type="button" onClick={() => removeRow("faqs", i)} className="p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer" title="Remove">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <textarea className="w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black h-16" value={row.answer} onChange={(e) => setRow("faqs", i, { answer: e.target.value })} placeholder="Answer" />
-              </div>
-            ))}
-          </EditorPanel>
-
-          <EditorPanel
-            title="Photo gallery"
-            sub="Optional — photos from your past events."
-            action={
-              <MediaPickButton
-                multiple
-                folder="partners"
-                label="Add photos"
-                onSelect={(urls) => set("gallery", [...form.gallery, ...urls.filter((u) => !form.gallery.includes(u))])}
-              />
-            }
-          >
-            {form.gallery.length === 0 ? (
-              <Hint>No photos yet.</Hint>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {form.gallery.map((src, i) => (
-                  <div key={`${i}-${src}`} className="relative">
-                    <img src={src} alt="" className="w-20 h-20 object-cover bg-[#f2f2f2]" referrerPolicy="no-referrer" />
-                    <button
-                      type="button"
-                      title="Remove photo"
-                      aria-label="Remove photo"
-                      onClick={() => set("gallery", form.gallery.filter((_, j) => j !== i))}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-black text-white text-xs leading-none flex items-center justify-center cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </EditorPanel>
-        </div>
-
-        <div className="space-y-6 xl:sticky xl:top-24">
-          <EditorPanel title="Tickets">
-            <Field label="Prices in">
-              <select className={inputCls} value={form.priceCurrency} onChange={(e) => changeCurrency(e.target.value)}>
-                <option value="GBP">British pounds (GBP)</option>
-                <option value="USD">US dollars (USD)</option>
-                <option value="PKR">Pakistani rupees (PKR)</option>
-              </select>
-            </Field>
-            <Field label="Total capacity (venue limit)">
-              <input type="number" min={0} className={inputCls} value={form.capacity} onChange={(e) => set("capacity", e.target.value)} placeholder="e.g. 500" />
-            </Field>
-            <Hint>
-              {totalCapacity > 0
-                ? `No more than ${totalCapacity} tickets sell in total, whatever the types allow.`
-                : "Leave empty if each ticket type has its own quantity."}
-              {totalCapacity > 0 && typeQuantities > totalCapacity ? ` Your ticket types add up to ${typeQuantities} — the total limit still applies.` : ""}
-            </Hint>
-          </EditorPanel>
-
-          <EditorPanel title="Who can find it">
-            {(
-              [
-                ["public", "Public", "Listed on Jazba Tickets, in search and on your organiser page. Your followers get an email when it goes on sale."],
-                [
-                  "link",
-                  "Link only",
-                  "On sale to anyone you send the link to, but not listed anywhere and your followers aren’t told. Use it for a test purchase and a door-scanning rehearsal, then make it public.",
-                ],
-              ] as const
-            ).map(([value, title, sub]) => (
-              <label
-                key={value}
-                className={`flex items-start gap-3 p-3 border cursor-pointer ${form.visibility === value ? "border-black bg-[#fffbd6]" : "border-[#e4e4e4] hover:border-black"}`}
-              >
-                <input
-                  type="radio"
-                  name="visibility"
-                  value={value}
-                  checked={form.visibility === value}
-                  onChange={() => set("visibility", value)}
-                  className="mt-1 accent-black"
-                />
-                <span>
-                  <span className="font-bold block">{title}</span>
-                  <span className="text-xs text-[#666] leading-relaxed">{sub}</span>
-                </span>
-              </label>
-            ))}
-          </EditorPanel>
-
-          <EditorPanel title="Category">
-            <select className={inputCls} value={form.category} onChange={(e) => set("category", e.target.value)}>
-              {categories
-                .filter((c) => c.id !== "all")
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </select>
-          </EditorPanel>
-
-          <div className="bg-white border border-[#e4e4e4] p-5 text-xs text-[#555] space-y-2 leading-relaxed">
-            <span className={labelCls}>How it goes live</span>
-            <p>1. Save a draft any time, then submit it for review.</p>
-            <p>2. The Jazba team checks it — usually within a day.</p>
-            <p>3. It goes on sale and you get an email with the link. Choose “Link only” above to test it privately first.</p>
-            <p>Payments are collected by Jazba Tickets and settled with you after the event.</p>
-          </div>
-        </div>
-      </form>
+      <SaveBar dirty={isDirty} saved={!!eventId}>
+        {!isDraft ? (
+          <>
+            {stepAfter && <span className="hidden sm:block"><button type="button" onClick={() => setStep(stepAfter.id)} className={`${btnOutline} h-11 !text-sm`}>Next: {stepAfter.label}</button></span>}
+            <button type="button" disabled={busy || !isDirty} onClick={() => void save()} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save changes"}</button>
+          </>
+        ) : step === "review" ? (
+          <>
+            <span className={isDirty ? "" : "hidden sm:block"}><button type="button" disabled={busy || !isDirty} onClick={() => void save()} className={`${btnOutline} h-11 !text-sm`}>{saving === "save" ? "Saving…" : "Save draft"}</button></span>
+            <button type="button" disabled={busy || missing.some((m) => m.blocking)} onClick={() => void save(undefined, true)} className={`${btnPrimary} h-11 px-5 sm:px-7 !text-sm`}><Send className="w-4 h-4" /> {saving === "submit" ? "Sending…" : "Send for review"}</button>
+          </>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => void save(stepAfter?.id)} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save and continue"}</button>
+        )}
+      </SaveBar>
     </div>
   );
 }

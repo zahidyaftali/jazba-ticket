@@ -4,7 +4,7 @@ import { earnings, getPayouts, type Payout } from "../../../services/organizerSe
 import { savePayoutDetails, type OrganizerPrivate, type PayoutDetails } from "../../../services/organizerToolsService";
 import { EmptyState, Field, PageHeader, Panel, StatTile, btnPrimary, fmtDate, fmtDateTime, inputCls, money } from "../../admin/ui";
 import { useOrg } from "../OrganizerContext";
-import { CurrencyPicker, useMoney } from "../orgUi";
+import { useMoney } from "../orgUi";
 
 /** What the organiser has earned, Jazba's fee, and what's been paid to them. */
 export default function OrgPayoutsPage() {
@@ -28,7 +28,7 @@ export default function OrgPayoutsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payouts" sub="Ticket payments are collected by Jazba Tickets. Here’s what you’ve earned and what’s been paid to you." actions={<CurrencyPicker />} />
+      <PageHeader title="Finance" sub="Ticket payments are collected by Jazba Tickets. Here’s what you’ve earned and what’s been paid to you." />
       {error && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{error}</p>}
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">

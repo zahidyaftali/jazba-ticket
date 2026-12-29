@@ -5,6 +5,9 @@ import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
 import { useAdmin, tierKey, type AdminEvent, type EventInfo } from "../AdminContext";
 import { convertMoney, money, type Tone } from "../ui";
 
+export { plural } from "../ui";
+export { ticketLimit } from "./EventPackages";
+
 // What each event has sold, split by package. Used by the events list, an
 // event's own dashboard and the reports. Read-only: it only counts what's there.
 
@@ -89,19 +92,8 @@ export function revenueLabel(r: Record<string, number>, currency: string): strin
   return total > 0 ? money(total, currency) : "—";
 }
 
-export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
-
 /** Tickets really sold: paid for, or given free (guest list, 100% codes). */
 export const soldOf = (p: PackageStats) => p.paid + p.complimentary;
-
-/** Every ticket an event has for sale; 0 when there's no limit. */
-export function ticketLimit(event?: EventItem): number {
-  if (!event) return 0;
-  const own = Number(event.capacity) || 0;
-  if (own > 0) return own;
-  const each = (event.ticketOptions || []).map((o) => Number(o.capacity) || 0);
-  return each.length && each.every((n) => n > 0) ? each.reduce((a, b) => a + b, 0) : 0;
-}
 
 export type EventPhase = "live" | "review" | "draft" | "past" | "cancelled";
 

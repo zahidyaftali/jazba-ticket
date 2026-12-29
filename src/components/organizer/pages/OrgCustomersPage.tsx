@@ -5,7 +5,7 @@ import {
 } from "../../admin/ui";
 import type { OrganizerOrder } from "../../../services/organizerService";
 import { useOrg } from "../OrganizerContext";
-import { CurrencyPicker, useMoney } from "../orgUi";
+import { useMoney } from "../orgUi";
 
 interface Customer {
   key: string;
@@ -94,7 +94,6 @@ export default function OrgCustomersPage() {
         sub="Everyone with a ticket to your events, one row per person. Click a name to see their orders."
         actions={
           <>
-            <CurrencyPicker />
             <button type="button" className={btnOutline} onClick={exportCsv} disabled={!shown.length}>
               <Download className="w-3.5 h-3.5" /> Export CSV
             </button>

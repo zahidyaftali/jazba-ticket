@@ -18,7 +18,9 @@ export default function OrgIssuePage() {
   const direct = access.comps === "direct";
   const issuable = events.filter((e) => e.status !== "cancelled" && e.status !== "draft");
   const preset = new URLSearchParams(window.location.search).get("event") || "";
-  const [eventId, setEventId] = useState(issuable.some((e) => e.id === preset) ? preset : issuable[0]?.id || "");
+  const [picked, setEventId] = useState(preset);
+  // The events may still be loading when the page opens.
+  const eventId = issuable.some((e) => e.id === picked) ? picked : issuable[0]?.id || "";
   const event = issuable.find((e) => e.id === eventId);
   const tiers = useMemo(() => (event ? getAvailableTiers(event as EventItem) : []), [event]);
   const [tier, setTier] = useState("");

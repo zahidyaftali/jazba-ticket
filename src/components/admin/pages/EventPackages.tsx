@@ -38,6 +38,15 @@ export function savedPackages(event?: EventItem): TicketOption[] {
   return getAvailableTiers(event).map((t) => ({ id: t.tier, name: t.name, note: t.note, price: t.price }));
 }
 
+/** Every ticket an event has for sale; 0 when there's no limit. */
+export function ticketLimit(event?: EventItem): number {
+  if (!event) return 0;
+  const own = Number(event.capacity) || 0;
+  if (own > 0) return own;
+  const each = (event.ticketOptions || []).map((o) => Number(o.capacity) || 0);
+  return each.length && each.every((n) => n > 0) ? each.reduce((a, b) => a + b, 0) : 0;
+}
+
 /** The currency an event's prices were typed in: the one saved with it, else
  *  the one in which every price is a round figure. */
 export function priceCurrencyOf(event: (EventItem & { priceCurrency?: string }) | undefined, fallback: string): string {

@@ -4,7 +4,9 @@ import type { OrganizerProfile, UserProfile } from "../../services/backendServic
 import { OrganizerProvider, useOrg } from "./OrganizerContext";
 import OrganizerLayout from "./OrganizerLayout";
 import OrgDashboardPage from "./pages/OrgDashboardPage";
-import { OrgEventDetail, OrgEventsList } from "./pages/OrgEventsPage";
+import OrgEventsPage from "./pages/OrgEventsPage";
+import OrgManageEventPage from "./pages/OrgManageEventPage";
+import OrgReportsPage from "./pages/OrgReportsPage";
 import OrgEventEditor from "./pages/OrgEventEditor";
 import OrgOrdersPage from "./pages/OrgOrdersPage";
 import { OrgAccountPage, OrgProfilePage } from "./pages/OrgProfilePages";
@@ -49,13 +51,15 @@ function Page() {
       if (route.sub === "view") {
         return (
           <React.Fragment key={route.id}>
-            <OrgEventDetail eventId={route.id} />
+            <OrgManageEventPage eventId={route.id} />
           </React.Fragment>
         );
       }
-      return <OrgEventsList />;
+      return <OrgEventsPage />;
     case "orders":
       return <OrgOrdersPage />;
+    case "reports":
+      return <OrgReportsPage />;
     case "customers":
       return <OrgCustomersPage />;
     case "issue":

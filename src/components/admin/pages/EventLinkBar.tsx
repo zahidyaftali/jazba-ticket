@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Check, Copy, Mail, Share2, Smartphone } from "lucide-react";
 import { eventPath, type EventItem } from "../../../types";
-import { useAdmin } from "../AdminContext";
+import { useNotify } from "../notify";
 import { ActionMenu, btnOutline } from "../ui";
 
 /** The event page's full address. */
@@ -9,7 +9,7 @@ export const eventUrl = (e: EventItem) => `${window.location.origin}${eventPath(
 
 /** Copy an event's link, or share it. */
 export function ShareButtons({ event }: { event: EventItem }) {
-  const { fail } = useAdmin();
+  const { fail } = useNotify();
   const [copied, setCopied] = useState(false);
   const url = eventUrl(event);
   const text = encodeURIComponent(`${event.title} ${url}`);
@@ -45,7 +45,7 @@ export function ShareButtons({ event }: { event: EventItem }) {
 }
 
 /** The event's link with copy and share, across the top of its dashboard. */
-export function EventLinkBar({ event, isPublic }: { event: EventItem; isPublic: boolean }) {
+export function EventLinkBar({ event, isPublic, privateNote = "Buyers can’t open it until you publish." }: { event: EventItem; isPublic: boolean; privateNote?: string }) {
   const url = eventUrl(event);
   return (
     <div className="bg-white border border-[#e4e4e4] px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -53,7 +53,7 @@ export function EventLinkBar({ event, isPublic }: { event: EventItem; isPublic: 
       <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm underline underline-offset-4 break-all min-w-0 flex-1 basis-60">
         {url.replace(/^https?:\/\//, "")}
       </a>
-      {isPublic ? <ShareButtons event={event} /> : <span className="text-[13px] text-[#7a4f0e] font-bold">Buyers can’t open it until you publish.</span>}
+      {isPublic ? <ShareButtons event={event} /> : <span className="text-[13px] text-[#7a4f0e] font-bold">{privateNote}</span>}
     </div>
   );
 }
