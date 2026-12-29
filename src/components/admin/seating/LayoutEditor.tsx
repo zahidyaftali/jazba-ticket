@@ -94,7 +94,8 @@ export default function LayoutEditor({
   orders: SeatingOrder[];
   /** Other events with a layout, to copy from. */
   otherEvents: Array<{ id: string; title: string }>;
-  onRelease: (orderId: string) => Promise<void>;
+  /** Left out: this person may not free seats kept for a payment. */
+  onRelease?: (orderId: string) => Promise<void>;
 }) {
   const [tab, setTab] = useState<Tab>("layout");
   const [selected, setSelected] = useState<string[]>([]);
@@ -550,7 +551,7 @@ export default function LayoutEditor({
                         <span className="font-bold block">{label}</span>
                         <span className="text-[#666] block">{o.s === "pending" ? `Easypaisa ${o.id}` : "At the checkout"}{o.name ? ` · ${o.name}` : ""}</span>
                         <span className="text-[#666] block">Kept until {new Date(o.exp || 0).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-                        {o.s === "pending" && (
+                        {o.s === "pending" && onRelease && (
                           <button type="button" disabled={!!releasing} className="underline mt-1 cursor-pointer font-bold" onClick={async () => {
                             if (!window.confirm(`Put ${label} back on sale? Only do this if ${o.id} was never paid.`)) return;
                             setReleasing(o.id);

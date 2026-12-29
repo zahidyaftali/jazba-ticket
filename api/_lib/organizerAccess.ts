@@ -3,9 +3,11 @@
 //
 // An admin sets this per organiser (organizerPrivate/<id>.access — no
 // browser can write it, see firestore.rules). Each area is either
-//   'request' — the default: the organiser asks, an admin approves or
-//               declines in Admin → Requests, and only then is it done; or
+//   'request' — the organiser asks, an admin approves or declines in
+//               Admin → Requests, and only then is it done; or
 //   'direct'  — done at once.
+// Unless an admin chose otherwise, organisers change the tickets of their own
+// events directly, and ask for guest tickets and refunds.
 // Door sales are on or off. Every change and every request is written to
 // the activity log and emailed, so nothing happens unseen.
 import { createHash } from 'node:crypto';
@@ -34,7 +36,9 @@ export interface OrganizerAccess {
   doorSales: boolean;
 }
 
-export const DEFAULT_ACCESS: OrganizerAccess = { tickets: 'request', comps: 'request', refunds: 'request', doorSales: false };
+export const DEFAULT_ACCESS: OrganizerAccess = { tickets: 'direct', comps: 'request', refunds: 'request', doorSales: false };
+/** When the saved permissions can't be read: nothing without asking. */
+const ASK_FIRST: OrganizerAccess = { ...DEFAULT_ACCESS, tickets: 'request' };
 
 export const ACCESS_LABELS: Record<keyof OrganizerAccess, string> = {
   tickets: 'Ticket types, prices and capacity',
@@ -47,7 +51,7 @@ const modeOf = (v: unknown): AccessMode => (v === 'direct' ? 'direct' : 'request
 
 export function cleanAccess(v: unknown): OrganizerAccess {
   const a: any = v && typeof v === 'object' ? v : {};
-  return { tickets: modeOf(a.tickets), comps: modeOf(a.comps), refunds: modeOf(a.refunds), doorSales: a.doorSales === true };
+  return { tickets: a.tickets === 'request' ? 'request' : 'direct', comps: modeOf(a.comps), refunds: modeOf(a.refunds), doorSales: a.doorSales === true };
 }
 
 export function describeAccessValue(key: keyof OrganizerAccess, a: OrganizerAccess): string {
@@ -57,10 +61,10 @@ export function describeAccessValue(key: keyof OrganizerAccess, a: OrganizerAcce
 
 /** An organiser's permissions (by their login uid). */
 export async function accessFor(sa: ServiceAccount, organizerUid: string): Promise<OrganizerAccess> {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(organizerUid)) return { ...DEFAULT_ACCESS };
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(organizerUid)) return { ...ASK_FIRST };
   const { privId } = await resolveOrganizer(sa, organizerUid);
-  const priv = await getDocument(sa, `organizerPrivate/${privId}`).catch(() => null);
-  return cleanAccess(priv?.access);
+  const priv = await getDocument(sa, `organizerPrivate/${privId}`).catch(() => undefined);
+  return priv === undefined ? { ...ASK_FIRST } : cleanAccess(priv?.access);
 }
 
 const actorOf = (account: Account): ActivityActor => (account.isAdmin ? 'admin' : account.role === 'manager' ? 'manager' : 'organizer');

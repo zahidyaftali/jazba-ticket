@@ -77,7 +77,7 @@ export function layoutIssues(layout: Pick<Layout, "enabled" | "map">, tiers: Arr
   if (layout.map.items.some((i) => sells(i) && !i.label.trim())) blocking.push("A part of the layout has no name.");
   const ids = new Set(tiers.map((t) => t.id));
   const unsold = places.filter((p) => !p.tiers.some((t) => ids.has(t))).length;
-  if (places.length && unsold === places.length) blocking.push("No seats have a ticket package yet. Choose them under Seating → Tickets.");
+  if (places.length && unsold === places.length) blocking.push("No seats have a ticket package yet. Choose them under Seating → Set the packages.");
   else if (unsold) notes.push(`${unsold.toLocaleString()} place${unsold === 1 ? " has" : "s have"} no ticket package, so ${unsold === 1 ? "it isn’t" : "they aren’t"} for sale.`);
   if (places.length && unsold !== places.length) {
     for (const t of tiers) if (!places.some((p) => p.tiers.includes(t.id))) notes.push(`${t.name} isn’t on the layout: it’s sold without a seat number.`);

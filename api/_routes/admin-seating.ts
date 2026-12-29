@@ -1,6 +1,8 @@
 // POST /api/admin-seating  { idToken, action, eventId, ... }
 // The seating layout of an event and who has which place, for the team.
 // Managers need "events" to change a layout and "tickets" to give out seats.
+// An organiser may read and change the layout of their own events (get and
+// save); seats kept for a payment are the team's to release.
 //   get      { map, enabled, revision, orders }
 //   save     { map, enabled, revision }  refused if someone saved it meanwhile
 //   release  { orderId }                 an Easypaisa or checkout hold only
@@ -10,6 +12,7 @@
 //            deleted or brought back
 import { HttpError, hasPermission, verifyAccount } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
+import { logActivity } from '../_lib/activityLog.js';
 import { getDocument } from '../_lib/firestoreAdmin.js';
 import { EMPTY_MAP } from '../_lib/seatMap.js';
 import { loadSeating, releaseSeats, saveSeating, syncOrderSeats, takeSeats } from '../_lib/seating.js';
@@ -29,13 +32,19 @@ export default async function handler(req: any, res: any) {
     const events = hasPermission(account, 'events');
     const tickets = hasPermission(account, 'tickets');
     const action = String(body.action || '');
-    if (!(action === 'save' ? events : action === 'get' || action === 'sync' ? events || tickets : tickets || (action === 'release' && events))) {
+    const asOrganizer = account.isOrganizer && (action === 'get' || action === 'save');
+    if (!asOrganizer && !(action === 'save' ? events : action === 'get' || action === 'sync' ? events || tickets : tickets || (action === 'release' && events))) {
       throw new HttpError('Your account doesn’t have access to that.', 403);
     }
     const sa = serviceAccountFromEnv(process.env);
     if (!sa && !process.env.FIRESTORE_EMULATOR_HOST) throw new HttpError('FIREBASE_SERVICE_ACCOUNT is not set on the server.', 500);
     const eventId = String(body.eventId || '');
     if (!ID_RE.test(eventId) || eventId.startsWith('wp-')) throw new HttpError('Seating layouts are for events made on this site.', 404);
+    const own = asOrganizer ? await getDocument(sa, `events/${eventId}`) : null;
+    if (asOrganizer) {
+      if (!own || own.organizerId !== account.uid) throw new HttpError('That isn’t one of your events.', 403);
+      if (action === 'save' && (own.status === 'cancelled' || own.status === 'completed')) throw new HttpError(`This event is ${own.status}, so its seating can’t be changed.`, 409);
+    }
     const orderId = String(body.orderId || '');
     if (action !== 'get' && action !== 'save' && !ID_RE.test(orderId)) throw new HttpError('Unknown order.');
 
@@ -55,6 +64,18 @@ export default async function handler(req: any, res: any) {
       res.status(200).json(await state());
     } else if (action === 'save') {
       await saveSeating(sa, eventId, body.map, Math.floor(Number(body.revision) || 0), body.enabled === true, account.email);
+      if (own) {
+        const on = body.enabled === true;
+        await logActivity(sa, {
+          by: account.email || account.uid,
+          byUid: account.uid,
+          actor: 'organizer',
+          action: 'event.seating',
+          summary: `${on === (own.seating === true) ? 'Changed the seating map' : on ? 'Turned seat selection on' : 'Turned seat selection off'} for “${String(own.title || 'Event')}”`,
+          eventId,
+          organizerId: account.uid,
+        });
+      }
       res.status(200).json(await state());
     } else if (action === 'release') {
       const seating = await loadSeating(sa, eventId);

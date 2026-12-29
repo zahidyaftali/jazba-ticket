@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Plus, Trash2, Calendar, Loader2, ExternalLink, Copy, Check, Globe, X, TriangleAlert,
-  Armchair, Building2, ChevronDown, Clock, HelpCircle, Image as ImageIcon, LayoutTemplate, Link2, ListChecks, MapPin, Mic2, Ticket,
+  Building2, ChevronDown, Clock, HelpCircle, Image as ImageIcon, LayoutTemplate, Link2, ListChecks, MapPin, Mic2,
 } from "lucide-react";
 import { isSelfRegistered, notifyOrganizerEmail } from "../../../services/organizerService";
 import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
@@ -32,7 +32,7 @@ import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, SaveBar, StepRail,
 import { EventPromoCodesPanel } from "./EventPromoCodes";
 import EventsListPage from "./EventsListPage";
 import ManageEventPage from "./ManageEventPage";
-import LayoutEditor from "../seating/LayoutEditor";
+import SeatingStep from "../seating/SeatingStep";
 import { layoutIssues, useLayout } from "../seating/useLayout";
 import { fetchSeating, saveSeating } from "../../../services/seatingService";
 
@@ -481,7 +481,6 @@ function EventEditor({ eventId }: { eventId?: string }) {
     if (isDirty && !window.confirm("Leave without saving your changes?")) return;
     navigate(eventId ? `/admin/events/manage/${encodeURIComponent(eventId)}` : "/admin/events");
   };
-  const soldSeats = layout.orders.filter((o) => o.s === "sold").length;
   const isStockCover = eventForm.bannerImage === BLANK_EVENT_FORM.bannerImage;
   const place = [eventForm.venue, eventForm.city].filter(Boolean).join(", ");
   const whenText = hasDate ? `${eventForm.fullDate || `${eventForm.date} ${eventForm.year}`}, ${eventForm.startTime}` : "No date yet";
@@ -498,11 +497,6 @@ function EventEditor({ eventId }: { eventId?: string }) {
     tickets: packages.length ? countOf(packages.length, "package") : "Packages and prices",
     seating: layout.enabled ? "Buyers choose their seats" : "No seat numbers",
     publish: isLive ? "On the site" : "Not on the site yet",
-  };
-  const chooseSeating = (on: boolean) => {
-    if (on === layout.enabled) return;
-    if (!on && soldSeats && !window.confirm(`${soldSeats} order${soldSeats === 1 ? " has" : "s have"} seats already. Turn seat selection off? New buyers then get no seat number. The layout is kept.`)) return;
-    layout.setEnabled(on);
   };
   const cover = <CoverCard value={eventForm.bannerImage} isStock={isStockCover} onChange={(v) => set("bannerImage", v)} />;
   const smallAdd = "inline-flex items-center gap-2 h-10 px-4 bg-white border border-black text-[13px] font-bold cursor-pointer hover:bg-[#f7f7f7]";
@@ -767,52 +761,17 @@ function EventEditor({ eventId }: { eventId?: string }) {
 
           {/* ── 3. Seating ── */}
           {step === "seating" && eventId && (
-            <>
-              <StepTitle title="Seating" note="Do people get a numbered seat, or just a ticket?" />
-              {layout.state === "failed" ? (
-                <div className="bg-white border border-[#e4e4e4] p-6 text-[15px]">
-                  <p className="font-bold text-[#7a2f2f]">{layout.error}</p>
-                  <button type="button" className={`${btnOutline} mt-4`} onClick={() => void layout.reload()}>Try again</button>
-                </div>
-              ) : layout.state !== "ready" ? (
-                <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin" /></div>
-              ) : !layout.eventSaved ? (
-                <div className="bg-white border border-[#e4e4e4] p-6 text-[15px]">
-                  <p>Save this event once, then add its seating.</p>
-                  <button type="button" disabled={saving} className={`${btnPrimary} mt-4`} onClick={() => void save("seating").then((ok) => { if (ok) void layout.reload(); })}>{saving ? "Saving…" : "Save the event"}</button>
-                </div>
-              ) : (
-                <>
-                  <div role="radiogroup" aria-label="Seating" className="grid sm:grid-cols-2 gap-4">
-                    <ChoiceCard checked={!layout.enabled} onSelect={() => chooseSeating(false)} icon={Ticket} title="No seat selection" note="Buyers say how many tickets they want. Good for standing shows and free seating." />
-                    <ChoiceCard checked={layout.enabled} onSelect={() => chooseSeating(true)} icon={Armchair} title="Buyers choose their seats" note="You draw the hall, and buyers pick seats on the map. Each seat is sold once." />
-                  </div>
-                  {layout.enabled && (
-                    <>
-                      {packagesTouched && (
-                        <p className="bg-[#fdf6d8] text-[#5c4a00] px-5 py-4 text-[15px] font-bold flex items-center justify-between gap-4">
-                          Save your new ticket packages to use them on the map.
-                          <button type="button" disabled={saving} onClick={() => void save()} className="underline cursor-pointer shrink-0">{saving ? "Saving…" : "Save now"}</button>
-                        </p>
-                      )}
-                      <div className="bg-white border border-[#e4e4e4] p-5 sm:p-6">
-                        <LayoutEditor
-                          map={layout.map}
-                          onChange={layout.setMap}
-                          orders={layout.orders}
-                          tiers={saved.map((p) => ({ id: p.id, name: p.name, price: money(fromUsd(p.price, priceCurrency), priceCurrency), groupSize: p.groupSize }))}
-                          otherEvents={allEvents.filter((e) => e.source === "site" && e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
-                          onRelease={(id) => layout.release(id).catch((err) => fail(err?.message || "Those seats couldn’t be released."))}
-                        />
-                      </div>
-                      {layout.map.items.length > 0 && [...seatIssues.blocking, ...seatIssues.notes].map((t) => (
-                        <p key={t} className="text-[13px] font-bold text-[#7a4f0e] flex items-start gap-2"><TriangleAlert className="w-4 h-4 shrink-0" /> {t}</p>
-                      ))}
-                    </>
-                  )}
-                </>
-              )}
-            </>
+            <SeatingStep
+              layout={layout}
+              packages={saved}
+              currency={priceCurrency}
+              packagesTouched={packagesTouched}
+              saving={saving}
+              otherEvents={allEvents.filter((e) => e.source === "site" && e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
+              onSave={() => void save()}
+              onSaveFirst={() => void save("seating").then((ok) => { if (ok) void layout.reload(); })}
+              onRelease={(id) => layout.release(id).catch((err) => fail(err?.message || "Those seats couldn’t be released."))}
+            />
           )}
 
           {/* ── 4. Publish ── */}

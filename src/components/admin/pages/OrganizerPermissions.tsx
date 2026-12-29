@@ -79,7 +79,7 @@ export function OrganizerPermissionsPanel({
         </label>
         <div className="flex items-center justify-between gap-3 pt-1">
           <span className="text-xs text-[#6b6b6b]">
-            {saved?.updatedAt ? `Last changed ${fmtDateTime(saved.updatedAt)}${saved.updatedBy && saved.updatedBy !== admin.email ? ` by ${saved.updatedBy}` : ""}` : "Not changed yet — everything asks Jazba first."}
+            {saved?.updatedAt ? `Last changed ${fmtDateTime(saved.updatedAt)}${saved.updatedBy && saved.updatedBy !== admin.email ? ` by ${saved.updatedBy}` : ""}` : "Not changed yet: tickets are done directly, the rest asks Jazba first."}
           </span>
           <button type="button" className={btnPrimary} onClick={save} disabled={!changed || busy}>
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Save

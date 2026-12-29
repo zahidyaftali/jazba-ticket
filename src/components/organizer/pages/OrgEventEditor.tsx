@@ -13,14 +13,17 @@ import {
   EventPackagesPanel, convertRows, packageRows, packagesError, packagesFromRows, priceCurrencyOf, savedPackages, type PackageRow,
 } from "../../admin/pages/EventPackages";
 import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, SaveBar, StepRail, StepTitle, editInput, useUnsavedWarning } from "../../admin/pages/eventEditorUi";
+import SeatingStep from "../../admin/seating/SeatingStep";
+import { layoutIssues, useLayout } from "../../admin/seating/useLayout";
 import { useOrg } from "../OrganizerContext";
 import { canDelete, canEdit, phaseOf } from "../orgUi";
 import { useEventActions } from "../useEventActions";
 
 // An organiser's event editor: the same steps and cards as the Jazba team's
 // (admin/pages/EventsPage.tsx), with an organiser's limits. They can't publish
-// (they send the event for review), and ticket changes on an event that has
-// been on sale go to the Jazba team first unless they may make them directly.
+// (they send the event for review). Tickets and seating of their own events
+// are theirs to change, unless the Jazba team asked to approve ticket changes
+// first (Admin → Organisers).
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -51,7 +54,7 @@ const BLANK = {
 type Form = typeof BLANK;
 type ListKey = "agenda" | "lineup" | "faqs";
 
-type Step = "page" | "tickets" | "review";
+type Step = "page" | "tickets" | "seating" | "review";
 
 const lines = (t: string) =>
   t
@@ -107,9 +110,9 @@ function ticketsFrom(e?: any): TicketForm {
 export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   const { events, eventsLoading, org, orgUid, navigate, notify, fail, reload, report, actingAsAdmin, access, toolOrgId } = useOrg();
   // Organisers set their own ticket types, prices and capacity, saved by the
-  // server: once an event has been on sale, a change goes live at once only
-  // with the "tickets" permission — otherwise the Jazba team approves it
-  // first (api/_lib/organizerAccess.ts). An admin in this portal saves them
+  // server. If the Jazba team set this organiser to ask first, a change on
+  // an event that has been on sale waits for their approval
+  // (api/_lib/organizerAccess.ts). An admin in this portal saves them
   // with the rest of the event.
   const ticketsViaServer = !actingAsAdmin;
   const existing = eventId ? events.find((e) => e.id === eventId) : undefined;
@@ -121,7 +124,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     return sold;
   }, [report, eventId]);
 
-  const [step, setStepState] = useState<Step>(() => (eventId && (["page", "tickets", "review"] as Step[]).find((s) => s === new URLSearchParams(window.location.search).get("step"))) || "page");
+  const [step, setStepState] = useState<Step>(() => (eventId && (["page", "tickets", "seating", "review"] as Step[]).find((s) => s === new URLSearchParams(window.location.search).get("step"))) || "page");
   const [form, setForm] = useState<Form>(() => (existing ? formFrom(existing) : { ...BLANK, city: org.location?.split(",")[0] || "" }));
   /** The form as last saved, to tell whether anything changed. */
   const [baseline, setBaseline] = useState(() => JSON.stringify(form));
@@ -136,6 +139,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   /** A ticket change for this event still waiting for the Jazba team. */
   const [ticketRequest, setTicketRequest] = useState<OrgRequest | null>(null);
   const act = useEventActions();
+  const layout = useLayout(existing && canEdit(existing) ? eventId : undefined);
 
   const loadRequest = useCallback(async () => {
     if (!eventId || !ticketsViaServer) return;
@@ -155,7 +159,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     setLoadedFor(eventId);
   }
 
-  const isDirty = JSON.stringify(form) !== baseline || ticketsTouched;
+  const isDirty = JSON.stringify(form) !== baseline || ticketsTouched || layout.dirty;
   useUnsavedWarning(isDirty);
 
   if (eventId && !existing) {
@@ -189,6 +193,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   const steps: { id: Step; label: string }[] = [
     { id: "page", label: "Event page" },
     { id: "tickets", label: "Tickets" },
+    { id: "seating", label: "Seating" },
     { id: "review", label: isDraft ? "Send for review" : isLive ? "On sale" : "In review" },
   ];
   const stepAfter = steps[steps.findIndex((s) => s.id === step) + 1];
@@ -207,6 +212,9 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     setTicketsTouched(true);
   };
 
+  const saved = savedPackages(existing as EventItem | undefined);
+  const seatIssues = layoutIssues(layout, saved);
+
   // ---- What the event still needs before it can be reviewed ----
   const missing: { text: string; step: Step; card?: string; blocking: boolean }[] = [
     { ok: !!form.title.trim(), text: "Add the event name.", step: "page" as Step, card: "name", blocking: true },
@@ -224,6 +232,8 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
       step: "tickets" as Step,
       blocking: actingAsAdmin,
     },
+    ...seatIssues.blocking.map((text) => ({ ok: false, text, step: "seating" as Step, blocking: true })),
+    ...seatIssues.notes.map((text) => ({ ok: false, text, step: "seating" as Step, blocking: false })),
   ].filter((m) => !m.ok);
 
   const payload = (ticketOptions: ReturnType<typeof packagesFromRows>) => {
@@ -328,9 +338,19 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
     }
 
     const nextStatus = submit ? "pending" : status;
-    const pageChanged = JSON.stringify(form) !== baseline;
+    const pageChanged = JSON.stringify(form) !== baseline || layout.dirty;
     setSaving(submit ? "submit" : "save");
     let id = eventId || "";
+    // The map first: an event must never go on sale without its seats.
+    const layoutChanged = layout.dirty;
+    if (layoutChanged) {
+      try {
+        await layout.save();
+      } catch (err: any) {
+        setSaving("");
+        return stop(err?.message || "The seating map couldn’t be saved.", "seating");
+      }
+    }
     try {
       id = await saveOrganizerEvent(eventId || null, {
         ...payload(ticketOptions),
@@ -400,12 +420,12 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   const dateText = form.isoDate ? `${id_} ${MONTHS_LONG[im - 1]} ${iy}` : "";
   const whenText = dateText ? [dateText, form.startTime].filter(Boolean).join(", ") : "No date yet";
   const place = [form.venue, form.city].filter(Boolean).join(", ");
-  const saved = savedPackages(existing as EventItem | undefined);
   const pageDone = !!eventId && !missing.some((m) => m.step === "page");
   const countOf = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : "");
   const railNotes: Record<Step, string> = {
     page: pageDone ? "Name, date and place added" : "Name, date and place",
     tickets: countOf(tickets.rows.length, "package") || "Packages and prices",
+    seating: layout.enabled ? "Buyers choose their seats" : "No seat numbers",
     review: isDraft ? "Jazba checks it first" : isLive ? "On the site" : "With the Jazba team",
   };
   const toggleCard = (id: string, on?: boolean) => setOpenCards((l) => ((on ?? !l.includes(id)) ? [...l.filter((x) => x !== id), id] : l.filter((x) => x !== id)));
@@ -429,7 +449,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
           status={!existing ? "New event" : isLive && !isPast && existing.visibility === "link" ? "On sale, link only" : phaseOf(existing).label}
           live={isLive && !isPast}
           viewHref={existing ? eventPath(existing as EventItem) : ""}
-          steps={steps.map((s) => ({ ...s, note: railNotes[s.id], done: s.id === "page" ? pageDone : s.id === "tickets" ? saved.length > 0 && !ticketsTouched : isLive, locked: !eventId && s.id !== "page" }))}
+          steps={steps.map((s) => ({ ...s, note: railNotes[s.id], done: s.id === "page" ? pageDone : s.id === "tickets" ? saved.length > 0 && !ticketsTouched : s.id === "seating" ? layout.state === "ready" && !layout.dirty && (layout.enabled ? !seatIssues.blocking.length : isLive) : isLive, locked: !eventId && s.id !== "page" }))}
           current={step}
           onStep={(id) => setStep(id as Step)}
           onBack={leave}
@@ -442,7 +462,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             e.preventDefault();
             if (!busy) void save();
           }}
-          className="min-w-0 flex-1 text-sm space-y-5 max-w-[800px]"
+          className={`min-w-0 flex-1 text-sm space-y-5 ${step === "seating" ? "" : "max-w-[800px]"}`}
         >
           {error && <div role="alert" className="bg-[#f7ecec] text-[#7a2f2f] text-[15px] font-bold px-5 py-4">{error}</div>}
           {existing?.reviewNote && isDraft && (
@@ -633,13 +653,8 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
                       {ticketRequest.lines.map((l, i) => <li key={i}>{l}</li>)}
                     </ul>
                   )}
-                  <p className="text-[13px] mt-2">Below are the tickets on sale now. Saving new changes replaces this request.</p>
+                  <p className="text-[13px] mt-2">Below are the tickets on sale now. {needsApproval ? "Saving new changes replaces this request." : "You can change them yourself here now. If you do, withdraw this request under Requests."}</p>
                 </div>
-              )}
-              {existing?.seating === true && (
-                <p className="bg-white border border-[#e4e4e4] px-5 py-4 text-[15px]">
-                  <b>Buyers choose their seats for this event.</b> The Jazba team looks after the seating map. Email info@jazbatickets.com to change it.
-                </p>
               )}
               <EventPackagesPanel
                 rows={tickets.rows}
@@ -655,7 +670,21 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
             </>
           )}
 
-          {/* ── 3. Review ── */}
+          {/* ── 3. Seating ── */}
+          {step === "seating" && eventId && (
+            <SeatingStep
+              layout={layout}
+              packages={saved}
+              currency={tickets.currency}
+              packagesTouched={ticketsTouched}
+              saving={!!saving}
+              otherEvents={events.filter((e) => e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
+              onSave={() => void save()}
+              onSaveFirst={() => void save("seating").then(() => layout.reload())}
+            />
+          )}
+
+          {/* ── 4. Review ── */}
           {step === "review" && (
             <>
               <StepTitle

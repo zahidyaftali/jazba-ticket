@@ -258,17 +258,17 @@ export interface OrganizerAccess {
   doorSales: boolean;
 }
 
-export const DEFAULT_ACCESS: OrganizerAccess = { tickets: 'request', comps: 'request', refunds: 'request', doorSales: false };
+export const DEFAULT_ACCESS: OrganizerAccess = { tickets: 'direct', comps: 'request', refunds: 'request', doorSales: false };
 
 /** The same reading of the saved value as the server's cleanAccess(). */
 export function accessOf(saved: OrganizerPrivate['access'] | null | undefined): OrganizerAccess {
   const a: any = saved || {};
   const mode = (v: unknown): AccessMode => (v === 'direct' ? 'direct' : 'request');
-  return { tickets: mode(a.tickets), comps: mode(a.comps), refunds: mode(a.refunds), doorSales: a.doorSales === true };
+  return { tickets: a.tickets === 'request' ? 'request' : 'direct', comps: mode(a.comps), refunds: mode(a.refunds), doorSales: a.doorSales === true };
 }
 
 export const ACCESS_AREAS: { key: Exclude<keyof OrganizerAccess, 'doorSales'>; label: string; note: string }[] = [
-  { key: 'tickets', label: 'Ticket types, prices and capacity', note: 'On events already on sale. Before an event first goes on sale, the organiser sets these freely — Jazba reviews the whole event anyway.' },
+  { key: 'tickets', label: 'Ticket types, prices and capacity', note: 'On events already on sale. Before an event first goes on sale, the organiser always sets these freely.' },
   { key: 'comps', label: 'Guest list and complimentary tickets', note: 'Issuing free tickets, and cancelling ones they issued.' },
   { key: 'refunds', label: 'Refunds', note: 'Full, less the 10% admin fee, or a set amount, on card orders. The money comes back out of the organiser’s takings.' },
 ];

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, BarChart3, BellRing, ChevronRight, Download, Edit3, ExternalLink, Eye, EyeOff, FileText, LayoutDashboard, Loader2, Megaphone, ScanLine, Send, ShoppingBag, Ticket, TicketPlus, Trash2, TriangleAlert, Undo2, Users,
+  Armchair, ArrowLeft, BarChart3, BellRing, ChevronRight, Download, Edit3, ExternalLink, Eye, EyeOff, FileText, LayoutDashboard, Loader2, Megaphone, ScanLine, Send, ShoppingBag, Ticket, TicketPlus, Trash2, TriangleAlert, Undo2, Users,
 } from "lucide-react";
 import { eventPath, type EventItem } from "../../../types";
 import type { OrganizerEventStats, OrganizerOrder } from "../../../services/organizerService";
@@ -70,6 +70,7 @@ export default function OrgManageEventPage({ eventId }: { eventId: string }) {
   const pages = [
     { step: "page", label: "Event page", icon: FileText },
     { step: "tickets", label: "Tickets", icon: Ticket },
+    { step: "seating", label: "Seating", icon: Armchair },
     { step: "review", label: event.status === "draft" ? "Send for review" : event.status === "pending" ? "In review" : "On sale", icon: Send },
   ];
   const props: Props = { event, stats, orders, open };
