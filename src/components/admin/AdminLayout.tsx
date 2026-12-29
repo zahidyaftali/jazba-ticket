@@ -93,7 +93,12 @@ const SUB_TITLES: Record<string, string> = {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, clients, cardPayments, canOpen } =
     useAdmin();
-  const [collapsed, setCollapsed] = useState(readCollapsedPref);
+  const [pinned, setCollapsed] = useState(readCollapsedPref);
+  // Editing an event has its own steps on the left: the menu makes room for
+  // them (it can still be opened there).
+  const focus = route.section === "events" && (route.sub === "new" || route.sub === "edit");
+  const [openInFocus, setOpenInFocus] = useState(false);
+  const collapsed = focus ? !openInFocus : pinned;
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Account settings can change the preference — keep in sync.
@@ -132,6 +137,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [seesRequests, route.section]);
 
   const toggleCollapsed = () => {
+    if (focus) return setOpenInFocus((v) => !v);
     const next = !collapsed;
     setCollapsed(next);
     writeCollapsedPref(next);
@@ -484,7 +490,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </div>
 
       {/* ── Toasts ────────────────────────────────────────────────── */}
-      <div className="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm" aria-live="polite">
+      <div className={`fixed ${focus ? "bottom-20" : "bottom-4"} right-4 z-[90] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm`} aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}

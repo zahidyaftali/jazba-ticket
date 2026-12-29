@@ -1,8 +1,10 @@
-import React from "react";
-import { PlusCircle, Trash2 } from "lucide-react";
+import React, { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { getAvailableTiers, type EventItem, type TicketOption } from "../../../types";
 import { MIN_TICKET_USD, SEED_LIVE_EVENTS, fixedPrice } from "../../../seedLiveEvents";
-import { EditorPanel, addRowBtnCls, fromUsd, money, selectCls, toUsd } from "../ui";
+import { Drawer, btnOutline, btnPrimary, fmtDateTime, fromUsd, money, toUsd } from "../ui";
+import { F, editInput } from "./eventEditorUi";
 
 // The ticket packages on an event's edit page: any number of them, each with
 // its own name, price, quantity, end of sales and people per ticket. Saved as
@@ -144,10 +146,7 @@ export function packagesFromRows(rows: PackageRow[], currency: string): TicketOp
     });
 }
 
-const cellCls = "w-full bg-white px-2.5 py-2 text-sm border border-[#e4e4e4] outline-none focus:border-black";
-const cellLabelCls = "text-[10px] font-bold text-[#666] block mb-1";
-const moveBtnCls = "p-2 border border-[#e4e4e4] bg-white text-xs font-bold cursor-pointer disabled:opacity-30 disabled:cursor-default";
-const hintCls = "text-[11px] text-[#8a8a8a] font-medium";
+const iconBtn = "w-9 h-9 flex items-center justify-center hover:bg-[#f2f2f2] cursor-pointer disabled:opacity-25 disabled:cursor-default disabled:hover:bg-transparent";
 
 export function EventPackagesPanel({
   rows,
@@ -156,6 +155,7 @@ export function EventPackagesPanel({
   soldByPackage,
   onRows,
   onCurrency,
+  onCapacity,
 }: {
   rows: PackageRow[];
   currency: string;
@@ -165,8 +165,29 @@ export function EventPackagesPanel({
   soldByPackage: Record<string, number>;
   onRows: (rows: PackageRow[]) => void;
   onCurrency: (currency: string) => void;
+  onCapacity: (capacity: number) => void;
 }) {
-  const setRow = (i: number, patch: Partial<PackageRow>) => onRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // The package open in the side panel; index = rows.length for a new one.
+  const [editing, setEditing] = useState<{ index: number; row: PackageRow } | null>(null);
+  const [error, setError] = useState("");
+  const [more, setMore] = useState(false);
+  const isNew = !!editing && editing.index === rows.length;
+  const close = useCallback(() => setEditing(null), []);
+
+  const open = (index: number) => {
+    const row = rows[index] || blankPackage();
+    setError("");
+    setMore(!!(row.salesEnd || row.groupSize || row.note));
+    setEditing({ index, row });
+  };
+  const edit = (patch: Partial<PackageRow>) => setEditing((e) => e && { ...e, row: { ...e.row, ...patch } });
+  const finish = () => {
+    if (!editing) return;
+    const problem = isBlank(editing.row) ? "Give the package a name and a price." : packagesError([editing.row], currency);
+    if (problem) return setError(problem);
+    onRows(isNew ? [...rows, editing.row] : rows.map((r, j) => (j === editing.index ? editing.row : r)));
+    close();
+  };
   const move = (i: number, dir: -1 | 1) => {
     const next = [...rows];
     [next[i], next[i + dir]] = [next[i + dir], next[i]];
@@ -174,85 +195,124 @@ export function EventPackagesPanel({
   };
   const remove = (i: number) => {
     const sold = soldByPackage[rows[i].saved?.id || ""] || 0;
-    if (sold && !window.confirm(`${sold} ${rows[i].name} ticket${sold === 1 ? " has" : "s have"} been sold. Take this package off sale anyway? Those tickets stay valid.`)) return;
+    const question = sold
+      ? `${sold} ${rows[i].name} ticket${sold === 1 ? " has" : "s have"} been sold. Take this package off sale anyway? Those tickets stay valid.`
+      : `Remove ${rows[i].name || "this package"}?`;
+    if (!window.confirm(question)) return;
     onRows(rows.filter((_, j) => j !== i));
+    close();
   };
   const quantities = rows.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
 
   return (
-    <EditorPanel
-      title="Ticket packages"
-      sub="Add as many as you like, with any name and price. Buyers see them in this order."
-      action={
-        <button type="button" onClick={() => onRows([...rows, blankPackage()])} className={addRowBtnCls}>
-          <PlusCircle className="w-3.5 h-3.5" /> Add package
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2.5 text-[13px] font-bold">
+          Prices in
+          <select value={currency} onChange={(e) => onCurrency(e.target.value)} className="bg-white border border-[#cfcfcf] h-11 px-3 text-sm font-bold cursor-pointer outline-none focus:border-black">
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={() => open(rows.length)} className="inline-flex items-center gap-2 h-11 px-5 bg-black text-white text-sm font-bold cursor-pointer hover:bg-neutral-800">
+          <Plus className="w-4 h-4" /> Add package
         </button>
-      }
-    >
-      <label className="flex items-center gap-2 text-xs font-bold text-[#666]">
-        Prices in
-        <select value={currency} onChange={(e) => onCurrency(e.target.value)} className={`${selectCls} border border-[#e4e4e4] !pl-2`}>
-          {CURRENCIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </label>
+      </div>
 
-      {rows.length === 0 && <p className={hintCls}>No packages. The event page shows “On sale soon” until you add one.</p>}
+      {rows.length === 0 ? (
+        <div className="bg-white border border-dashed border-[#b5b5b5] py-12 px-6 text-center">
+          <p className="font-bold text-lg">No tickets yet</p>
+          <p className="text-[15px] text-[#666] mt-1">Add your first package, for example Silver or VIP. Until then the page says “On sale soon”.</p>
+        </div>
+      ) : (
+        <ul className="bg-white border border-[#e4e4e4] divide-y divide-[#e4e4e4]">
+          {rows.map((row, i) => {
+            const sold = soldByPackage[row.saved?.id || ""] || 0;
+            const details = [
+              Number(row.groupSize) > 1 ? `${row.groupSize} people per ticket` : "",
+              row.salesEnd ? `Sales end ${fmtDateTime(new Date(row.salesEnd).toISOString())}` : "",
+              row.note.trim(),
+            ].filter(Boolean);
+            return (
+              <li key={row.saved?.id || `new-${i}`} className="flex items-center gap-1 sm:gap-2 pr-2 sm:pr-4">
+                <button type="button" onClick={() => open(i)} className="min-w-0 flex-1 flex flex-wrap items-center gap-x-6 gap-y-1 pl-5 sm:pl-6 pr-2 py-5 text-left cursor-pointer group">
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="block text-[17px] font-bold group-hover:underline underline-offset-4 break-words">{row.name || "Unnamed package"}</span>
+                    {details.length > 0 && <span className="block text-[13px] text-[#666] mt-1">{details.join(" · ")}</span>}
+                  </span>
+                  <span className="text-[13px] text-[#666] whitespace-nowrap">Sold <b className="text-black">{sold.toLocaleString()}</b>{Number(row.quantity) > 0 ? ` of ${Number(row.quantity).toLocaleString()}` : ""}</span>
+                  <span className="text-[17px] font-bold whitespace-nowrap sm:w-32 sm:text-right">{money(Number(row.price) || 0, currency)}</span>
+                </button>
+                {rows.length > 1 && (
+                  <span className="hidden sm:flex flex-col">
+                    <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className={`${iconBtn} !h-7`} title="Move up" aria-label={`Move ${row.name} up`}><ChevronUp className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} className={`${iconBtn} !h-7`} title="Move down" aria-label={`Move ${row.name} down`}><ChevronDown className="w-4 h-4" /></button>
+                  </span>
+                )}
+                <button type="button" onClick={() => open(i)} className={iconBtn} title="Edit" aria-label={`Edit ${row.name}`}><Pencil className="w-4 h-4" /></button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {rows.length > 1 && <p className="text-[13px] text-[#666]">Buyers see the packages in this order.</p>}
 
-      {rows.map((row, i) => {
-        const sold = soldByPackage[row.saved?.id || ""] || 0;
-        return (
-          <div key={i} className="bg-[#f7f7f7] p-3 border border-[#e4e4e4] space-y-2.5">
-            <div className="grid grid-cols-12 gap-2">
-              <label className="col-span-12 sm:col-span-6">
-                <span className={cellLabelCls}>Package name *</span>
-                <input className={cellCls} value={row.name} maxLength={80} onChange={(e) => setRow(i, { name: e.target.value })} placeholder="e.g. Early bird" />
-              </label>
-              <label className="col-span-6 sm:col-span-3">
-                <span className={cellLabelCls}>Price ({currency}) *</span>
-                <input type="number" min={0} step="any" className={cellCls} value={row.price} onChange={(e) => setRow(i, { price: e.target.value })} placeholder="0" />
-              </label>
-              <label className="col-span-6 sm:col-span-3">
-                <span className={cellLabelCls}>Quantity</span>
-                <input type="number" min={0} className={cellCls} value={row.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} placeholder="No limit" />
-              </label>
-              <label className="col-span-12 sm:col-span-5">
-                <span className={cellLabelCls}>Sales end</span>
-                <input type="datetime-local" className={cellCls} value={row.salesEnd} onChange={(e) => setRow(i, { salesEnd: e.target.value })} />
-              </label>
-              <label className="col-span-6 sm:col-span-3">
-                <span className={cellLabelCls}>People per ticket</span>
-                <input type="number" min={1} max={20} className={cellCls} value={row.groupSize} onChange={(e) => setRow(i, { groupSize: e.target.value })} placeholder="1" />
-              </label>
-              <div className="col-span-6 sm:col-span-4 flex items-end justify-end gap-1">
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className={moveBtnCls} title="Move up" aria-label="Move up">
-                  ↑
+      <div className="bg-white border border-[#e4e4e4] p-6">
+        <F label="Most tickets you’ll sell for the whole event" hint="Sales stop at this number, whichever packages are sold. Leave it empty for no limit." className="max-w-md">
+          <input type="number" min={0} className={editInput} value={capacity || ""} placeholder="No limit" onChange={(e) => onCapacity(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+        </F>
+        {capacity > 0 && quantities > capacity && (
+          <p className="text-[13px] font-bold text-[#7a4f0e] mt-3">
+            Your packages add up to {quantities.toLocaleString()} tickets, but sales will stop at {capacity.toLocaleString()}.
+          </p>
+        )}
+      </div>
+
+      {/* Outside the page's event form, so Enter in here never saves the event. */}
+      {createPortal(
+        <Drawer
+          open={!!editing}
+          onClose={close}
+          title={isNew ? "Add a package" : "Edit package"}
+          footer={
+            <>
+              <button type="button" className={`${btnPrimary} h-11 px-6 !text-sm`} onClick={finish}>{isNew ? "Add package" : "Done"}</button>
+              <button type="button" className={`${btnOutline} h-11 px-5 !text-sm`} onClick={close}>Cancel</button>
+              {editing && !isNew && (
+                <button type="button" onClick={() => remove(editing.index)} className="ml-auto inline-flex items-center gap-2 h-11 px-3 text-sm font-bold text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer"><Trash2 className="w-4 h-4" /> Remove</button>
+              )}
+            </>
+          }
+        >
+          {editing && (
+            <div className="space-y-6" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") finish(); }}>
+              {error && <p role="alert" className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{error}</p>}
+              <F label="Package name"><input autoFocus={isNew} className={editInput} value={editing.row.name} maxLength={80} onChange={(e) => edit({ name: e.target.value })} placeholder="e.g. Silver" /></F>
+              <div className="grid grid-cols-2 gap-4">
+                <F label={`Price (${currency})`}><input type="number" min={0} step="any" className={editInput} value={editing.row.price} onChange={(e) => edit({ price: e.target.value })} placeholder="0" /></F>
+                <F label="How many to sell"><input type="number" min={0} className={editInput} value={editing.row.quantity} onChange={(e) => edit({ quantity: e.target.value })} placeholder="No limit" /></F>
+              </div>
+              <p className="text-[13px] text-[#666]">Buyers see prices in their own currency.</p>
+              <div className="border-t border-[#e4e4e4] pt-5">
+                <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="flex items-center gap-2 text-[15px] font-bold cursor-pointer">
+                  More settings <ChevronDown className={`w-4 h-4 transition-transform ${more ? "rotate-180" : ""}`} />
                 </button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} className={moveBtnCls} title="Move down" aria-label="Move down">
-                  ↓
-                </button>
-                <button type="button" onClick={() => remove(i)} className="p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer" title="Remove package" aria-label="Remove package">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {more ? (
+                  <div className="space-y-6 mt-5">
+                    <F label="Short description" hint="Shown under the package name."><input className={editInput} value={editing.row.note} maxLength={200} onChange={(e) => edit({ note: e.target.value })} placeholder="e.g. Front rows, includes a drink" /></F>
+                    <F label="People per ticket" hint="For group tickets: 4 means one ticket lets four people in."><input type="number" min={1} max={20} className={editInput} value={editing.row.groupSize} onChange={(e) => edit({ groupSize: e.target.value })} placeholder="1" /></F>
+                    <F label="Stop selling on" hint="Leave it empty to sell until the event."><input type="datetime-local" className={editInput} value={editing.row.salesEnd} onChange={(e) => edit({ salesEnd: e.target.value })} /></F>
+                  </div>
+                ) : <p className="text-[13px] text-[#666] mt-1">Description, group tickets, when sales stop</p>}
               </div>
             </div>
-            <input className={cellCls} value={row.note} maxLength={200} onChange={(e) => setRow(i, { note: e.target.value })} placeholder="Short description (optional), e.g. Front rows, includes a drink" aria-label="Package description" />
-            {sold > 0 && <p className={hintCls}>{sold} sold so far.</p>}
-          </div>
-        );
-      })}
-
-      {capacity > 0 && quantities > capacity && (
-        <p className="text-[11px] font-bold text-[#7a4f0e]">
-          These quantities add up to {quantities}, but the event’s capacity is {capacity}: sales stop at {capacity}.
-        </p>
+          )}
+        </Drawer>,
+        document.body,
       )}
-      <p className={hintCls}>
-        Buyers see prices in their own currency. Without a seating plan, only packages with “VIP” in the name get a seat number.
-      </p>
-    </EditorPanel>
+    </>
   );
 }

@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { PlusCircle, Trash2, Edit3, Calendar, Loader2, ExternalLink, Copy, Send, Download, Globe, Check, X, Eye, Lock, TriangleAlert } from "lucide-react";
+import {
+  PlusCircle, Plus, Trash2, Edit3, Calendar, Loader2, ExternalLink, Copy, Send, Download, Globe, Check, X, TriangleAlert,
+  Armchair, Building2, ChevronDown, Clock, HelpCircle, Image as ImageIcon, LayoutTemplate, Link2, ListChecks, MapPin, Mic2, Ticket,
+} from "lucide-react";
 import { isSelfRegistered, notifyOrganizerEmail, reviewEvent } from "../../../services/organizerService";
 import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
 import { createEvent, updateEvent, deleteEvent, purgeCollection } from "../../../services/backendService";
@@ -10,27 +13,21 @@ import { auth } from "../../../firebase";
 import { useAdmin, AdminEvent } from "../AdminContext";
 import {
   DataTable,
-  EditorHeader,
-  EditorPanel,
   EmptyRow,
   EVENT_STATUS,
-  Field,
   FilterTabs,
   IconButton,
   PageHeader,
   SearchInput,
-  Switch,
   StatusBadge,
   Pagination,
   usePaged,
   Toolbar,
-  addRowBtnCls,
   btnDark,
   btnOutline,
   btnPrimary,
   downloadCsv,
   fromUsd,
-  inputCls,
   money,
   selectCls,
   tdCls,
@@ -47,6 +44,7 @@ import {
   savedPackages,
   type PackageRow,
 } from "./EventPackages";
+import { ChoiceCard, CoverCard, EditCard, F, OptionalSection, StepRail, StepTitle, editInput } from "./eventEditorUi";
 import { EventPromoCodesPanel } from "./EventPromoCodes";
 import LayoutEditor from "../seating/LayoutEditor";
 import { layoutIssues, useLayout } from "../seating/useLayout";
@@ -694,7 +692,11 @@ function EventEditor({ eventId }: { eventId?: string }) {
     }
     return sold;
   }, [data.bookings, eventId]);
-  const [lineupArtistPick, setLineupArtistPick] = useState("");
+  // The parts of the page open for editing: a new event starts with the basics open.
+  const [openCards, setOpenCards] = useState<string[]>(eventId ? [] : ["name", "when", "about"]);
+  const [ticketTab, setTicketTab] = useState<"packages" | "promos">("packages");
+  /** The form as last saved, to tell whether anything changed. */
+  const [baseline, setBaseline] = useState(() => JSON.stringify(BLANK_EVENT_FORM));
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const artists = data.artists;
@@ -708,7 +710,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
     // falling back to the London defaults.
     const locParts = !evt.venue && !evt.city && evt.location ? String(evt.location).split(',').map((p: string) => p.trim()).filter(Boolean) : [];
     const times = !evt.startTime && evt.time ? String(evt.time).split(/\s+to\s+|\s*[-–]\s*/i).map(to24h) : [];
-    setEventForm({
+    const form: EventForm = {
       title: evt.title || "",
       description: evt.description || "",
       category: evt.category || "music",
@@ -742,12 +744,17 @@ function EventEditor({ eventId }: { eventId?: string }) {
       faqs: evt.faqs || [],
       managedBy: organizerLogins.some((o) => o.userId === evt.organizerId) ? evt.organizerId : "",
       coPresentersText: (evt.coPresenters || []).map((p: { name: string }) => p.name).join("\n"),
-    });
+    };
+    setEventForm(form);
+    setBaseline(JSON.stringify(form));
     const pricedIn = priceCurrencyOf(evt, currency);
     setPriceCurrency(pricedIn);
     setPackages(packageRows(savedPackages(evt), pricedIn));
     setLoadedId(eventId);
   }, [eventId, editing, loadedId, organizerLogins, currency]);
+
+  const isDirty = !loadedId && eventId ? false : JSON.stringify(eventForm) !== baseline || packagesTouched || managedByTouched || layout.dirty;
+  useUnsavedWarning(isDirty);
 
   if (eventId && !editing) {
     return (
@@ -782,9 +789,8 @@ function EventEditor({ eventId }: { eventId?: string }) {
   };
 
   // Pull an existing artist profile straight into the event lineup
-  const addArtistToLineup = () => {
-    const artist = artists.find((a) => a.id === lineupArtistPick);
-    setLineupArtistPick("");
+  const addArtistToLineup = (id: string) => {
+    const artist = artists.find((a) => a.id === id);
     if (!artist) return;
     if (eventForm.lineup.some((l) => l.name.trim().toLowerCase() === artist.stageName.trim().toLowerCase())) return;
     setEventForm((f) => ({
@@ -825,7 +831,10 @@ function EventEditor({ eventId }: { eventId?: string }) {
       setStep(at);
       return false;
     };
-    if (!eventForm.title.trim() || !eventForm.venue.trim()) return stop("Event title and venue are required.", "page");
+    if (!eventForm.title.trim() || !eventForm.venue.trim()) {
+      setOpenCards((l) => [...new Set([...l, ...(eventForm.title.trim() ? [] : ["name"]), ...(eventForm.venue.trim() ? [] : ["when"])])]);
+      return stop(!eventForm.title.trim() ? "Add the event name first." : "Add the venue first.", "page");
+    }
     const codeOptions = SEED_LIVE_EVENTS.find((s) => s.id === eventId)?.ticketOptions;
     const writePackages = !eventId || packagesTouched;
     if (status === "published") {
@@ -923,6 +932,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
           notifyOrganizerEmail("event-public", { eventId });
         }
         if (status !== eventForm.status) set("status", status);
+        setBaseline(JSON.stringify({ ...eventForm, status }));
         // Saved packages keep their ids from now on, whatever they're renamed to.
         if (writePackages) {
           setPackages(packageRows(ticketOptions, priceCurrency));
@@ -930,6 +940,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
         }
         notify(publishing && !isLive ? "Your event is live." : "Changes saved.");
         await reload();
+        setManagedByTouched(false);
         if (next) setStep(next);
       } else {
         const created = await createEvent({ ...payload, ...tickets });
@@ -951,9 +962,6 @@ function EventEditor({ eventId }: { eventId?: string }) {
     if (!saving) void save();
   };
 
-  const listRowCls = "grid grid-cols-12 gap-2 items-start bg-[#f7f7f7] p-2.5 border border-[#e4e4e4]";
-  const rowInput = "bg-white p-2 text-sm outline-none border border-[#e4e4e4] focus:border-black transition-colors";
-  const removeBtn = "col-span-1 p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer flex items-center justify-center";
 
   // ---- Where the event stands ----
   const saved = savedPackages(editing);
@@ -978,502 +986,452 @@ function EventEditor({ eventId }: { eventId?: string }) {
     ...seatIssues.notes.map((text) => ({ ok: false, text, step: "seating" as Step })),
   ];
   const leave = () => {
-    if (layout.dirty && !window.confirm("Leave without saving the seating layout?")) return;
+    if (isDirty && !window.confirm("Leave without saving your changes?")) return;
     navigate("/admin/events");
   };
   const soldSeats = layout.orders.filter((o) => o.s === "sold").length;
+  const isStockCover = eventForm.bannerImage === BLANK_EVENT_FORM.bannerImage;
+  const place = [eventForm.venue, eventForm.city].filter(Boolean).join(", ");
+  const whenText = hasDate ? `${eventForm.fullDate || `${eventForm.date} ${eventForm.year}`}, ${eventForm.startTime}` : "No date yet";
+  const stepAfter = STEPS[STEPS.findIndex((s) => s.id === step) + 1];
+  const todo = checks.filter((c) => !c.ok);
+  const toggleCard = (id: string, on?: boolean) => setOpenCards((l) => ((on ?? !l.includes(id)) ? [...l.filter((x) => x !== id), id] : l.filter((x) => x !== id)));
+  const card = (id: string) => ({ open: openCards.includes(id), onOpen: () => toggleCard(id, true), onDone: eventId ? () => toggleCard(id, false) : undefined });
+  const section = (id: string) => ({ open: openCards.includes(id), onToggle: () => toggleCard(id) });
+  const countOf = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : "");
+  const gallery = parseLines(eventForm.galleryText);
+  const statusText = !eventId ? "New event" : isPast ? "Past event" : isLive ? (eventForm.visibility === "link" ? "On sale, link only" : "On sale") : EVENT_STATUS[editing?.status || ""]?.label || "Draft";
+  const railNotes: Record<Step, string> = {
+    page: done.page ? "Name, date and place added" : "Name, date and place",
+    tickets: packages.length ? countOf(packages.length, "package") : "Packages and prices",
+    seating: layout.enabled ? "Buyers choose their seats" : "No seat numbers",
+    publish: isLive ? "On the site" : "Not on the site yet",
+  };
+  const chooseSeating = (on: boolean) => {
+    if (on === layout.enabled) return;
+    if (!on && soldSeats && !window.confirm(`${soldSeats} order${soldSeats === 1 ? " has" : "s have"} seats already. Turn seat selection off? New buyers then get no seat number. The layout is kept.`)) return;
+    layout.setEnabled(on);
+  };
+  const cover = <CoverCard value={eventForm.bannerImage} isStock={isStockCover} onChange={(v) => set("bannerImage", v)} />;
+  const smallAdd = "inline-flex items-center gap-2 h-10 px-4 bg-white border border-black text-[13px] font-bold cursor-pointer hover:bg-[#f7f7f7]";
+  const rowRemove = "w-10 h-10 shrink-0 flex items-center justify-center text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer";
 
   return (
-    <div className="space-y-6 text-left">
-      <EditorHeader
-        crumb={eventId ? `Events · ${isPast ? "Past event" : isLive ? "On sale" : eventForm.status === "draft" ? "Draft" : "Edit event"}` : "Events · Create new"}
-        title={eventForm.title || "Untitled event"}
-        onBack={leave}
-        formId="admin-event-form"
-        saveLabel={eventId ? (eventForm.status === "draft" ? "Save draft" : "Save changes") : "Save draft"}
-        saving={saving}
-      />
-      {formError && <div className="bg-[#f7ecec] text-[#7a2f2f] text-sm font-bold px-4 py-3">{formError}</div>}
+    <div className="flex flex-col text-left min-h-[calc(100vh-88px)] lg:min-h-[calc(100vh-96px)]">
+      <div className="flex-1 flex flex-col lg:flex-row lg:items-start gap-6 lg:gap-8 pb-8">
+        <StepRail
+          title={eventForm.title || "Untitled event"}
+          when={whenText}
+          status={statusText}
+          live={isLive && !isPast}
+          viewHref={eventId ? `/events/${encodeURIComponent(eventId)}` : ""}
+          steps={STEPS.map((s) => ({ id: s.id, label: s.label, note: railNotes[s.id], done: done[s.id] || (s.id === "seating" && isLive && !layout.enabled), locked: !eventId && s.id !== "page" }))}
+          current={step}
+          onStep={(id) => setStep(id as Step)}
+          onBack={leave}
+        />
 
-      {/* ── The steps ── */}
-      <nav aria-label="Steps" className="bg-white border border-[#e4e4e4] flex items-stretch overflow-x-auto">
-        {STEPS.map((s, i) => {
-          const isLocked = !eventId && s.id !== "page";
-          return (
-            <button
-              key={s.id}
-              type="button"
-              disabled={isLocked}
-              aria-current={step === s.id ? "step" : undefined}
-              title={isLocked ? "Save the event page first" : undefined}
-              onClick={() => setStep(s.id)}
-              className={`flex-1 min-w-[120px] flex items-center gap-2.5 px-4 py-3.5 text-left border-b-4 ${step === s.id ? "border-black" : "border-transparent"} ${isLocked ? "opacity-40 cursor-not-allowed" : "cursor-pointer hover:bg-[#f7f7f7]"}`}
-            >
-              <span className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold ${done[s.id] ? "bg-[#ffed00] text-black" : step === s.id ? "bg-black text-white" : "bg-[#f2f2f2] text-[#666]"}`}>
-                {done[s.id] ? <Check className="w-3.5 h-3.5" /> : isLocked ? <Lock className="w-3 h-3" /> : i + 1}
-              </span>
-              <span className="text-sm font-bold whitespace-nowrap">{s.label}</span>
-            </button>
-          );
-        })}
-        {eventId && (
-          <a href={`/events/${encodeURIComponent(eventId)}`} target="_blank" rel="noopener noreferrer" className="shrink-0 flex items-center gap-2 px-4 text-sm font-bold border-l border-[#e4e4e4] hover:bg-[#f7f7f7]" title="Opens the saved version of the page">
-            <Eye className="w-4 h-4" /> {isLive ? "View" : "Preview"}
-          </a>
-        )}
-      </nav>
+        <form id="admin-event-form" onSubmit={handleSubmit} className={`min-w-0 flex-1 text-sm space-y-5 ${step === "seating" ? "" : "max-w-[800px]"}`}>
+          {formError && <div role="alert" className="bg-[#f7ecec] text-[#7a2f2f] text-[15px] font-bold px-5 py-4">{formError}</div>}
 
-      <form id="admin-event-form" onSubmit={handleSubmit} className="text-sm space-y-6">
-        <div className={step === "page" ? "space-y-6" : "hidden"}>
-          <EditorPanel title="Event details" sub="The core listing — shown on event cards and the event page hero.">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Event title">
-                <input className={inputCls} value={eventForm.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Symphony of the Opera" />
-              </Field>
-              <Field label="Venue name">
-                <input className={inputCls} value={eventForm.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Royal Albert Hall" />
-              </Field>
-            </div>
+          {/* ── 1. The event page ── */}
+          {step === "page" && (
+            <>
+              <StepTitle title="Event page" note={eventId ? "This is what buyers see. Click any part to change it." : "Start with the basics. You can change everything later."} />
 
-            <ImageUrlField label="Cover banner image" folder="events" value={eventForm.bannerImage} onChange={(v) => set("bannerImage", v)} wide hint="Use 1600 × 900 px (16:9). Event cards show it in exactly that shape on mobile and desktop. Keep text away from the edges." />
-            <ImageUrlField label="Stage & venue layout image" folder="events" value={eventForm.layoutImage} onChange={(v) => set("layoutImage", v)} wide hint="Optional. Shown in full on the event page, under its own heading. Leave empty to hide it." />
+              {eventId && cover}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="City">
-                <input className={inputCls} value={eventForm.city} onChange={(e) => set("city", e.target.value)} />
-              </Field>
-              <Field label="Date" hint={eventForm.date && !isoFromForm(eventForm.date, eventForm.year) ? `Currently “${eventForm.date}”` : undefined}>
-                <input type="date" className={inputCls} value={isoFromForm(eventForm.date, eventForm.year)} onChange={(e) => onPickDate(e.target.value)} />
-              </Field>
-            </div>
-
-            <Field label="Description">
-              <textarea className={`${inputCls} h-28`} value={eventForm.description} onChange={(e) => set("description", e.target.value)} />
-            </Field>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Start time">
-                <input type="time" className={inputCls} value={eventForm.startTime} onChange={(e) => set("startTime", e.target.value)} />
-              </Field>
-              <Field label="End time">
-                <input type="time" className={inputCls} value={eventForm.endTime} onChange={(e) => set("endTime", e.target.value)} />
-              </Field>
-            </div>
-          </EditorPanel>
-
-          {/* Everything below is optional — empty content keeps its section hidden on the public event page. */}
-
-          <EditorPanel title="Event highlights" sub="Shown as ticks under the description — one per line. Leave empty to hide.">
-            <textarea
-              className={`${inputCls} h-24`}
-              value={eventForm.highlightsText}
-              onChange={(e) => set("highlightsText", e.target.value)}
-              placeholder={"Two full 45-minute acts\nFull stage and light production"}
-            />
-          </EditorPanel>
-
-          <EditorPanel
-            title="Running order"
-            sub="The schedule accordion on the event page. No entries = section hidden."
-            action={
-              <button type="button" onClick={() => addListRow("agenda")} className={addRowBtnCls}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add entry
-              </button>
-            }
-          >
-            {eventForm.agenda.length === 0 && (
-              <p className="text-[11px] text-[#8a8a8a] font-medium">No entries yet — this section stays hidden on the event page.</p>
-            )}
-            {eventForm.agenda.map((row, idx) => (
-              <div key={idx} className={listRowCls}>
-                <input className={`col-span-3 ${rowInput}`} value={row.time} onChange={(e) => updateListRow("agenda", idx, "time", e.target.value)} placeholder="7:30 PM" />
-                <input className={`col-span-4 ${rowInput}`} value={row.title} onChange={(e) => updateListRow("agenda", idx, "title", e.target.value)} placeholder="Act one" />
-                <input className={`col-span-4 ${rowInput}`} value={row.desc} onChange={(e) => updateListRow("agenda", idx, "desc", e.target.value)} placeholder="What happens in this slot" />
-                <button type="button" onClick={() => removeListRow("agenda", idx)} className={removeBtn} title="Remove">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </EditorPanel>
-
-          <EditorPanel
-            title="Performers on stage"
-            sub="Pick artists already added to the site, or add one manually. No performers = section hidden."
-            action={
-              <button type="button" onClick={() => addListRow("lineup")} className={addRowBtnCls}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add manually
-              </button>
-            }
-          >
-            {artists.length > 0 ? (
-              <div className="flex flex-col sm:flex-row gap-2 bg-[#f7f7f7] p-3 border border-[#e4e4e4]">
-                <select
-                  value={lineupArtistPick}
-                  onChange={(e) => setLineupArtistPick(e.target.value)}
-                  className="flex-1 bg-white px-3 py-2.5 text-sm font-medium text-black outline-none"
-                >
-                  <option value="">Choose from your artists…</option>
-                  {artists.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.stageName}
-                      {a.subCategory ? ` — ${a.subCategory}` : ""}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" onClick={addArtistToLineup} disabled={!lineupArtistPick} className={btnPrimary}>
-                  <PlusCircle className="w-3.5 h-3.5" /> Add to lineup
-                </button>
-              </div>
-            ) : (
-              <p className="text-[11px] text-[#8a8a8a] font-medium">
-                No artists on the site yet — create one under Artists and you'll be able to pick them here.
-              </p>
-            )}
-            {eventForm.lineup.map((row, idx) => (
-              <div key={idx} className="space-y-2 bg-[#f7f7f7] p-2.5 border border-[#e4e4e4]">
-                <div className="grid grid-cols-12 gap-2">
-                  <input className={`col-span-4 ${rowInput}`} value={row.name} onChange={(e) => updateListRow("lineup", idx, "name", e.target.value)} placeholder="Performer name" />
-                  <input className={`col-span-3 ${rowInput}`} value={row.role} onChange={(e) => updateListRow("lineup", idx, "role", e.target.value)} placeholder="Role (e.g. Lead vocalist)" />
-                  <div className="col-span-4 flex gap-1.5 min-w-0">
-                    <input className={`flex-1 min-w-0 ${rowInput}`} value={row.avatar} onChange={(e) => updateListRow("lineup", idx, "avatar", e.target.value)} placeholder="Photo (optional)" />
-                    <MediaPickButton folder="artists" onSelect={(urls) => updateListRow("lineup", idx, "avatar", urls[0])} />
-                  </div>
-                  <button type="button" onClick={() => removeListRow("lineup", idx)} className={removeBtn} title="Remove">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <input className={`w-full ${rowInput}`} value={row.bio} onChange={(e) => updateListRow("lineup", idx, "bio", e.target.value)} placeholder="Short bio line" />
-              </div>
-            ))}
-          </EditorPanel>
-
-          <EditorPanel title="Event organiser (presented by)" sub='Leave the name empty to hide the "Presented by" card.'>
-            <Field
-              label="Managed by (organiser login)"
-              hint={
-                managedByValue
-                  ? "This organiser can edit the event and see its tickets and sales in their portal. Their profile is shown as the presenter."
-                  : "Only Jazba admins manage this event. Pick an organiser to let them run it from their own portal."
-              }
-            >
-              <select
-                className={selectCls}
-                value={managedByValue}
-                onChange={(e) => {
-                  setManagedByTouched(true);
-                  set("managedBy", e.target.value);
-                }}
+              <EditCard
+                title="Name and type"
+                {...card("name")}
+                summary={
+                  <>
+                    <span className="block text-[13px] text-[#666]">{categories.find((c) => c.id === eventForm.category)?.name || eventForm.category}</span>
+                    <span className="block font-display font-bold text-[26px] leading-tight mt-1 break-words">{eventForm.title || "Add the event name"}</span>
+                  </>
+                }
               >
-                <option value="">Jazba admins only</option>
-                {organizerLogins.map((o) => (
-                  <option key={o.userId} value={o.userId}>{o.companyName}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Also presented by" hint="One name per line, e.g. Jazba Entertainment. Shown with the organiser on the event page.">
-              <textarea
-                className={`${inputCls} h-16`}
-                value={eventForm.coPresentersText}
-                onChange={(e) => set("coPresentersText", e.target.value)}
-                placeholder="Jazba Entertainment"
-              />
-            </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Organiser name">
-                <input className={inputCls} value={eventForm.organizerName} onChange={(e) => set("organizerName", e.target.value)} placeholder="e.g. Jazba Entertainment" />
-              </Field>
-              <ImageUrlField label="Organiser logo / image" folder="organisers" value={eventForm.organizerImage} onChange={(v) => set("organizerImage", v)} />
-            </div>
-            <Field label="Organiser bio">
-              <textarea className={`${inputCls} h-16`} value={eventForm.organizerBio} onChange={(e) => set("organizerBio", e.target.value)} placeholder="A line or two about the organiser" />
-            </Field>
-          </EditorPanel>
+                <F label="Event name"><input className={editInput} value={eventForm.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Mehfil Night with Mehak Ali" /></F>
+                <F label="Type of event" className="max-w-sm">
+                  <select value={eventForm.category} onChange={(e) => set("category", e.target.value)} className={editInput}>
+                    {categories.filter((c) => c.id !== "all").map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </F>
+              </EditCard>
 
-          <EditorPanel
-            title="Getting there (live map & directions)"
-            sub="Paste any Google Maps link or just type the venue address — the live map renders automatically. All empty = section hidden."
-          >
-            <Field label="Google Maps URL or venue address">
-              <input
-                className={inputCls}
-                value={eventForm.mapUrl}
-                onChange={(e) => set("mapUrl", e.target.value)}
-                placeholder="e.g. Utilita Arena Birmingham  —  or  https://www.google.com/maps/embed?pb=…"
-              />
-            </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="By public transport (one line each)">
-                <textarea
-                  className={`${inputCls} h-20`}
-                  value={eventForm.transportText}
-                  onChange={(e) => set("transportText", e.target.value)}
-                  placeholder={"Underground: Westminster — 4-minute walk\nBus: Routes 24 & 88 stop at the gates"}
-                />
-              </Field>
-              <Field label="By car (one line each)">
-                <textarea
-                  className={`${inputCls} h-20`}
-                  value={eventForm.parkingText}
-                  onChange={(e) => set("parkingText", e.target.value)}
-                  placeholder={"Parking: On-site Deck G — pre-book\nDrop-off: Lay-by at the main entrance"}
-                />
-              </Field>
-            </div>
-          </EditorPanel>
+              <EditCard
+                title="Date and place"
+                {...card("when")}
+                summary={
+                  <span className="grid sm:grid-cols-2 gap-5">
+                    <span className="flex items-start gap-3">
+                      <Calendar className="w-5 h-5 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="block text-[15px] font-bold">{hasDate ? eventForm.fullDate || `${eventForm.date} ${eventForm.year}` : eventForm.date && eventForm.date !== BLANK_EVENT_FORM.date ? eventForm.date : "Add the date"}</span>
+                        <span className="block text-[13px] text-[#666] mt-0.5">{[eventForm.startTime, eventForm.endTime].filter(Boolean).join(" to ")}</span>
+                      </span>
+                    </span>
+                    <span className="flex items-start gap-3">
+                      <MapPin className="w-5 h-5 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="block text-[15px] font-bold">{eventForm.venue || "Add the venue"}</span>
+                        <span className="block text-[13px] text-[#666] mt-0.5">{eventForm.city}</span>
+                      </span>
+                    </span>
+                  </span>
+                }
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <F label="Date" className="col-span-2 sm:col-span-1" hint={eventForm.date && !eventForm.year && eventForm.date !== BLANK_EVENT_FORM.date ? `Currently “${eventForm.date}”` : undefined}>
+                    <input type="date" className={editInput} value={eventForm.year ? isoFromForm(eventForm.date, eventForm.year) : ""} onChange={(e) => onPickDate(e.target.value)} />
+                  </F>
+                  <F label="Starts"><input type="time" className={editInput} value={eventForm.startTime} onChange={(e) => set("startTime", e.target.value)} /></F>
+                  <F label="Ends"><input type="time" className={editInput} value={eventForm.endTime} onChange={(e) => set("endTime", e.target.value)} /></F>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <F label="Venue"><input className={editInput} value={eventForm.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Alhamra Hall" /></F>
+                  <F label="City"><input className={editInput} value={eventForm.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. Lahore" /></F>
+                </div>
+              </EditCard>
 
-          <EditorPanel
-            title="From past shows (photo gallery)"
-            sub="Add photos from the media library (or upload new ones there), or paste image links one per line. Leave empty to hide the gallery."
-            action={
-              <MediaPickButton
-                multiple
-                folder="events"
-                label="Add photos"
-                onSelect={(urls) => {
-                  const current = parseLines(eventForm.galleryText);
-                  set("galleryText", [...current, ...urls.filter((u) => !current.includes(u))].join("\n"));
-                }}
-              />
-            }
-          >
-            <textarea
-              className={`${inputCls} h-24`}
-              value={eventForm.galleryText}
-              onChange={(e) => set("galleryText", e.target.value)}
-              placeholder={"https://…/photo-1.jpg\nhttps://…/photo-2.jpg"}
-            />
-            {parseLines(eventForm.galleryText).length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {parseLines(eventForm.galleryText).map((src, i) => (
-                  <div key={`${i}-${src}`} className="relative">
-                    <img src={src} alt="" className="w-16 h-16 object-cover bg-[#f2f2f2]" referrerPolicy="no-referrer" />
-                    <button
-                      type="button"
-                      title="Remove from gallery"
-                      aria-label="Remove from gallery"
-                      onClick={() => set("galleryText", parseLines(eventForm.galleryText).filter((_, j) => j !== i).join("\n"))}
-                      className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-black text-white text-xs leading-none flex items-center justify-center cursor-pointer"
+              <EditCard
+                title="About this event"
+                {...card("about")}
+                summary={
+                  <>
+                    <span className="block font-display font-bold text-lg">About this event</span>
+                    <span className={`block text-[15px] mt-1.5 leading-relaxed whitespace-pre-line line-clamp-4 ${eventForm.description ? "text-[#333]" : "text-[#666]"}`}>{eventForm.description || "Tell people what to expect."}</span>
+                  </>
+                }
+              >
+                <F label="Description"><textarea className={`${editInput} h-56 leading-relaxed`} value={eventForm.description} onChange={(e) => set("description", e.target.value)} placeholder="What happens, who it’s for, and why people should come." /></F>
+              </EditCard>
+
+              {!eventId && cover}
+
+              <section aria-label="More sections" className="bg-white border border-[#e4e4e4]">
+                <div className="px-6 py-5">
+                  <h3 className="font-display font-bold text-lg">Add more to your page</h3>
+                  <p className="text-[13px] text-[#666] mt-1">All optional. A section shows on the page only once you fill it in.</p>
+                </div>
+                <div className="divide-y divide-[#e4e4e4] border-t border-[#e4e4e4]">
+                  <OptionalSection icon={Mic2} title="Performers" note="Who is on stage" count={countOf(eventForm.lineup.length, "performer")} {...section("lineup")}>
+                    {artists.length > 0 && (
+                      <F label="Add an artist from your site">
+                        <select value="" onChange={(e) => addArtistToLineup(e.target.value)} className={editInput}>
+                          <option value="">Choose an artist…</option>
+                          {artists.map((a) => (
+                            <option key={a.id} value={a.id}>{a.stageName}{a.subCategory ? ` (${a.subCategory})` : ""}</option>
+                          ))}
+                        </select>
+                      </F>
+                    )}
+                    {eventForm.lineup.map((row, idx) => (
+                      <div key={idx} className="bg-white border border-[#e4e4e4] p-4 space-y-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-16 shrink-0 text-center">
+                            {row.avatar ? <img src={row.avatar} alt="" referrerPolicy="no-referrer" className="w-16 h-16 object-cover bg-[#f2f2f2] mb-1.5" /> : <div className="w-16 h-16 bg-[#f2f2f2] mb-1.5" />}
+                            <MediaPickButton folder="artists" label="Photo" className="text-xs font-bold underline cursor-pointer inline-flex items-center gap-1" onSelect={(urls) => updateListRow("lineup", idx, "avatar", urls[0])} />
+                          </div>
+                          <div className="min-w-0 flex-1 grid sm:grid-cols-2 gap-3">
+                            <input aria-label="Performer name" className={editInput} value={row.name} onChange={(e) => updateListRow("lineup", idx, "name", e.target.value)} placeholder="Name" />
+                            <input aria-label="What they do" className={editInput} value={row.role} onChange={(e) => updateListRow("lineup", idx, "role", e.target.value)} placeholder="e.g. Singer" />
+                            <input aria-label="A line about them" className={`${editInput} sm:col-span-2`} value={row.bio} onChange={(e) => updateListRow("lineup", idx, "bio", e.target.value)} placeholder="A line about them (optional)" />
+                          </div>
+                          <button type="button" onClick={() => removeListRow("lineup", idx)} className={rowRemove} title="Remove" aria-label={`Remove ${row.name || "performer"}`}><Trash2 className="w-4 h-4" /></button>
+                        </div>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addListRow("lineup")} className={smallAdd}><Plus className="w-4 h-4" /> Add someone else</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={Clock} title="Running order" note="What happens when" count={countOf(eventForm.agenda.length, "entry", "entries")} {...section("agenda")}>
+                    {eventForm.agenda.map((row, idx) => (
+                      <div key={idx} className="flex items-start gap-3 bg-white border border-[#e4e4e4] p-4">
+                        <div className="min-w-0 flex-1 grid sm:grid-cols-3 gap-3">
+                          <input aria-label="Time" className={editInput} value={row.time} onChange={(e) => updateListRow("agenda", idx, "time", e.target.value)} placeholder="7:30 PM" />
+                          <input aria-label="What happens" className={`${editInput} sm:col-span-2`} value={row.title} onChange={(e) => updateListRow("agenda", idx, "title", e.target.value)} placeholder="e.g. Doors open" />
+                          <input aria-label="Details" className={`${editInput} sm:col-span-3`} value={row.desc} onChange={(e) => updateListRow("agenda", idx, "desc", e.target.value)} placeholder="Details (optional)" />
+                        </div>
+                        <button type="button" onClick={() => removeListRow("agenda", idx)} className={rowRemove} title="Remove" aria-label="Remove entry"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addListRow("agenda")} className={smallAdd}><Plus className="w-4 h-4" /> Add a time</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={ListChecks} title="Highlights" note="Short points shown with ticks" count={countOf(parseLines(eventForm.highlightsText).length, "highlight")} {...section("highlights")}>
+                    <F label="Highlights" hint="One on each line."><textarea className={`${editInput} h-32`} value={eventForm.highlightsText} onChange={(e) => set("highlightsText", e.target.value)} placeholder={"Two full 45-minute acts\nFull stage and light production"} /></F>
+                  </OptionalSection>
+
+                  <OptionalSection icon={ImageIcon} title="Photos" note="Pictures from past shows" count={countOf(gallery.length, "photo")} {...section("gallery")}>
+                    {gallery.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                        {gallery.map((src, i) => (
+                          <div key={`${i}-${src}`} className="relative aspect-square">
+                            <img src={src} alt="" className="w-full h-full object-cover bg-[#f2f2f2]" referrerPolicy="no-referrer" />
+                            <button type="button" title="Remove photo" aria-label="Remove photo" onClick={() => set("galleryText", gallery.filter((_, j) => j !== i).join("\n"))} className="absolute top-1 right-1 w-7 h-7 bg-black text-white flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <MediaPickButton multiple folder="events" label="Add photos" className={smallAdd} onSelect={(urls) => set("galleryText", [...gallery, ...urls.filter((u) => !gallery.includes(u))].join("\n"))} />
+                    <details>
+                      <summary className="text-[13px] font-bold underline underline-offset-4 cursor-pointer">Use links instead</summary>
+                      <textarea aria-label="Photo links" className={`${editInput} h-24 mt-3`} value={eventForm.galleryText} onChange={(e) => set("galleryText", e.target.value)} placeholder={"One link on each line\nhttps://…/photo-1.jpg"} />
+                    </details>
+                  </OptionalSection>
+
+                  <OptionalSection icon={HelpCircle} title="Questions and answers" note="Age limit, parking, food, dress code" count={countOf(eventForm.faqs.length, "question")} {...section("faqs")}>
+                    {eventForm.faqs.map((row, idx) => (
+                      <div key={idx} className="flex items-start gap-3 bg-white border border-[#e4e4e4] p-4">
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <input aria-label="Question" className={editInput} value={row.question} onChange={(e) => updateListRow("faqs", idx, "question", e.target.value)} placeholder="e.g. Is there parking?" />
+                          <textarea aria-label="Answer" className={`${editInput} h-20`} value={row.answer} onChange={(e) => updateListRow("faqs", idx, "answer", e.target.value)} placeholder="Answer" />
+                        </div>
+                        <button type="button" onClick={() => removeListRow("faqs", idx)} className={rowRemove} title="Remove" aria-label="Remove question"><Trash2 className="w-4 h-4" /></button>
+                      </div>
+                    ))}
+                    <button type="button" onClick={() => addListRow("faqs")} className={smallAdd}><Plus className="w-4 h-4" /> Add a question</button>
+                  </OptionalSection>
+
+                  <OptionalSection icon={MapPin} title="Map and directions" note="A live map and how to get there" count={eventForm.mapUrl.trim() || eventForm.transportText.trim() || eventForm.parkingText.trim() ? "Added" : ""} {...section("map")}>
+                    <F label="Venue address or Google Maps link"><input className={editInput} value={eventForm.mapUrl} onChange={(e) => set("mapUrl", e.target.value)} placeholder="e.g. Alhamra Arts Council, Mall Road, Lahore" /></F>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <F label="By bus or train" hint="One on each line."><textarea className={`${editInput} h-24`} value={eventForm.transportText} onChange={(e) => set("transportText", e.target.value)} placeholder="Bus: routes 24 and 88 stop at the gates" /></F>
+                      <F label="By car" hint="One on each line."><textarea className={`${editInput} h-24`} value={eventForm.parkingText} onChange={(e) => set("parkingText", e.target.value)} placeholder="Parking: on site, opens at 6 PM" /></F>
+                    </div>
+                  </OptionalSection>
+
+                  <OptionalSection icon={LayoutTemplate} title="Picture of the venue layout" note="A picture only. To let buyers choose seats, use the Seating step" count={eventForm.layoutImage ? "Added" : ""} {...section("layout")}>
+                    <ImageUrlField label="Layout picture" folder="events" value={eventForm.layoutImage} onChange={(v) => set("layoutImage", v)} wide />
+                  </OptionalSection>
+
+                  <OptionalSection icon={Building2} title="Organiser" note="Who presents the event, and who can manage it" count={eventForm.organizerName.trim() ? `Presented by ${eventForm.organizerName.trim()}` : ""} {...section("organiser")}>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <F label="Organiser name"><input className={editInput} value={eventForm.organizerName} onChange={(e) => set("organizerName", e.target.value)} placeholder="e.g. Jazba Entertainment" /></F>
+                      <F label="Also presented by" hint="One name on each line."><textarea className={`${editInput} h-[50px]`} value={eventForm.coPresentersText} onChange={(e) => set("coPresentersText", e.target.value)} /></F>
+                    </div>
+                    <F label="About the organiser"><textarea className={`${editInput} h-20`} value={eventForm.organizerBio} onChange={(e) => set("organizerBio", e.target.value)} placeholder="A line or two" /></F>
+                    <ImageUrlField label="Organiser logo" folder="organisers" value={eventForm.organizerImage} onChange={(v) => set("organizerImage", v)} />
+                    <F
+                      label="Who can manage this event"
+                      hint={managedByValue ? "This organiser can edit the event and see its sales in their portal. Their profile is shown as the presenter." : "Only the Jazba team. Choose an organiser to let them run it from their own portal."}
                     >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </EditorPanel>
-
-          <EditorPanel
-            title="FAQs (good to know)"
-            sub="No questions = section hidden."
-            action={
-              <button type="button" onClick={() => addListRow("faqs")} className={addRowBtnCls}>
-                <PlusCircle className="w-3.5 h-3.5" /> Add FAQ
-              </button>
-            }
-          >
-            {eventForm.faqs.length === 0 && (
-              <p className="text-[11px] text-[#8a8a8a] font-medium">No questions yet — this section stays hidden on the event page.</p>
-            )}
-            {eventForm.faqs.map((row, idx) => (
-              <div key={idx} className={listRowCls}>
-                <input className={`col-span-5 ${rowInput}`} value={row.question} onChange={(e) => updateListRow("faqs", idx, "question", e.target.value)} placeholder="Question" />
-                <input className={`col-span-6 ${rowInput}`} value={row.answer} onChange={(e) => updateListRow("faqs", idx, "answer", e.target.value)} placeholder="Answer" />
-                <button type="button" onClick={() => removeListRow("faqs", idx)} className={removeBtn} title="Remove">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </EditorPanel>
-        </div>
-
-        <div className={step === "tickets" ? "space-y-6" : "hidden"}>
-          <EventPackagesPanel
-            rows={packages}
-            currency={priceCurrency}
-            capacity={Number(eventForm.capacity) || 0}
-            soldByPackage={soldByPackage}
-            onRows={(rows) => {
-              setPackages(rows);
-              setPackagesTouched(true);
-            }}
-            onCurrency={(next) => {
-              setPackages(convertRows(packages, priceCurrency, next));
-              setPriceCurrency(next);
-            }}
-          />
-
-          {access?.full && (
-            <EventPromoCodesPanel eventId={eventId} packages={savedPackages(editing)} currency={priceCurrency} unsavedPackages={packagesTouched} />
+                      <select
+                        className={editInput}
+                        value={managedByValue}
+                        onChange={(e) => {
+                          setManagedByTouched(true);
+                          set("managedBy", e.target.value);
+                        }}
+                      >
+                        <option value="">Jazba team only</option>
+                        {organizerLogins.map((o) => (
+                          <option key={o.userId} value={o.userId}>{o.companyName}</option>
+                        ))}
+                      </select>
+                    </F>
+                  </OptionalSection>
+                </div>
+              </section>
+            </>
           )}
 
-          <EditorPanel title="Tickets in total" sub="Sales stop at this number, whichever packages are sold.">
-            <div className="max-w-xs">
-              <Field label="Capacity (tickets in total)">
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={eventForm.capacity || ""}
-                  placeholder="No limit"
-                  onChange={(e) => set("capacity", Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                />
-              </Field>
-            </div>
-          </EditorPanel>
-        </div>
-
-        {step === "seating" && eventId && (
-          <EditorPanel title="Seating" sub="Draw your venue, choose which package each part is sold with, and let buyers pick their own seats.">
-            {layout.state === "failed" ? (
-              <div className="py-6 text-sm">
-                <p className="font-bold text-[#7a2f2f]">{layout.error}</p>
-                <button type="button" className={`${btnOutline} mt-4`} onClick={() => void layout.reload()}>Try again</button>
-              </div>
-            ) : layout.state !== "ready" ? (
-              <div className="py-16 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div>
-            ) : !layout.eventSaved ? (
-              <div className="py-6 text-sm">
-                <p>Save this event once, then add its seating.</p>
-                <button type="button" disabled={saving} className={`${btnPrimary} mt-4`} onClick={() => void save("seating").then((ok) => { if (ok) void layout.reload(); })}>{saving ? "Saving…" : "Save the event"}</button>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-start gap-4 bg-[#f7f7f7] p-4">
-                  <Switch
-                    checked={layout.enabled}
-                    label="Buyers choose their seats"
-                    onChange={() => {
-                      if (layout.enabled && soldSeats && !window.confirm(`${soldSeats} order${soldSeats === 1 ? " has" : "s have"} seats already. Turn seat selection off? New buyers then get no seat number. The layout is kept.`)) return;
-                      layout.setEnabled(!layout.enabled);
-                    }}
-                  />
-                  <div>
-                    <span className="font-bold block">Buyers choose their seats</span>
-                    <span className="text-xs text-[#666] block mt-0.5">
-                      {layout.enabled ? "Buyers pick seats on this plan before they pay. Each seat is sold once." : "Off: tickets are sold by number, with no seats."}
-                    </span>
-                  </div>
-                </div>
-                {layout.enabled && (
-                  <>
-                    {packagesTouched && (
-                      <p className="bg-[#fdf6d8] text-[#5c4a00] px-4 py-3 text-sm font-bold flex items-center justify-between gap-4">
-                        Your ticket packages have unsaved changes. Save them to use them on the plan.
-                        <button type="button" disabled={saving} onClick={() => void save()} className="underline cursor-pointer shrink-0">{saving ? "Saving…" : "Save"}</button>
-                      </p>
-                    )}
-                    <LayoutEditor
-                      map={layout.map}
-                      onChange={layout.setMap}
-                      orders={layout.orders}
-                      tiers={saved.map((p) => ({ id: p.id, name: p.name, price: money(fromUsd(p.price, priceCurrency), priceCurrency), groupSize: p.groupSize }))}
-                      otherEvents={allEvents.filter((e) => e.source === "site" && e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
-                      onRelease={(id) => layout.release(id).catch((err) => fail(err?.message || "Those seats couldn’t be released."))}
-                    />
-                    {[...seatIssues.blocking, ...seatIssues.notes].map((t) => (
-                      <p key={t} className="text-xs font-bold text-[#7a4f0e] flex items-start gap-2"><TriangleAlert className="w-3.5 h-3.5 shrink-0" /> {t}</p>
-                    ))}
-                  </>
-                )}
-              </>
-            )}
-          </EditorPanel>
-        )}
-
-        {step === "publish" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            <div className="space-y-6">
-              <EditorPanel title={isPast ? "This event has finished" : isLive ? "Your event is on sale" : "Ready to publish?"} sub="Anything marked here can still be changed after publishing.">
-                <ul className="space-y-1">
-                  {checks.map((c) => (
-                    <li key={c.text}>
-                      <button type="button" onClick={() => setStep(c.step)} className="w-full flex items-start gap-3 py-1.5 text-left cursor-pointer group">
-                        {c.ok ? <Check className="w-4 h-4 shrink-0 mt-0.5 text-[#2f5d1f]" /> : <TriangleAlert className={`w-4 h-4 shrink-0 mt-0.5 ${c.blocking ? "text-[#7a2f2f]" : "text-[#7a4f0e]"}`} />}
-                        <span className={`group-hover:underline ${c.blocking ? "font-bold text-[#7a2f2f]" : ""}`}>{c.text}</span>
-                      </button>
-                    </li>
+          {/* ── 2. Tickets ── */}
+          {step === "tickets" && (
+            <>
+              <StepTitle title="Tickets" note="Add a package for each kind of ticket you sell. Click one to change it." />
+              {access?.full && (
+                <div role="tablist" className="flex gap-6 border-b border-[#d9d9d9]">
+                  {([["packages", "Packages"], ["promos", "Promo codes"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" role="tab" aria-selected={ticketTab === id} onClick={() => setTicketTab(id)} className={`pb-3 -mb-px text-[15px] font-bold border-b-[3px] cursor-pointer ${ticketTab === id ? "border-black" : "border-transparent text-[#666] hover:text-black"}`}>{label}</button>
                   ))}
-                </ul>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {isLive ? (
-                    <button type="button" disabled={saving} onClick={() => void save()} className={`${btnPrimary} py-3 px-6`}>{saving ? "Saving…" : "Save changes"}</button>
-                  ) : (
+                </div>
+              )}
+              {ticketTab === "packages" || !access?.full ? (
+                <EventPackagesPanel
+                  rows={packages}
+                  currency={priceCurrency}
+                  capacity={Number(eventForm.capacity) || 0}
+                  soldByPackage={soldByPackage}
+                  onRows={(rows) => {
+                    setPackages(rows);
+                    setPackagesTouched(true);
+                  }}
+                  onCurrency={(next) => {
+                    setPackages(convertRows(packages, priceCurrency, next));
+                    setPriceCurrency(next);
+                  }}
+                  onCapacity={(n) => set("capacity", n)}
+                />
+              ) : (
+                <EventPromoCodesPanel eventId={eventId} packages={savedPackages(editing)} currency={priceCurrency} unsavedPackages={packagesTouched} />
+              )}
+            </>
+          )}
+
+          {/* ── 3. Seating ── */}
+          {step === "seating" && eventId && (
+            <>
+              <StepTitle title="Seating" note="Do people get a numbered seat, or just a ticket?" />
+              {layout.state === "failed" ? (
+                <div className="bg-white border border-[#e4e4e4] p-6 text-[15px]">
+                  <p className="font-bold text-[#7a2f2f]">{layout.error}</p>
+                  <button type="button" className={`${btnOutline} mt-4`} onClick={() => void layout.reload()}>Try again</button>
+                </div>
+              ) : layout.state !== "ready" ? (
+                <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin" /></div>
+              ) : !layout.eventSaved ? (
+                <div className="bg-white border border-[#e4e4e4] p-6 text-[15px]">
+                  <p>Save this event once, then add its seating.</p>
+                  <button type="button" disabled={saving} className={`${btnPrimary} mt-4`} onClick={() => void save("seating").then((ok) => { if (ok) void layout.reload(); })}>{saving ? "Saving…" : "Save the event"}</button>
+                </div>
+              ) : (
+                <>
+                  <div role="radiogroup" aria-label="Seating" className="grid sm:grid-cols-2 gap-4">
+                    <ChoiceCard checked={!layout.enabled} onSelect={() => chooseSeating(false)} icon={Ticket} title="No seat selection" note="Buyers say how many tickets they want. Good for standing shows and free seating." />
+                    <ChoiceCard checked={layout.enabled} onSelect={() => chooseSeating(true)} icon={Armchair} title="Buyers choose their seats" note="You draw the hall, and buyers pick seats on the map. Each seat is sold once." />
+                  </div>
+                  {layout.enabled && (
                     <>
-                      <button type="button" disabled={saving || checks.some((c) => c.blocking)} onClick={() => void save(undefined, "published")} className={`${btnPrimary} py-3 px-6`}>{saving ? "Saving…" : "Publish now"}</button>
-                      <button type="button" disabled={saving} onClick={() => void save()} className={`${btnOutline} py-3 px-6`}>Save without publishing</button>
+                      {packagesTouched && (
+                        <p className="bg-[#fdf6d8] text-[#5c4a00] px-5 py-4 text-[15px] font-bold flex items-center justify-between gap-4">
+                          Save your new ticket packages to use them on the map.
+                          <button type="button" disabled={saving} onClick={() => void save()} className="underline cursor-pointer shrink-0">{saving ? "Saving…" : "Save now"}</button>
+                        </p>
+                      )}
+                      <div className="bg-white border border-[#e4e4e4] p-5 sm:p-6">
+                        <LayoutEditor
+                          map={layout.map}
+                          onChange={layout.setMap}
+                          orders={layout.orders}
+                          tiers={saved.map((p) => ({ id: p.id, name: p.name, price: money(fromUsd(p.price, priceCurrency), priceCurrency), groupSize: p.groupSize }))}
+                          otherEvents={allEvents.filter((e) => e.source === "site" && e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
+                          onRelease={(id) => layout.release(id).catch((err) => fail(err?.message || "Those seats couldn’t be released."))}
+                        />
+                      </div>
+                      {layout.map.items.length > 0 && [...seatIssues.blocking, ...seatIssues.notes].map((t) => (
+                        <p key={t} className="text-[13px] font-bold text-[#7a4f0e] flex items-start gap-2"><TriangleAlert className="w-4 h-4 shrink-0" /> {t}</p>
+                      ))}
                     </>
                   )}
-                </div>
-              </EditorPanel>
-          <EditorPanel title="Publishing" sub="Where and whether this event appears on the site.">
-            <Field label="Publication status">
-              <select value={eventForm.status} onChange={(e: any) => set("status", e.target.value)} className={inputCls}>
-                <option value="draft">Draft (hidden from public)</option>
-                <option value="pending">In review (submitted by an organiser)</option>
-                <option value="published">Published (live on site)</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="completed">Completed</option>
-              </select>
-            </Field>
-            <Field
-              label="Who can find it"
-              hint={
-                eventForm.visibility === "link"
-                  ? "On sale to anyone with the link, but not listed on the site and kept out of search engines. Followers aren’t told until it’s made public."
-                  : "Listed on the home page, in search and on the organiser’s page."
-              }
-            >
-              <select value={eventForm.visibility} onChange={(e) => set("visibility", e.target.value === "link" ? "link" : "public")} className={inputCls}>
-                <option value="public">Public — listed on the site</option>
-                <option value="link">Link only — not listed (test or private sale)</option>
-              </select>
-            </Field>
-            <Field label="Homepage section">
-              <select value={eventForm.type} onChange={(e: any) => set("type", e.target.value)} className={inputCls}>
-                <option value="top">Top Events</option>
-                <option value="for-you">Tonight's Best Offers (yellow band)</option>
-                <option value="near-by">Events Near You</option>
-                <option value="upcoming">Upcoming Shows</option>
-              </select>
-            </Field>
-            <Field label="Category">
-              <select value={eventForm.category} onChange={(e) => set("category", e.target.value)} className={inputCls}>
-                {categories
-                  .filter((c) => c.id !== "all")
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-          </EditorPanel>
-            </div>
-            <div className="bg-white border border-[#e4e4e4]">
-              <img src={eventForm.bannerImage} alt="" referrerPolicy="no-referrer" className="w-full aspect-video object-cover bg-[#f2f2f2]" />
-              <div className="p-5">
-                <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">{eventForm.fullDate || eventForm.date}, {eventForm.startTime}</span>
-                <h3 className="font-display font-bold text-xl leading-tight mt-1.5">{eventForm.title || "Untitled event"}</h3>
-                <p className="text-[#666] mt-1">{[eventForm.venue, eventForm.city].filter(Boolean).join(", ")}</p>
-                {saved.length > 0 && <p className="font-bold mt-3">From {money(fromUsd(Math.min(...saved.map((p) => p.price)), priceCurrency), priceCurrency)}</p>}
-              </div>
-            </div>
-          </div>
-        )}
+                </>
+              )}
+            </>
+          )}
 
-        {step !== "publish" && (
-          <div className="flex items-center justify-between gap-3 border-t border-[#e4e4e4] pt-5">
-            {step === "page" ? <span /> : (
-              <button type="button" className={btnOutline} onClick={() => setStep(STEPS[STEPS.findIndex((s) => s.id === step) - 1].id)}>Back</button>
-            )}
-            <button type="button" disabled={saving} onClick={() => void save(STEPS[STEPS.findIndex((s) => s.id === step) + 1].id)} className={`${btnPrimary} py-3.5 px-8 text-sm`}>
-              {saving ? "Saving…" : "Save and continue"}
-            </button>
-          </div>
-        )}
-      </form>
+          {/* ── 4. Publish ── */}
+          {step === "publish" && (
+            <>
+              <StepTitle
+                title={isPast ? "This event has finished" : isLive ? "Your event is on sale" : "Publish your event"}
+                note={isPast ? "Its page stays on the site under past events." : isLive ? "Changes you save show on the site straight away." : "Have a last look, then put it on sale."}
+              />
+              <div className="bg-white border border-[#e4e4e4] sm:flex">
+                <img src={eventForm.bannerImage} alt="" referrerPolicy="no-referrer" className="w-full sm:w-72 aspect-video object-cover bg-[#f2f2f2] shrink-0 self-start" />
+                <div className="p-5 min-w-0">
+                  <h3 className="font-display font-bold text-xl leading-tight break-words">{eventForm.title || "Untitled event"}</h3>
+                  <p className="text-[13px] text-[#666] mt-2">{whenText}</p>
+                  <p className="text-[13px] text-[#666]">{place}</p>
+                  {saved.length > 0 && <p className="text-[15px] font-bold mt-2">From {money(fromUsd(Math.min(...saved.map((p) => p.price)), priceCurrency), priceCurrency)}</p>}
+                </div>
+              </div>
+
+              {!isPast && (todo.length > 0 ? (
+                <section className="bg-white border border-[#e4e4e4]">
+                  <h3 className="font-display font-bold text-lg px-6 pt-5 pb-3">{isLive ? "Could be better" : "Before you publish"}</h3>
+                  <ul className="divide-y divide-[#e4e4e4] border-t border-[#e4e4e4]">
+                    {todo.map((c) => (
+                      <li key={c.text}>
+                        <button type="button" onClick={() => setStep(c.step)} className="w-full flex items-center gap-3 px-6 py-4 text-left cursor-pointer hover:bg-[#fafafa]">
+                          <TriangleAlert className={`w-5 h-5 shrink-0 ${c.blocking ? "text-[#7a2f2f]" : "text-[#b07514]"}`} />
+                          <span className="flex-1 text-[15px]">{c.blocking && <b className="text-[#7a2f2f]">Must fix: </b>}{c.text}</span>
+                          <span className="text-[13px] font-bold underline underline-offset-4 shrink-0">Fix</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : (
+                <p className="bg-[#edf6e8] text-[#2f5d1f] text-[15px] font-bold px-5 py-4 flex items-center gap-3"><Check className="w-5 h-5" /> {isLive ? "Everything is filled in." : "Everything is ready."}</p>
+              ))}
+
+              <div>
+                <h3 className="font-display font-bold text-lg mb-3">Who can find it?</h3>
+                <div role="radiogroup" aria-label="Who can find it" className="grid sm:grid-cols-2 gap-4">
+                  <ChoiceCard checked={eventForm.visibility !== "link"} onSelect={() => set("visibility", "public")} icon={Globe} title="Everyone" note="Listed on the home page, in search and on the organiser’s page." />
+                  <ChoiceCard checked={eventForm.visibility === "link"} onSelect={() => set("visibility", "link")} icon={Link2} title="Only people with the link" note="Not listed on the site. Good for a test or a private sale." />
+                </div>
+              </div>
+
+              <details className="bg-white border border-[#e4e4e4] group">
+                <summary className="px-6 py-5 cursor-pointer list-none flex items-center justify-between gap-4">
+                  <span>
+                    <span className="block text-[15px] font-bold">More settings</span>
+                    <span className="block text-[13px] text-[#666] mt-0.5">Home page section, take off the site, cancel</span>
+                  </span>
+                  <ChevronDown className="w-5 h-5 shrink-0 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="px-6 pb-6 grid sm:grid-cols-2 gap-5">
+                  <F label="Where it shows on the home page">
+                    <select value={eventForm.type} onChange={(e: any) => set("type", e.target.value)} className={editInput}>
+                      <option value="top">Top Events</option>
+                      <option value="for-you">Tonight's Best Offers (yellow band)</option>
+                      <option value="near-by">Events Near You</option>
+                      <option value="upcoming">Upcoming Shows</option>
+                    </select>
+                  </F>
+                  <F label="Event status" hint="Save after changing this.">
+                    <select value={eventForm.status} onChange={(e: any) => set("status", e.target.value)} className={editInput}>
+                      <option value="draft">Draft: hidden from the site</option>
+                      <option value="pending">In review: sent by an organiser</option>
+                      <option value="published">Published: on the site</option>
+                      <option value="cancelled">Cancelled</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </F>
+                </div>
+              </details>
+            </>
+          )}
+        </form>
+      </div>
+
+      {/* ── Save bar ── */}
+      <div className="sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mb-6 lg:-mb-8 bg-white border-t border-[#d9d9d9] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
+        <span role="status" className="text-[13px] font-bold flex items-center gap-2 min-w-0">
+          {isDirty ? <><span className="w-2 h-2 rounded-full bg-[#e0952b] shrink-0" /> Unsaved changes</> : eventId ? <><Check className="w-4 h-4 shrink-0 text-[#2f5d1f]" /> <span className="text-[#666]">All changes saved</span></> : null}
+        </span>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {isLive ? (
+            <>
+              {stepAfter && <span className="hidden sm:block"><button type="button" onClick={() => setStep(stepAfter.id)} className={`${btnOutline} h-11 !text-sm`}>Next: {stepAfter.label}</button></span>}
+              <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save changes"}</button>
+            </>
+          ) : step === "publish" ? (
+            <>
+              <button type="button" disabled={saving || !isDirty} onClick={() => void save()} className={`${btnOutline} h-11 !text-sm`}>{eventForm.status === "draft" ? "Save draft" : "Save"}</button>
+              <button type="button" disabled={saving || checks.some((c) => c.blocking)} onClick={() => void save(undefined, "published")} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Publish now"}</button>
+            </>
+          ) : (
+            <button type="button" disabled={saving} onClick={() => void save(stepAfter?.id)} className={`${btnPrimary} h-11 px-7 !text-sm`}>{saving ? "Saving…" : "Save and continue"}</button>
+          )}
+        </div>
+      </div>
     </div>
   );
+}
+
+/** Asks before the tab is closed with unsaved changes. */
+function useUnsavedWarning(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [on]);
 }
 
 /** Tickets sold — opens the event's package breakdown. */

@@ -6,7 +6,8 @@ import {
 } from "../../../../api/_lib/seatMap";
 import { fetchSeating, type SeatingOrder } from "../../../services/seatingService";
 import SeatCanvas, { tierColor, type SeatLook } from "../../seating/SeatCanvas";
-import { Field, btnOutline, inputCls } from "../ui";
+import { btnOutline } from "../ui";
+import { F as Field, editInput as inputCls } from "../pages/eventEditorUi";
 import {
   TEMPLATES, addItem, duplicateItems, holdArea, moveItems, paintTier, removeItems, toggleHold, toggleSeat, updateItem,
   type NewItem, type Scope,
@@ -24,18 +25,18 @@ export interface LayoutTier {
 }
 
 type Tab = "layout" | "tiers" | "holds";
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "layout", label: "Layout" },
-  { id: "tiers", label: "Tickets" },
-  { id: "holds", label: "Kept back" },
+const TABS: Array<{ id: Tab; label: string; note: string }> = [
+  { id: "layout", label: "Draw the hall", note: "Drag things to match your venue. Click one to change its name or number of seats." },
+  { id: "tiers", label: "Set the packages", note: "Choose a package on the right, then click the seats sold with it." },
+  { id: "holds", label: "Keep seats back", note: "Optional. Click seats you don’t want to sell, for guests or press." },
 ];
 
 const ADD: Array<{ kind: NewItem; label: string; icon: React.ReactNode }> = [
-  { kind: "rows", label: "Section", icon: <Armchair className="w-4 h-4" /> },
+  { kind: "rows", label: "Rows of seats", icon: <Armchair className="w-4 h-4" /> },
   { kind: "table", label: "Table", icon: <Circle className="w-4 h-4" /> },
-  { kind: "area", label: "Standing", icon: <Users className="w-4 h-4" /> },
+  { kind: "area", label: "Standing area", icon: <Users className="w-4 h-4" /> },
   { kind: "stage", label: "Stage", icon: <Square className="w-4 h-4 fill-current" /> },
-  { kind: "object", label: "Object", icon: <Square className="w-4 h-4" /> },
+  { kind: "object", label: "Bar, exit, other", icon: <Square className="w-4 h-4" /> },
   { kind: "text", label: "Text", icon: <Type className="w-4 h-4" /> },
 ];
 
@@ -49,9 +50,9 @@ const OBJECTS: Array<{ id: ObjectIcon; label: string }> = [
   { id: "none", label: "Other" },
 ];
 
-const toolBtn = "inline-flex items-center gap-1.5 px-3 h-9 text-xs font-bold border border-[#e4e4e4] bg-white hover:border-black cursor-pointer disabled:opacity-30 disabled:cursor-default disabled:hover:border-[#e4e4e4]";
-const choice = (on: boolean) => `px-3 h-9 text-xs font-bold border cursor-pointer ${on ? "bg-black text-white border-black" : "bg-white border-[#e4e4e4] hover:border-black"}`;
-const hint = "text-[11px] text-[#8a8a8a] font-medium leading-relaxed";
+const toolBtn = "inline-flex items-center gap-1.5 px-3 h-10 text-[13px] font-bold border border-[#e4e4e4] bg-white hover:border-black cursor-pointer disabled:opacity-30 disabled:cursor-default disabled:hover:border-[#e4e4e4]";
+const choice = (on: boolean) => `px-3 h-10 text-[13px] font-bold border cursor-pointer ${on ? "bg-black text-white border-black" : "bg-white border-[#e4e4e4] hover:border-black"}`;
+const hint = "text-[13px] text-[#666] leading-relaxed";
 const SOLD = "#111111";
 const HELD = "#6b7280";
 
@@ -274,7 +275,10 @@ export default function LayoutEditor({
   if (!map.items.length) {
     return (
       <div className="space-y-5">
-        <p className="text-sm text-[#666]">Start from a layout and change it to match your venue.</p>
+        <div>
+          <h3 className="font-display font-bold text-lg">Which one is closest to your venue?</h3>
+          <p className="text-[13px] text-[#666] mt-1">Pick one to start. You can change everything next.</p>
+        </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {TEMPLATES.map((t) => {
             const preview = t.make();
@@ -309,7 +313,7 @@ export default function LayoutEditor({
   const hold = map.holds.find((h) => h.id === holdId);
 
   const scopePicker = (
-    <Field label="Tapping the plan changes">
+    <Field group label="Each click changes">
       <div className="flex gap-1.5">
         {([["item", "Whole section"], ["row", "Row"], ["seat", "Seat"]] as const).map(([id, label]) => (
           <button key={id} type="button" className={choice(scope === id)} onClick={() => setScope(id)}>{label}</button>
@@ -321,10 +325,10 @@ export default function LayoutEditor({
   return (
     <div onKeyDown={onKey} className="outline-none" tabIndex={-1}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex gap-1.5" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={choice(tab === t.id)} onClick={() => { setTab(t.id); setNote(""); setCutting(false); }}>
-              {t.label}
+        <div className="flex flex-wrap gap-x-6 gap-y-1" role="tablist">
+          {TABS.map((t, i) => (
+            <button key={t.id} type="button" role="tab" aria-label={t.label} aria-selected={tab === t.id} className={`flex items-center gap-2 py-2 text-[15px] font-bold border-b-[3px] cursor-pointer ${tab === t.id ? "border-black" : "border-transparent text-[#666] hover:text-black"}`} onClick={() => { setTab(t.id); setNote(""); setCutting(false); }}>
+              <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${tab === t.id ? "bg-black text-white" : "bg-[#ececec] text-[#555]"}`}>{i + 1}</span> {t.label}
             </button>
           ))}
         </div>
@@ -335,6 +339,7 @@ export default function LayoutEditor({
         </div>
       </div>
 
+      <p className="text-[15px] text-[#333] mb-4">{TABS.find((t) => t.id === tab)!.note}</p>
       {tab === "layout" && (
         <div className="flex flex-wrap items-center gap-1.5 mb-3">
           <span className="text-xs font-bold text-[#666] mr-1 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add</span>
@@ -350,7 +355,7 @@ export default function LayoutEditor({
           map={shown}
           look={look}
           label="Seating layout"
-          className="h-[60vh] min-h-[380px] lg:h-[620px]"
+          className="h-[60vh] min-h-[380px] lg:h-[560px]"
           areaNote={(a) => {
             const gone = Array.from({ length: a.capacity }, (_, i) => `${a.id}.${i + 1}`).filter((s) => locked.has(s)).length;
             return `Standing · ${a.capacity} places${gone ? `, ${gone} sold` : ""}`;
@@ -383,12 +388,13 @@ export default function LayoutEditor({
           }}
         />
 
-        <aside className="border-t lg:border-t-0 lg:border-l border-[#e4e4e4] p-4 space-y-4 lg:h-[620px] overflow-y-auto">
+        <aside className="border-t lg:border-t-0 lg:border-l border-[#e4e4e4] p-4 space-y-4 lg:h-[560px] overflow-y-auto">
           {/* ── Layout: the selected item ── */}
           {tab === "layout" && items.length === 0 && (
             <div className={`${hint} space-y-2`}>
-              <p>Tap an item to change it. Drag it to move it.</p>
-              <p>Hold Shift to select several. Drag empty space to look around, and use + and − to zoom.</p>
+              <p className="text-[15px] font-bold text-black">Nothing selected</p>
+              <p>Click a part of the map to change it, or drag it to move it.</p>
+              <p>Drag empty space to look around. Hold Shift to select several parts.</p>
               <button type="button" className={`${btnOutline} mt-2`} onClick={() => {
                 if (locked.size) return setNote("Some seats are sold or being bought, so the layout can’t be started again.");
                 if (window.confirm("Clear the whole layout and start again?")) { change(EMPTY_MAP); setSelected([]); }
@@ -398,7 +404,7 @@ export default function LayoutEditor({
           {tab === "layout" && items.length > 0 && (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm">{one ? { rows: "Section", table: "Table", area: "Standing area", object: "Object", text: "Text" }[one.type] : `${items.length} items`}</span>
+                <span className="font-bold text-sm">{one ? { rows: "Rows of seats", table: "Table", area: "Standing area", object: "Object", text: "Text" }[one.type] : `${items.length} items`}</span>
                 <span className="flex gap-1.5">
                   <button type="button" className={toolBtn} onClick={duplicate} title="Duplicate (Ctrl+D)" aria-label="Duplicate"><Copy className="w-4 h-4" /></button>
                   <button type="button" className={toolBtn} onClick={remove} title="Delete" aria-label="Delete"><Trash2 className="w-4 h-4 text-[#7a2f2f]" /></button>
@@ -415,11 +421,18 @@ export default function LayoutEditor({
                     <Field label="Rows"><NumberInput value={one.rows} min={1} max={60} onChange={(rows) => patch<RowsItem>({ rows })} /></Field>
                     <Field label="Seats per row"><NumberInput value={one.seats} min={1} max={100} onChange={(seats) => patch<RowsItem>({ seats })} /></Field>
                   </div>
+                  <button type="button" className={`${choice(cutting)} w-full`} onClick={() => setCutting((c) => !c)}>
+                    {cutting ? "Done removing seats" : "Remove single seats"}
+                  </button>
+                  {cutting && <p className={hint}>Click a seat to take it out, for an aisle or a pillar. Click the outline to put it back.</p>}
+                  <details>
+                  <summary className="text-[13px] font-bold underline underline-offset-4 cursor-pointer">More options</summary>
+                  <div className="space-y-4 mt-4">
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="First row">
                       <input className={inputCls} maxLength={3} value={one.rowStart} onChange={(e) => patch<RowsItem>({ rowStart: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} onBlur={() => !/^([A-Z]{1,2}|\d{1,3})$/.test(one.rowStart) && patch<RowsItem>({ rowStart: "A" })} placeholder="A or 1" />
                     </Field>
-                    <Field label="Seat 1 is on the">
+                    <Field label="Seat 1 is on">
                       <select className={inputCls} value={one.rtl ? "r" : "l"} onChange={(e) => patch<RowsItem>({ rtl: e.target.value === "r" })}>
                         <option value="l">Left</option>
                         <option value="r">Right</option>
@@ -427,10 +440,9 @@ export default function LayoutEditor({
                     </Field>
                   </div>
                   <Field label="Curve"><Slider label="Curve" value={one.curve} min={-100} max={100} onChange={(curve) => patch<RowsItem>({ curve })} /></Field>
-                  <button type="button" className={`${choice(cutting)} w-full`} onClick={() => setCutting((c) => !c)}>
-                    {cutting ? "Done removing seats" : "Remove single seats"}
-                  </button>
-                  {cutting && <p className={hint}>Tap a seat to take it out (an aisle or a pillar). Tap the outline to put it back.</p>}
+                  <Field label="Turn"><Slider label="Turn" value={one.rotation} min={-180} max={180} onChange={(rotation) => patch({ rotation })} /></Field>
+                  </div>
+                  </details>
                 </>
               )}
               {one?.type === "table" && (
@@ -471,7 +483,7 @@ export default function LayoutEditor({
                 </div>
               )}
               {one?.type === "text" && <Field label="Size"><Slider label="Text size" value={one.size} min={8} max={80} step={1} onChange={(size) => patch<TextItem>({ size })} /></Field>}
-              {one && <Field label="Turn"><Slider label="Turn" value={one.rotation} min={-180} max={180} onChange={(rotation) => patch({ rotation })} /></Field>}
+              {one && one.type !== "rows" && <Field label="Turn"><Slider label="Turn" value={one.rotation} min={-180} max={180} onChange={(rotation) => patch({ rotation })} /></Field>}
             </>
           )}
 
@@ -480,7 +492,7 @@ export default function LayoutEditor({
             <>
               {tiers.length === 0 ? <p className={hint}>Add your ticket packages in the Tickets step first.</p> : (
                 <>
-                  <Field label="1. Choose a package">
+                  <Field group label="1. Choose a package">
                     <div className="space-y-1.5">
                       {tiers.map((t) => (
                         <button key={t.id} type="button" aria-pressed={brush === t.id} onClick={() => setBrush(t.id)} className={`w-full flex items-center gap-2.5 px-3 py-2 border text-left cursor-pointer ${brush === t.id ? "border-black bg-[#f7f7f7]" : "border-[#e4e4e4] hover:border-black"}`}>
@@ -499,8 +511,8 @@ export default function LayoutEditor({
                       </button>
                     </div>
                   </Field>
-                  <Field label="2. Tap the plan">{scopePicker.props.children}</Field>
-                  <p className={hint}>Tap again to take the package off. The same seats can be sold with more than one package, e.g. a single ticket and a group of 4.</p>
+                  <Field group label="2. Click the map. Each click changes:">{scopePicker.props.children}</Field>
+                  <p className={hint}>Click again to take the package off. A seat can be sold with more than one package, e.g. a single ticket and a group of 4.</p>
                 </>
               )}
             </>
@@ -509,7 +521,7 @@ export default function LayoutEditor({
           {/* ── Kept back ── */}
           {tab === "holds" && (
             <>
-              <p className={hint}>Keep places off sale for guests, press or the sound desk. You can still give them out yourself on the Issue a ticket page.</p>
+              <p className={hint}>You can still give these seats out yourself on the Issue ticket page.</p>
               <div className="space-y-1.5">
                 {map.holds.map((h) => (
                   <div key={h.id} className={`flex items-center gap-1.5 border p-1.5 ${holdId === h.id ? "border-black" : "border-[#e4e4e4]"}`}>
