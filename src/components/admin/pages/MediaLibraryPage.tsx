@@ -64,7 +64,7 @@ export default function MediaLibraryPage() {
   if (lib.status === "loading" || lib.status === "idle") {
     body = (
       <div className="py-24 flex justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-[#8a8a8a]" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#6b6b6b]" />
       </div>
     );
   } else if (lib.status === "error") {
@@ -216,7 +216,7 @@ export default function MediaLibraryPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-[#8a8a8a]">Not used anywhere yet.</p>
+                <p className="text-sm text-[#6b6b6b]">Not used anywhere yet.</p>
               )}
             </div>
             <div>

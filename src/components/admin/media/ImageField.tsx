@@ -5,7 +5,7 @@ import { Field, inputCls } from "../ui";
 import { MediaPicker, useUploader } from "./MediaPicker";
 
 const smallBtn =
-  "inline-flex items-center gap-1.5 py-1.5 px-3 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap";
+  "inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap";
 
 /**
  * An image field: upload a file, pick one from the media library, or paste a
@@ -68,7 +68,7 @@ export function ImageUrlField({
           ) : value && !broken ? (
             <img src={value} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
           ) : (
-            <span className="text-[9px] font-bold text-[#8a8a8a] flex flex-col items-center gap-1">
+            <span className="text-[9px] font-bold text-[#6b6b6b] flex flex-col items-center gap-1">
               {value ? (
                 "Bad link"
               ) : (

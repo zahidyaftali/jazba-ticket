@@ -52,7 +52,7 @@ function PersonDrawer({ client, onClose }: { client: Client | null; onClose: () 
     <Drawer
       open
       onClose={onClose}
-      eyebrow={client.registered ? `Member · ${ROLE_LABELS[client.role || "user"] || "Customer"}` : "Guest client"}
+      eyebrow={client.registered ? `Member · ${ROLE_LABELS[client.role || "user"] || "Customer"}` : "Guest"}
       title={client.name}
       sub={
         <div className="space-y-1 text-xs">
@@ -61,7 +61,7 @@ function PersonDrawer({ client, onClose }: { client: Client | null; onClose: () 
               <Mail className="w-3.5 h-3.5 shrink-0" /> {client.email}
             </a>
           ) : (
-            <span className="text-[#8a8a8a]">No email on file</span>
+            <span className="text-[#6b6b6b]">No email on file</span>
           )}
           {client.phone && (
             <a href={`tel:${client.phone}`} className="flex items-center gap-1.5 font-bold hover:underline">
@@ -90,14 +90,14 @@ function PersonDrawer({ client, onClose }: { client: Client | null; onClose: () 
           { k: "Spent", v: fmt(client.spentUsd) },
         ].map((s) => (
           <div key={s.k} className="bg-[#f7f7f7] p-3">
-            <span className={`${overline} text-[#8a8a8a] block`}>{s.k}</span>
+            <span className={`${overline} text-[#6b6b6b] block`}>{s.k}</span>
             <span className="font-display font-bold text-lg block mt-1">{s.v}</span>
           </div>
         ))}
       </div>
-      <span className={`${overline} text-[#8a8a8a]`}>Orders</span>
+      <span className={`${overline} text-[#6b6b6b]`}>Orders</span>
       {orders.length === 0 ? (
-        <p className="text-sm text-[#8a8a8a] mt-2">No tickets yet.</p>
+        <p className="text-sm text-[#6b6b6b] mt-2">No tickets yet.</p>
       ) : (
         <div className="mt-2 border border-[#efefef] divide-y divide-[#f2f2f2]">
           {orders.map((b) => {
@@ -114,7 +114,7 @@ function PersonDrawer({ client, onClose }: { client: Client | null; onClose: () 
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold truncate">{info.title}</p>
-                  <p className="text-[11px] text-[#8a8a8a]">
+                  <p className="text-xs text-[#6b6b6b]">
                     {b.orderId || b.bookingNumber} · {b.quantity || 1} × {tierName(b)} · {fmtDate(b.createdAt)}
                   </p>
                 </div>
@@ -145,7 +145,7 @@ export function ClientsPage() {
   const paged = usePaged(filtered, [q, tab]);
 
   const exportCsv = () =>
-    downloadCsv(`jazba-clients-${new Date().toISOString().slice(0, 10)}.csv`, [
+    downloadCsv(`jazba-customers-${new Date().toISOString().slice(0, 10)}.csv`, [
       ["Name", "Email", "Phone", "Account", "Orders", "Tickets", `Spent (${currency})`, "Last order"],
       ...filtered.map((c) => [c.name, c.email, c.phone, c.registered ? "Member" : "Guest", c.orders.length, c.tickets, conv(c.spentUsd).toFixed(2), c.lastOrderAt ? fmtDate(c.lastOrderAt) : ""]),
     ]);
@@ -153,15 +153,15 @@ export function ClientsPage() {
   return (
     <div>
       <PageHeader
-        title="Clients"
-        sub="Everyone you've sold or issued tickets to — online buyers, members and guest clients added in the portal."
+        title="Customers"
+        sub="Everyone you've sold or issued tickets to: online buyers, members and guests added in the portal."
         actions={
           <>
             <button type="button" className={btnOutline} onClick={exportCsv}>
               <Download className="w-4 h-4" /> Export CSV
             </button>
             <button type="button" className={btnPrimary} onClick={() => navigate("/admin/tickets/new")}>
-              <Send className="w-4 h-4" /> Add client & issue ticket
+              <Send className="w-4 h-4" /> Add a customer and issue a ticket
             </button>
           </>
         }
@@ -170,7 +170,7 @@ export function ClientsPage() {
         <FilterTabs
           tabs={[
             { id: "buyers" as const, label: "With tickets", count: buyers.length },
-            { id: "guests" as const, label: "Guest clients", count: clients.filter((c) => !c.registered).length },
+            { id: "guests" as const, label: "Guests", count: clients.filter((c) => !c.registered).length },
             { id: "all" as const, label: "All contacts", count: clients.length },
           ]}
           value={tab}
@@ -182,7 +182,7 @@ export function ClientsPage() {
         <DataTable
           head={
             <>
-              <th className={thCls}>Client</th>
+              <th className={thCls}>Customer</th>
               <th className={thCls}>Phone</th>
               <th className={thCls}>Account</th>
               <th className={thCls}>Orders</th>
@@ -200,7 +200,7 @@ export function ClientsPage() {
                   <Avatar src={c.photo} name={c.name} size={34} />
                   <span className="min-w-0">
                     <span className="block font-bold truncate max-w-[220px] group-hover:underline">{c.name}</span>
-                    <span className="block text-[11px] text-[#8a8a8a] truncate max-w-[220px]">{c.email || "No email on file"}</span>
+                    <span className="block text-xs text-[#6b6b6b] truncate max-w-[220px]">{c.email || "No email on file"}</span>
                   </span>
                 </button>
               </td>
@@ -226,7 +226,7 @@ export function ClientsPage() {
                   >
                     <Send className="w-4 h-4" />
                   </IconButton>
-                  <IconButton title="View client" onClick={() => setOpen(c)}>
+                  <IconButton title="View customer" onClick={() => setOpen(c)}>
                     <Eye className="w-4 h-4" />
                   </IconButton>
                 </div>
@@ -236,12 +236,12 @@ export function ClientsPage() {
           {filtered.length === 0 && (
             <EmptyRow
               colSpan={8}
-              title={scoped.length ? "No clients match your search" : "No clients yet"}
-              sub={scoped.length ? undefined : "Clients appear when someone buys a ticket or you issue one."}
+              title={scoped.length ? "No customers match your search" : "No customers yet"}
+              sub={scoped.length ? undefined : "Customers appear when someone buys a ticket or you issue one."}
             />
           )}
         </DataTable>
-        <Pagination paged={paged} total={scoped.length} noun="clients" />
+        <Pagination paged={paged} total={scoped.length} noun="customers" />
       </div>
       <PersonDrawer client={open} onClose={() => setOpen(null)} />
     </div>
@@ -307,7 +307,7 @@ function EmailStatusBanner({
             <code className="bg-[#f2f2f2] px-1">FIREBASE_SERVICE_ACCOUNT</code> and paste the whole contents of that file as the value.
           </li>
           <li>Redeploy the site, then reopen this page — missing emails are filled in automatically.</li>
-          <li className="text-[#8a8a8a]">Keep that file private: never email it or paste it into a chat.</li>
+          <li className="text-[#6b6b6b]">Keep that file private: never email it or paste it into a chat.</li>
         </ol>
       )}
     </div>
@@ -350,14 +350,14 @@ function AccessPicker({
             />
             <span>
               <span className="block text-sm font-bold">{p.label}</span>
-              <span className="block text-[11px] text-[#666] mt-0.5">{p.note}</span>
+              <span className="block text-xs text-[#666] mt-0.5">{p.note}</span>
             </span>
           </label>
         ))}
       </div>
       {preset?.role === "manager" && (
         <div className="border border-[#e4e4e4] p-3">
-          <p className="text-[11px] font-bold text-[#666] mb-2">
+          <p className="text-xs font-bold text-[#666] mb-2">
             {presetId === "custom" ? "Areas they can manage" : "Included areas (tick or untick to customise)"}
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -366,12 +366,12 @@ function AccessPicker({
                 <input type="checkbox" className="mt-0.5 accent-black" checked={permissions.includes(perm)} onChange={() => toggle(perm)} />
                 <span>
                   <span className="block text-sm font-bold">{PERMISSION_LABELS[perm].label}</span>
-                  <span className="block text-[11px] text-[#666]">{PERMISSION_LABELS[perm].note}</span>
+                  <span className="block text-xs text-[#666]">{PERMISSION_LABELS[perm].note}</span>
                 </span>
               </label>
             ))}
           </div>
-          <p className="text-[10px] text-[#8a8a8a] mt-3">
+          <p className="text-[10px] text-[#6b6b6b] mt-3">
             Revenue, payments, organisers and users always stay with full admins.
           </p>
         </div>
@@ -445,11 +445,11 @@ function AddUserPanel({ onClose, onCreated }: { onClose: () => void; onCreated: 
         className="mb-6"
       >
         <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
-          <dt className="text-[#8a8a8a]">Name</dt><dd className="font-bold">{done.name}</dd>
-          <dt className="text-[#8a8a8a]">Access</dt><dd className="font-bold">{describeAccess(done.role, done.permissions) || "Customer"}</dd>
-          <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
-          <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
-          <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
+          <dt className="text-[#6b6b6b]">Name</dt><dd className="font-bold">{done.name}</dd>
+          <dt className="text-[#6b6b6b]">Access</dt><dd className="font-bold">{describeAccess(done.role, done.permissions) || "Customer"}</dd>
+          <dt className="text-[#6b6b6b]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
+          <dt className="text-[#6b6b6b]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
+          <dt className="text-[#6b6b6b]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
         </dl>
         <div className="flex flex-wrap gap-2 mt-5">
           <button type="button" className={btnPrimary} onClick={copyDetails}>
@@ -713,9 +713,9 @@ export function UsersPage() {
                     <span className="min-w-0">
                       <span className="block font-bold truncate max-w-[200px] group-hover:underline">
                         {u.name}
-                        {isMe && <span className="text-[#8a8a8a] font-medium"> (you)</span>}
+                        {isMe && <span className="text-[#6b6b6b] font-medium"> (you)</span>}
                       </span>
-                      <span className="block text-[11px] text-[#8a8a8a]">
+                      <span className="block text-xs text-[#6b6b6b]">
                         Joined {fmtDate(u.createdAt)}
                         {login?.lastLoginAt ? ` · last sign-in ${timeAgo(login.lastLoginAt)}` : ""}
                       </span>
@@ -728,7 +728,7 @@ export function UsersPage() {
                       {email}
                     </a>
                   ) : (
-                    <span className="text-[#8a8a8a]">{authStatus === "ready" ? "No email on this account" : "No email saved yet"}</span>
+                    <span className="text-[#6b6b6b]">{authStatus === "ready" ? "No email on this account" : "No email saved yet"}</span>
                   )}
                   <span className="flex flex-wrap items-center gap-1 mt-1">
                     {methods.map((m) => (
@@ -746,12 +746,12 @@ export function UsersPage() {
                       </span>
                     )}
                     {source === "login" && (
-                      <span className="text-[10px] text-[#8a8a8a]" title="Taken from their Google / Facebook sign-in">
+                      <span className="text-[10px] text-[#6b6b6b]" title="Taken from their Google / Facebook sign-in">
                         from their sign-in
                       </span>
                     )}
                     {source === "orders" && (
-                      <span className="text-[10px] text-[#8a8a8a]" title="Taken from this member's orders">
+                      <span className="text-[10px] text-[#6b6b6b]" title="Taken from this member's orders">
                         from their orders
                       </span>
                     )}
@@ -759,11 +759,11 @@ export function UsersPage() {
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   <span className="block">{u.phone || "—"}</span>
-                  <span className="block text-[11px] text-[#8a8a8a]">{u.city || ""}</span>
+                  <span className="block text-xs text-[#6b6b6b]">{u.city || ""}</span>
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   <span className="font-bold">{stats?.orders.length || 0}</span>
-                  {stats && stats.spentUsd > 0 && <span className="block text-[11px] text-[#8a8a8a]">{fmt(stats.spentUsd)}</span>}
+                  {stats && stats.spentUsd > 0 && <span className="block text-xs text-[#6b6b6b]">{fmt(stats.spentUsd)}</span>}
                 </td>
                 <td className={tdCls}>
                   <select
@@ -781,7 +781,7 @@ export function UsersPage() {
                     <option value="admin">Full admin</option>
                   </select>
                   {u.role === "manager" && (
-                    <span className="block text-[11px] text-[#666] mt-1 max-w-[220px]">{describeAccess(u.role, u.permissions)}</span>
+                    <span className="block text-xs text-[#666] mt-1 max-w-[220px]">{describeAccess(u.role, u.permissions)}</span>
                   )}
                 </td>
                 <td className={tdCls}>

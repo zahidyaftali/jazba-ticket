@@ -499,7 +499,7 @@ export default function LayoutEditor({
                           <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ background: tierColor(tierIds, t.id) }} />
                           <span className="min-w-0 flex-1">
                             <span className="text-sm font-bold block truncate">{t.name}</span>
-                            <span className="text-[11px] text-[#666] block">{t.price}{t.groupSize && t.groupSize > 1 ? ` · ${t.groupSize} seats each` : ""}</span>
+                            <span className="text-xs text-[#666] block">{t.price}{t.groupSize && t.groupSize > 1 ? ` · ${t.groupSize} seats each` : ""}</span>
                           </span>
                           <span className={`text-xs font-bold tabular-nums ${counts.by[t.id] ? "" : "text-[#7a4f0e]"}`}>{(counts.by[t.id] || 0).toLocaleString()}</span>
                         </button>

@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Inbox, Search, X } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, ChevronDown, EllipsisVertical, Inbox, Search, X } from "lucide-react";
 
 // ── Admin portal building blocks — flat, square, black / Sunlight-Yellow ──
 
@@ -21,7 +22,7 @@ export const btnDark = `${btnBase} bg-black hover:bg-neutral-800 text-white`;
 export const btnOutline = `${btnBase} bg-white border border-black hover:bg-[#f7f7f7] text-black`;
 export const btnGhost = `${btnBase} text-[#333] hover:bg-[#f2f2f2] hover:text-black`;
 export const addRowBtnCls =
-  "flex items-center gap-1.5 py-2 px-3.5 bg-black hover:bg-neutral-800 text-white text-[11px] font-bold cursor-pointer transition-colors shrink-0";
+  "flex items-center gap-1.5 py-2 px-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-bold cursor-pointer transition-colors shrink-0";
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 
@@ -142,8 +143,8 @@ export function PageHeader({
             <ArrowLeft className="w-3.5 h-3.5" /> {back.label}
           </button>
         )}
-        <h1 className="font-display font-bold text-2xl sm:text-[28px] leading-[1.05] text-black">{title}</h1>
-        {sub && <p className="text-sm text-[#666] mt-1.5 max-w-3xl">{sub}</p>}
+        <h1 className="font-display font-bold text-[28px] sm:text-[36px] leading-[1.05] text-black">{title}</h1>
+        {sub && <p className="text-[15px] text-[#555] mt-2 max-w-3xl">{sub}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
     </div>
@@ -171,8 +172,8 @@ export function Panel({
       {(title || action) && (
         <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-[#f2f2f2]">
           <div className="min-w-0">
-            {title && <h3 className="font-display font-bold text-sm text-black">{title}</h3>}
-            {sub && <p className="text-[11px] text-[#8a8a8a] font-medium mt-0.5">{sub}</p>}
+            {title && <h3 className="font-display font-bold text-lg text-black">{title}</h3>}
+            {sub && <p className="text-xs text-[#6b6b6b] font-medium mt-0.5">{sub}</p>}
           </div>
           {action}
         </div>
@@ -260,7 +261,7 @@ export function Field({
     <div className={`space-y-1.5 ${className}`}>
       <label className={labelCls}>{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-[#8a8a8a] font-medium">{hint}</p>}
+      {hint && <p className="text-[10px] text-[#6b6b6b] font-medium">{hint}</p>}
     </div>
   );
 }
@@ -289,13 +290,13 @@ export function StatTile({
       } ${onClick ? `cursor-pointer ${dark ? "hover:bg-[#111]" : "hover:border-black"}` : ""}`}
     >
       <div className="flex items-center justify-between gap-3 mb-4">
-        <span className={`text-[11px] font-bold ${dark ? "text-white/60" : "text-[#666]"}`}>{label}</span>
+        <span className={`text-xs font-bold ${dark ? "text-white/60" : "text-[#666]"}`}>{label}</span>
         {Icon && <Icon className={`w-4 h-4 ${dark ? "text-[#ffed00]" : "text-black"}`} />}
       </div>
       <span className={`block font-display font-bold text-[28px] leading-none ${dark ? "text-white" : "text-black"}`}>
         {value}
       </span>
-      {sub && <span className={`block text-xs mt-2 ${dark ? "text-[#ffed00] font-bold" : "text-[#8a8a8a]"}`}>{sub}</span>}
+      {sub && <span className={`block text-xs mt-2 ${dark ? "text-[#ffed00] font-bold" : "text-[#6b6b6b]"}`}>{sub}</span>}
     </Tag>
   );
 }
@@ -317,7 +318,7 @@ const TONES: Record<Tone, { cls: string; dot: string }> = {
 export function Badge({ tone = "neutral", children, dot = true }: { tone?: Tone; children: React.ReactNode; dot?: boolean }) {
   const t = TONES[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-bold leading-none whitespace-nowrap ${t.cls}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs font-bold leading-none whitespace-nowrap ${t.cls}`}>
       {dot && <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.dot }} />}
       {children}
     </span>
@@ -383,7 +384,7 @@ export function FilterTabs<T extends string>({
             type="button"
             onClick={() => onChange(t.id)}
             className={`relative px-3 py-3 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
-              active ? "text-black" : "text-[#8a8a8a] hover:text-black"
+              active ? "text-black" : "text-[#6b6b6b] hover:text-black"
             }`}
           >
             {t.label}
@@ -415,7 +416,7 @@ export function SearchInput({
 }) {
   return (
     <div className="relative flex-1 min-w-[200px] max-w-md">
-      <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a] pointer-events-none" />
+      <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6b6b6b] pointer-events-none" />
       <input
         type="search"
         value={value}
@@ -427,17 +428,17 @@ export function SearchInput({
   );
 }
 
-export const thCls = "py-3 px-4 text-[10px] font-bold tracking-[0.14em] uppercase text-[#666] whitespace-nowrap text-left";
-export const tdCls = "py-3.5 px-4 align-middle";
+export const thCls = "py-3.5 px-4 text-[13px] font-bold text-[#444] whitespace-nowrap text-left";
+export const tdCls = "py-4 px-4 align-middle";
 
 export function DataTable({ head, children }: { head: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left">
-        <thead className="bg-[#fafafa] border-b border-[#efefef]">
+        <thead className="bg-[#f7f7f7] border-b border-[#e4e4e4]">
           <tr>{head}</tr>
         </thead>
-        <tbody className="divide-y divide-[#f2f2f2] text-[13px] text-[#222]">{children}</tbody>
+        <tbody className="divide-y divide-[#ececec] text-sm text-[#222]">{children}</tbody>
       </table>
     </div>
   );
@@ -470,7 +471,7 @@ export function EmptyState({
         <Icon className="w-5 h-5 text-[#666]" />
       </div>
       <p className="font-bold text-sm text-black">{title}</p>
-      {sub && <p className="text-xs text-[#8a8a8a] mt-1 max-w-sm">{sub}</p>}
+      {sub && <p className="text-xs text-[#6b6b6b] mt-1 max-w-sm">{sub}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -478,7 +479,7 @@ export function EmptyState({
 
 export function TableFooter({ shown, total, noun }: { shown: number; total: number; noun: string }) {
   return (
-    <div className="px-4 py-3 border-t border-[#efefef] text-[11px] font-bold text-[#8a8a8a]">
+    <div className="px-4 py-3 border-t border-[#efefef] text-xs font-bold text-[#6b6b6b]">
       {shown === total ? `${total} ${noun}` : `Showing ${shown} of ${total} ${noun}`}
     </div>
   );
@@ -579,18 +580,18 @@ export function Pagination({ paged, total, noun }: { paged: Paged<unknown>; tota
 
   const range = count === 0 ? "0" : items.length === count ? `${count}` : `${start + 1}–${start + items.length} of ${count}`;
   const label = `${items.length === count ? "" : "Showing "}${range} ${noun}${count < total ? ` (filtered from ${total})` : ""}`;
-  const pageBtn = "min-w-[30px] h-[30px] px-2 inline-flex items-center justify-center text-[11px] font-bold border cursor-pointer transition-colors";
+  const pageBtn = "min-w-[30px] h-[30px] px-2 inline-flex items-center justify-center text-xs font-bold border cursor-pointer transition-colors";
 
   return (
     <div ref={ref} className="px-4 py-3 border-t border-[#efefef] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <span className="text-[11px] font-bold text-[#8a8a8a]">{label}</span>
+      <span className="text-xs font-bold text-[#6b6b6b]">{label}</span>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-2 text-[11px] font-bold text-[#8a8a8a]">
+        <label className="flex items-center gap-2 text-xs font-bold text-[#6b6b6b]">
           Rows per page
           <select
             value={size}
             onChange={(e) => paged.setSize(Number(e.target.value))}
-            className="bg-white border border-[#d9d9d9] px-2 py-1 text-[11px] font-bold text-black cursor-pointer outline-none focus:border-black"
+            className="bg-white border border-[#d9d9d9] px-2 py-1 text-xs font-bold text-black cursor-pointer outline-none focus:border-black"
           >
             {PAGE_SIZES.map((s) => (
               <option key={s} value={s}>
@@ -612,7 +613,7 @@ export function Pagination({ paged, total, noun }: { paged: Paged<unknown>; tota
             </button>
             {pageList(page, pages).map((p, i) =>
               p === "…" ? (
-                <span key={`gap-${i}`} className="px-1 text-[11px] font-bold text-[#8a8a8a]">
+                <span key={`gap-${i}`} className="px-1 text-xs font-bold text-[#6b6b6b]">
                   …
                 </span>
               ) : (
@@ -758,7 +759,7 @@ export function Drawer({
       <aside className="relative w-full max-w-xl h-full bg-white flex flex-col border-l border-black jz-admin-slide">
         <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-[#efefef]">
           <div className="min-w-0">
-            {eyebrow && <span className={`${overline} text-[#8a8a8a] block mb-1`}>{eyebrow}</span>}
+            {eyebrow && <span className={`${overline} text-[#6b6b6b] block mb-1`}>{eyebrow}</span>}
             <h2 className="font-display font-bold text-xl leading-tight text-black break-words">{title}</h2>
             {sub && <div className="mt-2">{sub}</div>}
           </div>
@@ -782,8 +783,218 @@ export function Drawer({
 export function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <span className={`${overline} text-[#8a8a8a] block`}>{label}</span>
+      <span className={`${overline} text-[#6b6b6b] block`}>{label}</span>
       <div className="text-sm font-bold text-black mt-1 break-words">{children || "—"}</div>
+    </div>
+  );
+}
+
+// ── Menus, boxed fields, sharing bars ──────────────────────────────────────
+
+export interface MenuAction {
+  label: string;
+  icon?: React.ElementType;
+  onClick?: () => void;
+  /** Opens in a new tab. */
+  href?: string;
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+/** The ⋮ button on a row (or any button) with a list of actions. The list is
+ *  drawn above everything, so a scrolling table never cuts it off. */
+export function ActionMenu({
+  label,
+  items,
+  children,
+  className = "w-10 h-10 inline-flex items-center justify-center hover:bg-[#ececec] cursor-pointer",
+}: {
+  /** What the menu is for, e.g. "Actions for Mehfil Night". */
+  label: string;
+  items: (MenuAction | false | null | undefined)[];
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  const [box, setBox] = useState<{ top: number; bottom: number; right: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const list = items.filter(Boolean) as MenuAction[];
+
+  useLayoutEffect(() => {
+    if (!box) return;
+    // Not enough room below: open upwards.
+    const el = menu.current;
+    if (el && box.bottom + el.offsetHeight + 8 > window.innerHeight) el.style.top = `${Math.max(8, box.top - el.offsetHeight - 4)}px`;
+    el?.querySelector<HTMLElement>("[role=menuitem]:not([disabled])")?.focus({ preventScroll: true });
+    const close = () => setBox(null);
+    const onDown = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Tab") {
+        close();
+        button.current?.focus();
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all: HTMLElement[] = Array.from(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not([disabled])") || []);
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    // The page moved under the menu (a jitter of a few pixels doesn't count).
+    const onScroll = () => {
+      const r = button.current?.getBoundingClientRect();
+      if (!r || Math.abs(r.top - box.top) > 24) close();
+    };
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [box]);
+
+  const itemCls = (a: MenuAction) =>
+    `w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-left cursor-pointer outline-none hover:bg-[#f2f2f2] focus:bg-[#f2f2f2] disabled:opacity-40 disabled:cursor-not-allowed ${a.danger ? "text-[#a32626]" : "text-black"}`;
+  const inner = (a: MenuAction) => (
+    <>
+      {a.icon && <a.icon className="w-4 h-4 shrink-0" />} {a.label}
+    </>
+  );
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={children ? undefined : label}
+        aria-haspopup="menu"
+        aria-expanded={!!box}
+        title={children ? undefined : "More actions"}
+        className={className}
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          setBox(box ? null : { top: r.top, bottom: r.bottom, right: Math.max(8, document.documentElement.clientWidth - r.right) });
+        }}
+      >
+        {children || <EllipsisVertical className="w-5 h-5" />}
+      </button>
+      {box &&
+        createPortal(
+          <div
+            ref={menu}
+            role="menu"
+            aria-label={label}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed z-[95] min-w-[210px] max-w-[calc(100vw-16px)] bg-white border border-black py-1 jz-admin-fade"
+            style={{ top: box.bottom + 4, right: box.right }}
+          >
+            {list.map((a) =>
+              a.href ? (
+                <a key={a.label} role="menuitem" href={a.href} target="_blank" rel="noopener noreferrer" onClick={() => setBox(null)} className={itemCls(a)}>
+                  {inner(a)}
+                </a>
+              ) : (
+                <button
+                  key={a.label}
+                  role="menuitem"
+                  type="button"
+                  disabled={a.disabled}
+                  onClick={() => {
+                    setBox(null);
+                    a.onClick?.();
+                  }}
+                  className={itemCls(a)}
+                >
+                  {inner(a)}
+                </button>
+              ),
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** A dropdown in a box with its name inside, for the filters above a list. */
+export function BoxSelect<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  className = "",
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { id: T; label: string }[];
+  className?: string;
+}) {
+  return (
+    <label className={`relative block h-14 bg-white border border-[#b5b5b5] hover:border-black focus-within:border-black ${className}`}>
+      <span className="absolute left-3 top-2 text-xs text-[#555] pointer-events-none">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="w-full h-full appearance-none bg-transparent !border-0 pl-3 pr-9 pt-5 pb-1 text-sm font-bold text-black truncate outline-none cursor-pointer"
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none" />
+    </label>
+  );
+}
+
+/** A search field in a box, the same height as BoxSelect. */
+export function BoxSearch({ value, onChange, placeholder, className = "" }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
+  return (
+    <label className={`relative flex items-center h-14 bg-white border border-[#b5b5b5] hover:border-black focus-within:border-black ${className}`}>
+      <Search className="w-5 h-5 ml-3 shrink-0 text-black" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="w-full h-full min-w-0 bg-transparent !border-0 px-3 text-[15px] text-black placeholder-[#6b6b6b] outline-none"
+      />
+    </label>
+  );
+}
+
+/** "12 / 100" with a bar under it; just the number when there's no limit. */
+export function SoldBar({ sold, limit }: { sold: number; limit: number }) {
+  return (
+    <div className="min-w-[88px] max-w-[170px]">
+      <span className="font-bold">{sold.toLocaleString()}</span>
+      {limit > 0 && <span className="text-[#555]"> / {limit.toLocaleString()}</span>}
+      {limit > 0 && (
+        <div className="h-1.5 bg-[#e6e6e6] mt-2">
+          <div className="h-full bg-[#ffed00] border-r border-black" style={{ width: `${Math.min(100, sold ? Math.max(2, (sold / limit) * 100) : 0)}%`, borderRightWidth: sold ? 1 : 0 }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Month over day, beside an event. */
+export function DateBlock({ timestamp }: { timestamp: number | null }) {
+  const d = timestamp ? new Date(timestamp) : null;
+  return (
+    <div className="w-11 shrink-0 text-center">
+      <span className="block text-xs font-bold uppercase text-[#555]">{d ? d.toLocaleDateString("en-GB", { month: "short" }) : "Date"}</span>
+      <span className="block text-xl font-bold leading-tight">{d ? d.getDate() : "TBA"}</span>
+      {d && d.getFullYear() !== new Date().getFullYear() && <span className="block text-xs text-[#6b6b6b]">{d.getFullYear()}</span>}
     </div>
   );
 }

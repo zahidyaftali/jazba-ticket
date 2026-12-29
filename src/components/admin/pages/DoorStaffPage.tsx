@@ -295,7 +295,7 @@ export default function DoorStaffPage() {
                         <Avatar name={u.name || u.email} size={32} />
                         <div className="min-w-0">
                           <p className="font-bold truncate">{u.name || "—"}</p>
-                          <p className="text-[11px] text-[#8a8a8a] truncate">{u.email}</p>
+                          <p className="text-xs text-[#6b6b6b] truncate">{u.email}</p>
                           <span className="inline-flex flex-wrap gap-1 mt-1">
                             <Badge tone={suspended ? "negative" : "positive"}>{suspended ? "Suspended" : "Can scan"}</Badge>
                             {owners.get(u.uid) && (
@@ -309,7 +309,7 @@ export default function DoorStaffPage() {
                     </td>
                     <td className={`${tdCls} min-w-[200px]`}>
                       {!assigned ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#8a8a8a]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#6b6b6b]" />
                       ) : events.length === 0 ? (
                         <Badge tone="warning">No events: can't scan</Badge>
                       ) : (
@@ -319,7 +319,7 @@ export default function DoorStaffPage() {
                             return (
                               <li key={id} className="text-[12px] leading-tight">
                                 <span className="font-bold">{info.title || id}</span>
-                                {info.date && <span className="text-[#8a8a8a]"> · {info.date}</span>}
+                                {info.date && <span className="text-[#6b6b6b]"> · {info.date}</span>}
                               </li>
                             );
                           })}
@@ -329,15 +329,15 @@ export default function DoorStaffPage() {
                         type="button"
                         onClick={() => setEditing(u)}
                         disabled={!!busy || !assigned}
-                        className="mt-2 flex items-center gap-1.5 text-[11px] font-bold underline cursor-pointer disabled:opacity-40"
+                        className="mt-2 flex items-center gap-1.5 text-xs font-bold underline cursor-pointer disabled:opacity-40"
                       >
                         <CalendarDays className="w-3.5 h-3.5" /> {events.length ? "Change events" : "Give events"}
                       </button>
                     </td>
                     <td className={`${tdCls} whitespace-nowrap`}>
                       <span className="font-bold">{a?.people || 0}</span>{" "}
-                      <span className="text-[#8a8a8a]">{a?.people === 1 ? "person" : "people"}</span>
-                      {a?.last && <span className="block text-[11px] text-[#8a8a8a]">last {fmtDateTime(a.last)}</span>}
+                      <span className="text-[#6b6b6b]">{a?.people === 1 ? "person" : "people"}</span>
+                      {a?.last && <span className="block text-xs text-[#6b6b6b]">last {fmtDateTime(a.last)}</span>}
                     </td>
                     <td className={`${tdCls} text-right`}>
                       {busy === u.uid ? (
@@ -383,7 +383,7 @@ export default function DoorStaffPage() {
               </li>
             ))}
           </ul>
-          <p className={`${overline} text-[#8a8a8a] mt-5 mb-2.5`}>Can't</p>
+          <p className={`${overline} text-[#6b6b6b] mt-5 mb-2.5`}>Can't</p>
           <ul className="space-y-2.5 text-sm">
             {[
               "Open the admin portal",
@@ -442,7 +442,7 @@ function EventChecklist({ selected, onChange }: { selected: string[]; onChange: 
         <input type="checkbox" checked={on} onChange={() => toggle(id)} className="mt-0.5 w-4 h-4 accent-black shrink-0" />
         <span className="min-w-0">
           <span className="block text-sm font-bold leading-tight">{title}</span>
-          {sub && <span className="block text-[11px] text-[#8a8a8a] mt-0.5">{sub}</span>}
+          {sub && <span className="block text-xs text-[#6b6b6b] mt-0.5">{sub}</span>}
         </span>
       </label>
     );
@@ -453,13 +453,13 @@ function EventChecklist({ selected, onChange }: { selected: string[]; onChange: 
 
   return (
     <div className="border border-[#e4e4e4] max-h-72 overflow-y-auto divide-y divide-[#f2f2f2] bg-white">
-      {upcoming.length === 0 && <p className="px-3 py-3 text-xs text-[#8a8a8a]">No upcoming events.</p>}
+      {upcoming.length === 0 && <p className="px-3 py-3 text-xs text-[#6b6b6b]">No upcoming events.</p>}
       {upcoming.map((r) => row(r.id, r.info.title, [r.info.date, r.info.venue].filter(Boolean).join(" · ")))}
       {missing.map((id) => row(id, `Event ${id}`, "No longer listed: untick to remove"))}
-      {pastShown.length > 0 && <p className={`${overline} text-[#8a8a8a] px-3 pt-3 pb-1.5`}>Past events</p>}
+      {pastShown.length > 0 && <p className={`${overline} text-[#6b6b6b] px-3 pt-3 pb-1.5`}>Past events</p>}
       {pastShown.map((r) => row(r.id, r.info.title, [r.info.date, r.info.venue].filter(Boolean).join(" · ")))}
       {past.length > pastSelected.length && (
-        <button type="button" onClick={() => setShowPast(!showPast)} className="w-full text-left px-3 py-2.5 text-[11px] font-bold underline cursor-pointer">
+        <button type="button" onClick={() => setShowPast(!showPast)} className="w-full text-left px-3 py-2.5 text-xs font-bold underline cursor-pointer">
           {showPast ? "Hide past events" : `Show past events (${past.length})`}
         </button>
       )}
@@ -505,7 +505,7 @@ function EventsDrawer({
         This login can only scan and check in tickets for the events ticked here. A phone already signed in updates straight away.
       </p>
       <EventChecklist selected={events} onChange={setEvents} />
-      <p className="text-xs text-[#8a8a8a] mt-3">
+      <p className="text-xs text-[#6b6b6b] mt-3">
         {events.length === 0 ? "No events ticked: this login won't be able to scan anything." : `${events.length} event${events.length === 1 ? "" : "s"} ticked.`}
       </p>
     </Drawer>

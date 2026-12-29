@@ -257,15 +257,15 @@ export default function IssueTicketPage() {
           <div className="p-6 space-y-5">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
               <div>
-                <span className={`${overline} text-[#8a8a8a] block`}>Client</span>
+                <span className={`${overline} text-[#6b6b6b] block`}>Client</span>
                 <span className="font-bold block mt-1">{b.billingName}</span>
               </div>
               <div className="col-span-1 sm:col-span-2">
-                <span className={`${overline} text-[#8a8a8a] block`}>Event</span>
+                <span className={`${overline} text-[#6b6b6b] block`}>Event</span>
                 <span className="font-bold block mt-1">{b.eventTitle}</span>
               </div>
               <div>
-                <span className={`${overline} text-[#8a8a8a] block`}>Tickets</span>
+                <span className={`${overline} text-[#6b6b6b] block`}>Tickets</span>
                 <span className="font-bold block mt-1">
                   {b.quantity} × {b.tierName}
                 </span>
@@ -317,8 +317,8 @@ export default function IssueTicketPage() {
               <button type="button" className={btnPrimary} onClick={() => reset(true)}>
                 <Plus className="w-4 h-4" /> Issue another for this event
               </button>
-              <button type="button" className={btnOutline} onClick={() => navigate("/admin/tickets")}>
-                All tickets
+              <button type="button" className={btnOutline} onClick={() => navigate("/admin/orders")}>
+                All orders
               </button>
             </div>
           </div>
@@ -377,7 +377,7 @@ export default function IssueTicketPage() {
                   </p>
                   <p className="text-xs text-[#666]">{eventVenueLabel(event)}</p>
                   {event.externalTicketUrl && (
-                    <p className="text-[11px] text-[#7a4f0e] font-bold mt-1">Sold online by a partner — you can still issue tickets here.</p>
+                    <p className="text-xs text-[#7a4f0e] font-bold mt-1">Sold online by a partner — you can still issue tickets here.</p>
                   )}
                 </div>
               </div>
@@ -414,7 +414,7 @@ export default function IssueTicketPage() {
                 </Field>
               )}
             </div>
-            {tier?.note && <p className="text-[11px] text-[#8a8a8a] -mt-2">{tier.note}</p>}
+            {tier?.note && <p className="text-xs text-[#6b6b6b] -mt-2">{tier.note}</p>}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <Field label="Quantity">
@@ -590,7 +590,7 @@ export default function IssueTicketPage() {
               <span className="font-bold">{isComp ? "Free" : money(totalLocal, currency)}</span>
             </div>
             {currency !== "USD" && !isComp && (
-              <div className="flex justify-between text-xs text-[#8a8a8a]">
+              <div className="flex justify-between text-xs text-[#6b6b6b]">
                 <span>Recorded as</span>
                 <span>{money(totalUsd)} USD</span>
               </div>
@@ -611,7 +611,7 @@ export default function IssueTicketPage() {
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             {submitting ? "Issuing…" : emailIt ? "Issue & email ticket" : "Issue ticket"}
           </button>
-          <p className="text-[11px] text-[#8a8a8a] leading-relaxed">
+          <p className="text-xs text-[#6b6b6b] leading-relaxed">
             Creates the order and {quantity === 1 ? "one admission pass" : `${quantity} admission passes`} for check-in.
             {paymentStatus === "paid" && !isComp ? " Counts towards revenue." : ""}
           </p>
@@ -645,7 +645,7 @@ function ClientPicker({ clients, onPick }: { clients: Client[]; onPick: (c: Clie
     <div className="relative" ref={boxRef}>
       <label className={labelCls}>Find an existing client</label>
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a] pointer-events-none" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6b6b6b] pointer-events-none" />
         <input
           className={`${inputCls} pl-9`}
           value={q}
@@ -660,7 +660,7 @@ function ClientPicker({ clients, onPick }: { clients: Client[]; onPick: (c: Clie
           <button
             type="button"
             onClick={() => setQ("")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-[#8a8a8a] hover:text-black cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-[#6b6b6b] hover:text-black cursor-pointer"
             aria-label="Clear search"
           >
             <X className="w-4 h-4" />
@@ -670,10 +670,10 @@ function ClientPicker({ clients, onPick }: { clients: Client[]; onPick: (c: Clie
       {open && (
         <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-black z-20 max-h-72 overflow-y-auto">
           {!term && matches.length > 0 && (
-            <span className={`${overline} text-[#8a8a8a] block px-4 pt-3 pb-1`}>Recent clients</span>
+            <span className={`${overline} text-[#6b6b6b] block px-4 pt-3 pb-1`}>Recent clients</span>
           )}
           {matches.length === 0 ? (
-            <p className="px-4 py-3 text-xs text-[#8a8a8a]">
+            <p className="px-4 py-3 text-xs text-[#6b6b6b]">
               {term ? "No match — fill in the details below to add a new client." : "No previous clients yet."}
             </p>
           ) : (
@@ -691,9 +691,9 @@ function ClientPicker({ clients, onPick }: { clients: Client[]; onPick: (c: Clie
                 <Avatar src={c.photo} name={c.name} size={30} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-bold truncate">{c.name}</span>
-                  <span className="block text-[11px] text-[#8a8a8a] truncate">{c.email || c.phone || "No contact details"}</span>
+                  <span className="block text-xs text-[#6b6b6b] truncate">{c.email || c.phone || "No contact details"}</span>
                 </span>
-                <span className="text-[10px] font-bold text-[#8a8a8a] shrink-0">
+                <span className="text-[10px] font-bold text-[#6b6b6b] shrink-0">
                   {c.orders.length ? `${c.orders.length} order${c.orders.length === 1 ? "" : "s"}` : c.registered ? "Member" : ""}
                 </span>
               </button>

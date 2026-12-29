@@ -92,14 +92,14 @@ export default function RefundPanel({ b }: { b: Booking }) {
       <input type="radio" name="refund-mode" checked={mode === id} onChange={() => setMode(id)} className="mt-1 accent-black" />
       <span className="text-sm">
         <span className="font-bold">{title}</span>
-        {sub && <span className="block text-[11px] text-[#8a8a8a]">{sub}</span>}
+        {sub && <span className="block text-xs text-[#6b6b6b]">{sub}</span>}
       </span>
     </label>
   );
 
   return (
     <div className="mt-6 border-t border-[#efefef] pt-5">
-      <span className={`${overline} text-[#8a8a8a] flex items-center gap-1.5`}>
+      <span className={`${overline} text-[#6b6b6b] flex items-center gap-1.5`}>
         <RotateCcw className="w-3.5 h-3.5" /> Refund
       </span>
       {refundedMinor > 0 && (
@@ -107,7 +107,7 @@ export default function RefundPanel({ b }: { b: Booking }) {
           <span className="font-bold">{refundedMinor >= paidMinor ? "Refunded in full" : `Refunded ${fmt(refundedMinor)} of ${fmt(paidMinor)}`}</span>
           {b.refundedAt && <> · {fmtDateTime(b.refundedAt)}</>}
           {b.refundedBy && <> · by {b.refundedBy}</>}
-          {b.refundReason && <span className="block text-[#8a8a8a]">“{b.refundReason}”</span>}
+          {b.refundReason && <span className="block text-[#6b6b6b]">“{b.refundReason}”</span>}
         </p>
       )}
 
@@ -140,7 +140,7 @@ export default function RefundPanel({ b }: { b: Booking }) {
                     aria-label={`Amount to refund in ${currency}`}
                   />
                   {customInvalid && custom !== "" && (
-                    <p className="text-[11px] text-[#7a2f2f] mt-1">Enter an amount up to {fmt(leftMinor)}.</p>
+                    <p className="text-xs text-[#7a2f2f] mt-1">Enter an amount up to {fmt(leftMinor)}.</p>
                   )}
                 </div>
               )}
@@ -188,7 +188,7 @@ export default function RefundPanel({ b }: { b: Booking }) {
               Close
             </button>
           </div>
-          <p className="text-[11px] text-[#8a8a8a]">
+          <p className="text-xs text-[#6b6b6b]">
             The money goes back to the card through Stripe, usually within 5–10 working days. Cancelled places go back on sale.
           </p>
         </div>

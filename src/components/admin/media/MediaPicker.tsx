@@ -152,8 +152,8 @@ export function MediaGrid({
               )}
             </div>
             <div className="px-2 py-1.5 min-w-0">
-              <p className="text-[11px] font-bold text-black truncate">{item.name}</p>
-              <p className="text-[10px] text-[#8a8a8a] font-medium truncate">
+              <p className="text-xs font-bold text-black truncate">{item.name}</p>
+              <p className="text-[10px] text-[#6b6b6b] font-medium truncate">
                 {fmtBytes(item.size)} · {fmtDate(item.uploadedAt)}
               </p>
             </div>
@@ -228,7 +228,7 @@ export function MediaPicker({
   if (lib.status === "loading" || lib.status === "idle") {
     body = (
       <div className="py-24 flex justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-[#8a8a8a]" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#6b6b6b]" />
       </div>
     );
   } else if (lib.status === "error") {

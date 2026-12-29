@@ -175,7 +175,7 @@ export interface RailStep {
 
 /** The event and its steps, beside the page (above it on small screens). */
 export function StepRail({
-  title, when, status, live, viewHref, steps, current, onStep, onBack,
+  title, when, status, live, viewHref, steps, current, onStep, onBack, backLabel,
 }: {
   title: string;
   when: string;
@@ -186,11 +186,12 @@ export function StepRail({
   current: string;
   onStep: (id: string) => void;
   onBack: () => void;
+  backLabel: string;
 }) {
   return (
     <aside className="lg:w-[264px] shrink-0 lg:sticky lg:top-24">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-[13px] font-bold text-[#666] hover:text-black cursor-pointer mb-4">
-        <ArrowLeft className="w-4 h-4" /> All events
+        <ArrowLeft className="w-4 h-4" /> {backLabel}
       </button>
       <div className="bg-white border border-[#e4e4e4]">
         <div className="p-5 border-b border-[#e4e4e4]">

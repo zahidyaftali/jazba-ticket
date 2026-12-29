@@ -57,7 +57,7 @@ export default function ActivityPage() {
       {entries === null ? (
         !error && (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#8a8a8a]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#6b6b6b]" />
           </div>
         )
       ) : (

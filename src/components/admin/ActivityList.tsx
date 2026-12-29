@@ -136,7 +136,7 @@ export function ActivityTable({
               <tr key={e.id} className="align-top">
                 <td className={`${tdCls} whitespace-nowrap`}>
                   <span className="block font-bold text-black">{timeAgo(e.at)}</span>
-                  <span className="block text-[11px] text-[#8a8a8a]">{fmtDateTime(e.at)}</span>
+                  <span className="block text-xs text-[#6b6b6b]">{fmtDateTime(e.at)}</span>
                 </td>
                 <td className={tdCls}>
                   <span className="block font-medium text-black break-all">{e.by}</span>
@@ -147,7 +147,7 @@ export function ActivityTable({
                 <td className={`${tdCls} min-w-[260px]`}>
                   <span className="block text-black">{e.summary}</span>
                   {(title || e.orderId) && (
-                    <span className="block text-[11px] text-[#8a8a8a] mt-0.5">
+                    <span className="block text-xs text-[#6b6b6b] mt-0.5">
                       {title}
                       {title && e.orderId ? " · " : ""}
                       {e.orderId &&
@@ -160,7 +160,7 @@ export function ActivityTable({
                         ))}
                     </span>
                   )}
-                  {extra && <span className="block text-[11px] text-[#666] mt-0.5 italic">“{extra}”</span>}
+                  {extra && <span className="block text-xs text-[#666] mt-0.5 italic">“{extra}”</span>}
                 </td>
                 {organizerName && <td className={tdCls}>{e.organizerId ? organizerName(e.organizerId) : "—"}</td>}
                 <td className={`${tdCls} whitespace-nowrap text-[#666]`}>{activityArea(e.action)}</td>

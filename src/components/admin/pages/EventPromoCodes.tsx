@@ -75,7 +75,7 @@ function builtInSummary(promo: PromoCode, nameOf: (id: string) => string): strin
   return `${off} off ${promo.tiers ? promo.tiers.map(nameOf).join(", ") : "every package"}`;
 }
 
-const hintCls = "text-[11px] text-[#8a8a8a] font-medium";
+const hintCls = "text-xs text-[#6b6b6b] font-medium";
 
 export function EventPromoCodesPanel({
   eventId,
@@ -227,7 +227,7 @@ export function EventPromoCodesPanel({
       {!eventId && <p className={hintCls}>Create the event first, then add its promo codes here.</p>}
       {eventId && packages.length === 0 && <p className={hintCls}>Add a ticket package and save the event first.</p>}
       {loadError && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-3 py-2">{loadError}</p>}
-      {eventId && !list && !loadError && <Loader2 className="w-4 h-4 animate-spin text-[#8a8a8a]" />}
+      {eventId && !list && !loadError && <Loader2 className="w-4 h-4 animate-spin text-[#6b6b6b]" />}
 
       {list && list.codes.length > 0 && (
         <ul className="border border-[#e4e4e4] divide-y divide-[#f2f2f2]">
@@ -238,10 +238,10 @@ export function EventPromoCodesPanel({
                 <div className="min-w-0 flex-1 basis-60">
                   <div className="flex items-center gap-2 flex-wrap">
                     <button type="button" onClick={() => copy(c.code)} className="font-mono font-bold text-sm flex items-center gap-1.5 cursor-pointer" title="Copy code">
-                      {c.code} <Copy className="w-3 h-3 text-[#8a8a8a]" />
+                      {c.code} <Copy className="w-3 h-3 text-[#6b6b6b]" />
                     </button>
                     <Badge tone={state.tone}>{state.label}</Badge>
-                    {c.label && <span className="text-[11px] text-[#8a8a8a]">{c.label}</span>}
+                    {c.label && <span className="text-xs text-[#6b6b6b]">{c.label}</span>}
                   </div>
                   {c.off && <p className="text-xs font-bold mt-1.5">{offLabel(c.off)} off every package</p>}
                   {c.offByTier &&
@@ -288,7 +288,7 @@ export function EventPromoCodesPanel({
       )}
 
       {(builtIn.length > 0 || !!list?.organizerCodes.length) && (
-        <div className="text-[11px] text-[#666] space-y-1 border-t border-[#f2f2f2] pt-3">
+        <div className="text-xs text-[#666] space-y-1 border-t border-[#f2f2f2] pt-3">
           <p className="font-bold">Other codes that work on this event (not editable here)</p>
           {builtIn.map(({ code, promo }) => (
             <p key={code}>
@@ -376,7 +376,7 @@ export function EventPromoCodesPanel({
                     <div key={p.id} className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                       <div className="min-w-0 flex-1 basis-40">
                         <p className="font-bold text-xs">{p.name}</p>
-                        <p className="text-[11px] text-[#666] mt-0.5">
+                        <p className="text-xs text-[#666] mt-0.5">
                           {now === null ? price(p.price) : <><s>{price(p.price)}</s> <span className="font-bold text-black">{price(now)}</span></>}
                           {each && !row.value.trim() && " · code doesn’t work on this package"}
                         </p>

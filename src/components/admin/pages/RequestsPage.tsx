@@ -97,7 +97,7 @@ export default function RequestsPage() {
       {list === null ? (
         !error && (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#8a8a8a]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#6b6b6b]" />
           </div>
         )
       ) : shown.length === 0 ? (
@@ -116,7 +116,7 @@ export default function RequestsPage() {
                     {REQUEST_TYPE_LABELS[r.type] || r.type}
                   </Badge>
                   <Badge tone={s.tone}>{s.label}</Badge>
-                  <span className="text-[11px] text-[#8a8a8a]">
+                  <span className="text-xs text-[#6b6b6b]">
                     {r.organizerName || "Organiser"} · {r.by} · {fmtDateTime(r.createdAt)} · {r.id}
                   </span>
                 </div>
@@ -128,7 +128,7 @@ export default function RequestsPage() {
                     ))}
                   </ul>
                 )}
-                <p className="text-[11px] text-[#8a8a8a] mt-2">
+                <p className="text-xs text-[#6b6b6b] mt-2">
                   {r.eventTitle}
                   {r.orderId && (
                     <>
@@ -146,7 +146,7 @@ export default function RequestsPage() {
                 {r.result && <p className="text-xs text-[#2f5d1f] mt-2">Done: {r.result}</p>}
                 {r.decisionNote && <p className="text-xs text-[#555] mt-1 italic">Note: “{r.decisionNote}”</p>}
                 {r.decidedAt && (
-                  <p className="text-[11px] text-[#8a8a8a] mt-1">
+                  <p className="text-xs text-[#6b6b6b] mt-1">
                     {s.label} {fmtDateTime(r.decidedAt)}
                     {r.decidedBy ? ` by ${r.decidedBy}` : ""}
                   </p>

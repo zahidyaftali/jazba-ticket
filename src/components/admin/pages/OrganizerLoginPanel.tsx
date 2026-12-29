@@ -60,10 +60,10 @@ export function OrganizerLoginPanel({ onClose }: { onClose: () => void }) {
         className="mb-6"
       >
         <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
-          <dt className="text-[#8a8a8a]">Organiser</dt><dd className="font-bold">{done.companyName}</dd>
-          <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
-          <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
-          <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
+          <dt className="text-[#6b6b6b]">Organiser</dt><dd className="font-bold">{done.companyName}</dd>
+          <dt className="text-[#6b6b6b]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
+          <dt className="text-[#6b6b6b]">Email</dt><dd className="font-mono break-all">{done.email}</dd>
+          <dt className="text-[#6b6b6b]">Password</dt><dd className="font-mono break-all">{done.password}</dd>
         </dl>
         <div className="flex flex-wrap gap-2 mt-5">
           <button type="button" className={btnPrimary} onClick={copyDetails}>
@@ -227,16 +227,16 @@ export function OrganizerLoginEditor({
         <div className="bg-[#f7f7f7] border border-[#e4e4e4] p-3 text-xs space-y-1">
           <p className="font-bold text-sm">Updated login</p>
           <p>
-            <span className="text-[#8a8a8a]">Sign in at </span>
+            <span className="text-[#6b6b6b]">Sign in at </span>
             <span className="font-mono break-all">{signInUrl}</span>
           </p>
           <p>
-            <span className="text-[#8a8a8a]">Email </span>
+            <span className="text-[#6b6b6b]">Email </span>
             <span className="font-mono break-all">{done.email}</span>
           </p>
           {done.password && (
             <p>
-              <span className="text-[#8a8a8a]">Password </span>
+              <span className="text-[#6b6b6b]">Password </span>
               <span className="font-mono break-all">{done.password}</span>
             </p>
           )}
@@ -303,9 +303,9 @@ export function OrganizerSignInPanel({ org }: { org: OrganizerProfile }) {
         <div className="space-y-3 text-sm">
           <p className="font-bold">Login created. Send these details to them privately — the password isn't shown again.</p>
           <dl className="grid grid-cols-[100px_1fr] gap-y-1.5">
-            <dt className="text-[#8a8a8a]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
-            <dt className="text-[#8a8a8a]">Email</dt><dd className="font-mono break-all">{made.email}</dd>
-            <dt className="text-[#8a8a8a]">Password</dt><dd className="font-mono break-all">{made.password}</dd>
+            <dt className="text-[#6b6b6b]">Sign in at</dt><dd className="font-mono break-all">{signInUrl}</dd>
+            <dt className="text-[#6b6b6b]">Email</dt><dd className="font-mono break-all">{made.email}</dd>
+            <dt className="text-[#6b6b6b]">Password</dt><dd className="font-mono break-all">{made.password}</dd>
           </dl>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnPrimary} onClick={copy}>
@@ -327,17 +327,17 @@ export function OrganizerSignInPanel({ org }: { org: OrganizerProfile }) {
         account ? (
           <div className="space-y-3">
             <p className="text-sm">
-              <span className="text-[#8a8a8a]">Login email (username): </span>
+              <span className="text-[#6b6b6b]">Login email (username): </span>
               <span className="font-bold break-all">{loginEmail || "—"}</span>
             </p>
             {access?.full ? (
               <OrganizerLoginEditor organizerId={org.id!} companyName={org.companyName} currentEmail={loginEmail} onChanged={reload} />
             ) : (
-              <p className="text-xs text-[#8a8a8a]">Only full admins can change logins.</p>
+              <p className="text-xs text-[#6b6b6b]">Only full admins can change logins.</p>
             )}
           </div>
         ) : (
-          <p className="text-sm text-[#8a8a8a]">Loading their account…</p>
+          <p className="text-sm text-[#6b6b6b]">Loading their account…</p>
         )
       ) : !access?.full ? (
         <p className="text-sm text-[#666]">This profile has no login yet. A full admin can create one here.</p>

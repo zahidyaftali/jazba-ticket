@@ -47,7 +47,7 @@ export function OrganizerPermissionsPanel({
       type="button"
       aria-pressed={draft[key] === value}
       onClick={() => setDraft((d) => ({ ...d, [key]: value }))}
-      className={`px-2.5 py-1.5 text-[11px] font-bold border cursor-pointer ${draft[key] === value ? "bg-black text-white border-black" : "bg-white text-black border-[#e4e4e4] hover:border-black"}`}
+      className={`px-2.5 py-1.5 text-xs font-bold border cursor-pointer ${draft[key] === value ? "bg-black text-white border-black" : "bg-white text-black border-[#e4e4e4] hover:border-black"}`}
     >
       {label}
     </button>
@@ -57,13 +57,13 @@ export function OrganizerPermissionsPanel({
     <Panel
       title="What they can do themselves"
       sub="Anything left on “Asks Jazba first” comes to Admin → Requests for you to approve."
-      action={<ShieldCheck className="w-4 h-4 text-[#8a8a8a]" />}
+      action={<ShieldCheck className="w-4 h-4 text-[#6b6b6b]" />}
     >
       <div className="space-y-4 text-sm">
         {ACCESS_AREAS.map((a) => (
           <div key={a.key}>
             <p className="font-bold">{a.label}</p>
-            <p className="text-[11px] text-[#8a8a8a] mb-1.5">{a.note}</p>
+            <p className="text-xs text-[#6b6b6b] mb-1.5">{a.note}</p>
             <div className="flex gap-1.5">
               {choice(a.key, "request", "Asks Jazba first")}
               {choice(a.key, "direct", "Does it directly")}
@@ -74,11 +74,11 @@ export function OrganizerPermissionsPanel({
           <input type="checkbox" className="w-4 h-4 mt-0.5 accent-black" checked={draft.doorSales} onChange={(e) => setDraft((d) => ({ ...d, doorSales: e.target.checked }))} />
           <span>
             <span className="font-bold block">Door sales</span>
-            <span className="text-[11px] text-[#8a8a8a]">They and their door staff can sell tickets in Jazba Scan. The money stays with them; statements list it apart.</span>
+            <span className="text-xs text-[#6b6b6b]">They and their door staff can sell tickets in Jazba Scan. The money stays with them; statements list it apart.</span>
           </span>
         </label>
         <div className="flex items-center justify-between gap-3 pt-1">
-          <span className="text-[11px] text-[#8a8a8a]">
+          <span className="text-xs text-[#6b6b6b]">
             {saved?.updatedAt ? `Last changed ${fmtDateTime(saved.updatedAt)}${saved.updatedBy && saved.updatedBy !== admin.email ? ` by ${saved.updatedBy}` : ""}` : "Not changed yet — everything asks Jazba first."}
           </span>
           <button type="button" className={btnPrimary} onClick={save} disabled={!changed || busy}>

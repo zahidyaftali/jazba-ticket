@@ -174,8 +174,8 @@ function DraftsPanel() {
                   {d.profile.stageName}
                   <Badge tone={d.publishedAt ? "positive" : "warning"}>{d.publishedAt ? "Published" : "Draft"}</Badge>
                 </p>
-                <p className="text-[11px] text-[#666]">{[d.contact.email, d.contact.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
-                {d.contact.notes && <p className="text-[11px] text-[#8a8a8a] whitespace-pre-line">{d.contact.notes}</p>}
+                <p className="text-xs text-[#666]">{[d.contact.email, d.contact.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
+                {d.contact.notes && <p className="text-xs text-[#6b6b6b] whitespace-pre-line">{d.contact.notes}</p>}
               </div>
               {!d.publishedAt && (
                 <>
@@ -559,7 +559,7 @@ Type DELETE to confirm.`);
                       >
                         {artist.stageName}
                       </button>
-                      <span className="block text-[11px] text-[#8a8a8a] truncate max-w-[240px]">
+                      <span className="block text-xs text-[#6b6b6b] truncate max-w-[240px]">
                         {artist.subCategory || (artist.genres || []).slice(0, 3).join(", ") || "—"}
                       </span>
                     </div>
@@ -569,16 +569,16 @@ Type DELETE to confirm.`);
                 <td className={`${tdCls} whitespace-nowrap`}>{artist.location || "—"}</td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   <span className="font-bold">{fmt(artist.hourlyRate || 0)}</span>
-                  <span className="text-[11px] text-[#8a8a8a]">/event</span>
+                  <span className="text-xs text-[#6b6b6b]">/event</span>
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   {artist.rating ? (
                     <span className="font-bold">
                       ★ {artist.rating}
-                      {artist.totalReviews ? <span className="text-[11px] text-[#8a8a8a] font-medium"> ({artist.totalReviews})</span> : null}
+                      {artist.totalReviews ? <span className="text-xs text-[#6b6b6b] font-medium"> ({artist.totalReviews})</span> : null}
                     </span>
                   ) : (
-                    <span className="text-[#8a8a8a]">—</span>
+                    <span className="text-[#6b6b6b]">—</span>
                   )}
                 </td>
                 <td className={tdCls}>
@@ -665,8 +665,8 @@ Type DELETE to confirm.`);
                     <Avatar src={artist.profileImage} name={artist.stageName} size={48} />
                   </div>
                   <p className="font-bold mt-2 leading-tight">{artist.stageName}</p>
-                  <p className="text-[11px] text-[#8a8a8a] line-clamp-1">{artist.subCategory || CATEGORY_LABELS[artist.category || "music"]}</p>
-                  <p className="text-[11px] text-[#666] mt-1 flex items-center gap-1">
+                  <p className="text-xs text-[#6b6b6b] line-clamp-1">{artist.subCategory || CATEGORY_LABELS[artist.category || "music"]}</p>
+                  <p className="text-xs text-[#666] mt-1 flex items-center gap-1">
                     <MapPin className="w-3 h-3" /> {artist.location || "—"}
                   </p>
                   {(artist.genres || []).length > 0 && (
@@ -681,7 +681,7 @@ Type DELETE to confirm.`);
                   <div className="mt-auto pt-3 flex items-center justify-between border-t border-[#f2f2f2]">
                     <span className="text-sm font-bold">
                       {fmt(artist.hourlyRate || 0)}
-                      <span className="text-[11px] text-[#8a8a8a] font-medium">/event</span>
+                      <span className="text-xs text-[#6b6b6b] font-medium">/event</span>
                     </span>
                     <div className="flex">{actions(artist)}</div>
                   </div>
@@ -914,7 +914,7 @@ function ArtistEditor({ artistId, asDraft = false, draft }: { artistId?: string;
               {artistForm.genres.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-2">
                   {artistForm.genres.map((g) => (
-                    <span key={g} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 bg-black text-white text-[11px] font-bold">
+                    <span key={g} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 bg-black text-white text-xs font-bold">
                       {g}
                       <button
                         type="button"
@@ -971,7 +971,7 @@ function ArtistEditor({ artistId, asDraft = false, draft }: { artistId?: string;
             }
           >
             {artistForm.pastShows.length === 0 && (
-              <p className="text-[11px] text-[#8a8a8a] font-medium">No shows yet — the tab stays hidden on the artist page.</p>
+              <p className="text-xs text-[#6b6b6b] font-medium">No shows yet — the tab stays hidden on the artist page.</p>
             )}
             {artistForm.pastShows.map((row, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2 items-start bg-[#f7f7f7] p-2.5 border border-[#e4e4e4]">

@@ -5,10 +5,13 @@ import { AdminProvider, useAdmin } from "./admin/AdminContext";
 import AdminLayout from "./admin/AdminLayout";
 import BookingDrawer from "./admin/BookingDrawer";
 import DashboardPage from "./admin/pages/DashboardPage";
-import { TicketsPage, CheckInPage } from "./admin/pages/TicketsPage";
-import { EventSalesPage } from "./admin/pages/EventSalesPage";
+import { CheckInPage } from "./admin/pages/CheckInPage";
+import ManageEventPage from "./admin/pages/ManageEventPage";
+import MarketingPage from "./admin/pages/MarketingPage";
+import OrdersPage from "./admin/pages/OrdersPage";
+import ReportsPage from "./admin/pages/ReportsPage";
 import IssueTicketPage from "./admin/pages/IssueTicketPage";
-import { OrdersPage, PaymentsPage } from "./admin/pages/SalesPages";
+import { PaymentsPage } from "./admin/pages/SalesPages";
 import { ClientsPage, UsersPage } from "./admin/pages/PeoplePages";
 import EventsPage from "./admin/pages/EventsPage";
 import ArtistsPage from "./admin/pages/ArtistsPage";
@@ -36,7 +39,7 @@ export default function AdminHub({ onLogout }: { onLogout: () => void }) {
 const FIRST_SECTIONS: { section: string; to: string }[] = [
   { section: "events", to: "/admin/events" },
   { section: "artists", to: "/admin/artists" },
-  { section: "tickets", to: "/admin/tickets" },
+  { section: "orders", to: "/admin/orders" },
   { section: "door-staff", to: "/admin/door-staff" },
   { section: "media", to: "/admin/media" },
   { section: "settings", to: "/admin/settings" },
@@ -44,7 +47,8 @@ const FIRST_SECTIONS: { section: string; to: string }[] = [
 
 function AdminShell() {
   const { route, loading, printData, access, canOpen, navigate } = useAdmin();
-  const allowed = canOpen(route.section);
+  // An event's own dashboard opens for whoever runs events or sees orders.
+  const allowed = canOpen(route.section) || (route.section === "events" && route.sub === "manage" && canOpen("orders"));
 
   useEffect(() => {
     if (!access || allowed || route.section !== "dashboard") return;
@@ -52,6 +56,13 @@ function AdminShell() {
     if (first) navigate(first.to);
   }, [access, allowed, route.section, canOpen, navigate]);
 
+  // Tickets live on their orders, so both addresses show the orders list. A
+  // link with other filters starts the page afresh.
+  const orders = (
+    <React.Fragment key={`${route.sub}?${["event", "package", "status"].map((k) => route.query.get(k) || "").join("|")}`}>
+      <OrdersPage />
+    </React.Fragment>
+  );
   let page: React.ReactNode;
   switch (allowed ? route.section : "no-access") {
     case "no-access":
@@ -72,15 +83,24 @@ function AdminShell() {
         ) : route.sub === "check-in" ? (
           <CheckInPage />
         ) : route.sub === "by-event" ? (
-          <EventSalesPage />
+          // Older links: an event's breakdown is now its Reports tab.
+          route.query.get("event") ? (
+            <ManageEventPage eventId={route.query.get("event")!} tab="reports" />
+          ) : (
+            <ReportsPage />
+          )
         ) : (
-          <React.Fragment key={`${route.sub}-${route.query.get("event") || ""}-${route.query.get("package") || ""}`}>
-            <TicketsPage view={route.sub === "upcoming" ? "upcoming" : "all"} />
-          </React.Fragment>
+          orders
         );
       break;
     case "orders":
-      page = <OrdersPage />;
+      page = orders;
+      break;
+    case "reports":
+      page = <ReportsPage />;
+      break;
+    case "marketing":
+      page = <MarketingPage />;
       break;
     case "payments":
       page = <PaymentsPage />;

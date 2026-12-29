@@ -320,7 +320,7 @@ export default function AccountSettingsPage() {
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <span>
                 <span className="block text-sm font-bold">Collapse the side menu</span>
-                <span className="block text-[11px] text-[#8a8a8a]">Show icons only — hover an icon to see its pages.</span>
+                <span className="block text-xs text-[#6b6b6b]">Show icons only — hover an icon to see its pages.</span>
               </span>
               <Switch
                 checked={collapsedPref}

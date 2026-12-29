@@ -73,7 +73,7 @@ export default function IssueSeats({
 
   if (error) return <p className="text-sm font-bold text-[#7a2f2f]">{error}</p>;
   if (!data) return <p className="text-sm text-[#666] flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading the seating plan…</p>;
-  if (!applies) return <p className="text-[11px] text-[#8a8a8a]">This package isn’t on the seating plan, so its tickets have no seat number.</p>;
+  if (!applies) return <p className="text-xs text-[#6b6b6b]">This package isn’t on the seating plan, so its tickets have no seat number.</p>;
 
   const waiting = data.orders.filter((o) => o.s === "pending" && (!o.tier || o.tier === tier));
   return (
@@ -93,7 +93,7 @@ export default function IssueSeats({
               <b>{o.id}</b>{o.name ? ` · ${o.name}` : ""} · {placesLabel(o.seats.map((s) => byId.get(s)).filter((p): p is Place => !!p))} ({o.seats.length})
             </button>
           ))}
-          {!waiting.length && <p className="text-[11px] text-[#8a8a8a]">No seats are waiting for an Easypaisa payment on this package.</p>}
+          {!waiting.length && <p className="text-xs text-[#6b6b6b]">No seats are waiting for an Easypaisa payment on this package.</p>}
         </>
       )}
       {value.mode === "pick" && (
@@ -102,7 +102,7 @@ export default function IssueSeats({
           <p className="text-sm">
             <b>{picked.length} of {count}</b> chosen{picked.length ? `: ${placesLabel(places.filter((p) => picked.includes(p.id)))}` : ""}
           </p>
-          <p className="text-[11px] text-[#8a8a8a]">Grey seats with a cross are kept back: you can give those out here.</p>
+          <p className="text-xs text-[#6b6b6b]">Grey seats with a cross are kept back: you can give those out here.</p>
         </>
       )}
     </div>

@@ -229,7 +229,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
                     <Avatar src={org.logoUrl} name={org.companyName || "?"} size={38} square />
                     <span className="min-w-0">
                       <span className="font-bold block hover:underline">{org.companyName || "—"}</span>
-                      <span className="text-[11px] text-[#8a8a8a] block">
+                      <span className="text-xs text-[#6b6b6b] block">
                         {[org.location, org.createdAt ? `applied ${fmtDate(org.createdAt)}` : ""].filter(Boolean).join(" · ") || "—"}
                       </span>
                     </span>
@@ -248,7 +248,7 @@ export function OrganizersList({ initialTab = "all" }: { initialTab?: Tab }) {
                     !org.contactName && "—"
                   )}
                   {org.phone && (
-                    <a href={`tel:${org.phone}`} className="flex items-center gap-1.5 text-[11px] text-[#8a8a8a] hover:text-black">
+                    <a href={`tel:${org.phone}`} className="flex items-center gap-1.5 text-xs text-[#6b6b6b] hover:text-black">
                       <Phone className="w-3 h-3 shrink-0" /> {org.phone}
                     </a>
                   )}
@@ -648,7 +648,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                     <Avatar src={account.profileImage} name={account.name || account.email} size={40} />
                     <div className="min-w-0">
                       <p className="font-bold truncate">{account.name}</p>
-                      <p className="text-xs text-[#8a8a8a] truncate">{account.email}</p>
+                      <p className="text-xs text-[#6b6b6b] truncate">{account.email}</p>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
@@ -668,7 +668,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-[#8a8a8a]">Account details not found.</p>
+                <p className="text-sm text-[#6b6b6b]">Account details not found.</p>
               )
             ) : (
               <div className="space-y-3">
@@ -741,7 +741,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
               .filter(([, v]) => v)
               .map(([k, v]) => (
                 <div key={k as string}>
-                  <dt className="text-[11px] font-bold text-[#8a8a8a]">{k}</dt>
+                  <dt className="text-xs font-bold text-[#6b6b6b]">{k}</dt>
                   <dd className="font-bold break-words">{v}</dd>
                 </div>
               ))}
@@ -753,7 +753,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
         <div className="px-5 py-4 border-b border-[#f2f2f2] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h3 className="font-display font-bold text-sm">Events</h3>
-            <p className="text-[11px] text-[#8a8a8a] font-medium mt-0.5">
+            <p className="text-xs text-[#6b6b6b] font-medium mt-0.5">
               {selfReg
                 ? "Assign an event to hand it to this organiser: they can then edit it and see its tickets and sales in their portal."
                 : "This profile has no login: assigning an event shows them as its organiser on the event page."}
@@ -800,7 +800,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                         {evt.title}
                       </button>
                       {selfReg && (
-                        <span className={`block text-[10px] font-bold mt-0.5 ${ownsEvent(evt) ? "text-[#15803d]" : "text-[#8a8a8a]"}`}>
+                        <span className={`block text-[10px] font-bold mt-0.5 ${ownsEvent(evt) ? "text-[#15803d]" : "text-[#6b6b6b]"}`}>
                           {ownsEvent(evt) ? "In their portal · they can edit it" : "Named on the event · not in their portal"}
                         </span>
                       )}
@@ -813,7 +813,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   <span className="font-bold">{s.sold}</span>
-                  {evt.capacity ? <span className="text-[11px] text-[#8a8a8a]"> / {evt.capacity}</span> : null}
+                  {evt.capacity ? <span className="text-xs text-[#6b6b6b]"> / {evt.capacity}</span> : null}
                 </td>
                 <td className={`${tdCls} font-bold whitespace-nowrap`}>{fmt(s.revenue)}</td>
                 <td className={`${tdCls} text-right`}>
@@ -852,7 +852,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                         type="button"
                         disabled={assigning}
                         onClick={() => assignEvent(evt)}
-                        className="text-[11px] font-bold bg-[#ffed00] hover:bg-[#e6d200] px-2.5 py-1.5 mx-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        className="text-xs font-bold bg-[#ffed00] hover:bg-[#e6d200] px-2.5 py-1.5 mx-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
                         title="They're named on this event but can't see it in their portal yet"
                       >
                         Give portal access
@@ -875,7 +875,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <Panel title="Latest orders" sub="Across this organiser’s events — click one to open it." bodyClassName="">
           {orders.length === 0 ? (
-            <p className="px-5 py-8 text-sm text-[#8a8a8a]">No orders yet.</p>
+            <p className="px-5 py-8 text-sm text-[#6b6b6b]">No orders yet.</p>
           ) : (
             <ul className="divide-y divide-[#f2f2f2]">
               {orders.slice(0, 12).map((b) => (
@@ -883,7 +883,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                   <button type="button" onClick={() => openBooking(b.id!)} className="w-full px-5 py-3 flex items-center justify-between gap-3 text-sm text-left hover:bg-[#fafafa] cursor-pointer">
                     <span className="min-w-0">
                       <span className="font-bold block truncate">{b.billingName || b.billingEmail || b.id}</span>
-                      <span className="text-[11px] text-[#8a8a8a] block truncate">
+                      <span className="text-xs text-[#6b6b6b] block truncate">
                         {b.quantity} × {b.tierName || b.ticketType} · {eventInfo(b.eventId, b).title} · {fmtDateTime(b.createdAt)}
                       </span>
                     </span>
@@ -897,10 +897,10 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
         <Panel title="Followers" sub="People following this organiser’s page." bodyClassName="">
           {followers === null ? (
             <div className="py-8 flex justify-center">
-              <Loader2 className="w-5 h-5 animate-spin text-[#8a8a8a]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#6b6b6b]" />
             </div>
           ) : followers.length === 0 ? (
-            <p className="px-5 py-8 text-sm text-[#8a8a8a]">No followers yet.</p>
+            <p className="px-5 py-8 text-sm text-[#6b6b6b]">No followers yet.</p>
           ) : (
             <ul className="divide-y divide-[#f2f2f2] max-h-[420px] overflow-y-auto">
               {followers.map((f) => {
@@ -911,7 +911,7 @@ export function OrganizerDetail({ organizerId }: { organizerId: string }) {
                       <Avatar src={u?.profileImage} name={u?.name || u?.email || "?"} size={32} />
                       <span className="min-w-0">
                         <span className="font-bold block truncate">{u?.name || "Member"}</span>
-                        <span className="text-[11px] text-[#8a8a8a] block truncate">
+                        <span className="text-xs text-[#6b6b6b] block truncate">
                           {u?.email || f.followerId} · since {fmtDate(f.createdAt)}
                         </span>
                       </span>

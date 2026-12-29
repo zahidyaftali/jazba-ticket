@@ -301,9 +301,9 @@ export function PayoutsPanel({
       <div className="mt-6">
         <span className={labelCls}>Payout history</span>
         {payouts === null ? (
-          <Loader2 className="w-4 h-4 animate-spin text-[#8a8a8a]" />
+          <Loader2 className="w-4 h-4 animate-spin text-[#6b6b6b]" />
         ) : payouts.length === 0 ? (
-          <p className="text-sm text-[#8a8a8a]">No payouts recorded yet.</p>
+          <p className="text-sm text-[#6b6b6b]">No payouts recorded yet.</p>
         ) : (
           <ul className="divide-y divide-[#f2f2f2] border-t border-[#f2f2f2]">
             {payouts.map((p) => (
@@ -315,7 +315,7 @@ export function PayoutsPanel({
                     · {fmtDate(p.paidAt)} · {p.method}
                     {p.reference ? ` · ${p.reference}` : ""}
                   </span>
-                  {p.note && <span className="block text-xs text-[#8a8a8a] truncate">{p.note}</span>}
+                  {p.note && <span className="block text-xs text-[#6b6b6b] truncate">{p.note}</span>}
                 </span>
                 <IconButton title="Delete payout" danger onClick={() => remove(p)}>
                   <Trash2 className="w-4 h-4" />

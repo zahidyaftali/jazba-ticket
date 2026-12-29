@@ -48,6 +48,8 @@ export const SECTION_PERMISSION: Record<string, AdminPermission | 'full' | 'any'
   dashboard: 'full',
   tickets: 'tickets',
   orders: 'tickets',
+  reports: 'tickets',
+  marketing: 'events',
   clients: 'tickets',
   payments: 'full',
   events: 'events',

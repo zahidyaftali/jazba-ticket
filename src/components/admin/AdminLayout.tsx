@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  LayoutDashboard,
-  Ticket,
+  ChartNoAxesColumn,
+  House,
+  Megaphone,
   ShoppingBag,
   CreditCard,
-  Contact,
   CalendarDays,
   MicVocal,
   Building2,
@@ -12,8 +12,6 @@ import {
   Users,
   ScanLine,
   Settings,
-  History,
-  Inbox,
   ChevronsLeft,
   ChevronsRight,
   Menu,
@@ -31,17 +29,20 @@ import { countOpenRequests } from "../../services/adminOrdersService";
 import { DISPLAY_CURRENCIES, useAdmin } from "./AdminContext";
 import { Avatar, overline } from "./ui";
 
-interface NavChild {
+interface NavPage {
   label: string;
   to: string;
+  /** The portal section that decides who may open it. */
+  section: string;
+  count?: number;
 }
 interface NavItem {
   id: string;
   label: string;
   icon: React.ElementType;
-  to: string;
   count?: number;
-  children?: NavChild[];
+  /** One page, or several shown under the item while it's open. */
+  pages: NavPage[];
 }
 interface NavGroup {
   heading?: string;
@@ -66,37 +67,41 @@ export function writeCollapsedPref(v: boolean) {
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  dashboard: "Dashboard",
-  tickets: "Tickets",
+  dashboard: "Home",
+  tickets: "Orders",
   orders: "Orders",
-  payments: "Payments",
-  clients: "Clients",
+  reports: "Reports",
+  marketing: "Marketing",
+  payments: "Finance",
+  clients: "Customers",
   events: "Events",
   artists: "Artists",
   organizers: "Organisers",
+  requests: "Requests",
   media: "Media library",
-  users: "Users",
+  users: "Users and admins",
+  "door-staff": "Door staff",
+  activity: "Activity log",
   settings: "Account settings",
 };
 const SUB_TITLES: Record<string, string> = {
   new: "Add new",
   edit: "Edit",
-  upcoming: "Upcoming",
+  manage: "Manage event",
   "check-in": "Check-in",
-  "by-event": "By event",
-  "tickets/new": "Issue ticket",
+  "tickets/new": "Issue a ticket",
   "events/review": "In review",
   view: "Details",
   applications: "Applications",
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, clients, cardPayments, canOpen } =
+  const { data, route, navigate, reload, refreshing, loading, admin, onLogout, toasts, dismissToast, canOpen } =
     useAdmin();
   const [pinned, setCollapsed] = useState(readCollapsedPref);
   // Editing an event has its own steps on the left: the menu makes room for
   // them (it can still be opened there).
-  const focus = route.section === "events" && (route.sub === "new" || route.sub === "edit");
+  const focus = route.section === "events" && (route.sub === "new" || route.sub === "edit" || route.sub === "manage");
   const [openInFocus, setOpenInFocus] = useState(false);
   const collapsed = focus ? !openInFocus : pinned;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -144,98 +149,82 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     window.dispatchEvent(new Event("jz-admin-sidebar"));
   };
 
-  const upcomingTicketsCount = data.bookings.length;
   const pendingEvents = data.events.filter((e) => e.status === "pending").length;
   const pendingOrganizers = data.organizers.filter((o) => o.status === "pending").length;
+  // The everyday areas first, then the site's own content, people and settings.
+  // A number beside an item is work waiting there.
   const nav: NavGroup[] = [
-    { items: [{ id: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: "/admin" }] },
     {
-      heading: "Ticketing",
       items: [
-        {
-          id: "tickets",
-          label: "Tickets",
-          icon: Ticket,
-          to: "/admin/tickets",
-          count: upcomingTicketsCount,
-          children: [
-            { label: "All tickets", to: "/admin/tickets" },
-            { label: "Upcoming", to: "/admin/tickets/upcoming" },
-            { label: "By event", to: "/admin/tickets/by-event" },
-            { label: "Issue ticket", to: "/admin/tickets/new" },
-            { label: "Check-in", to: "/admin/tickets/check-in" },
-          ],
-        },
-        { id: "orders", label: "Orders", icon: ShoppingBag, to: "/admin/orders", count: data.bookings.length },
-        { id: "payments", label: "Payments", icon: CreditCard, to: "/admin/payments", count: data.payments.length + cardPayments.length },
-        { id: "clients", label: "Clients", icon: Contact, to: "/admin/clients", count: clients.filter((c) => c.orders.length).length },
+        { id: "home", label: "Home", icon: House, pages: [{ label: "Home", to: "/admin", section: "dashboard" }] },
+        { id: "events", label: "Events", icon: CalendarDays, count: pendingEvents, pages: [{ label: "Events", to: "/admin/events", section: "events" }] },
+        { id: "orders", label: "Orders", icon: ShoppingBag, pages: [{ label: "Orders", to: "/admin/orders", section: "orders" }] },
+        { id: "check-in", label: "Check-in", icon: ScanLine, pages: [{ label: "Check-in", to: "/admin/tickets/check-in", section: "tickets" }] },
+        { id: "marketing", label: "Marketing", icon: Megaphone, pages: [{ label: "Marketing", to: "/admin/marketing", section: "marketing" }] },
+        { id: "reports", label: "Reports", icon: ChartNoAxesColumn, pages: [{ label: "Reports", to: "/admin/reports", section: "reports" }] },
+        { id: "finance", label: "Finance", icon: CreditCard, pages: [{ label: "Finance", to: "/admin/payments", section: "payments" }] },
       ],
     },
     {
-      heading: "Catalogue",
+      heading: "Site",
       items: [
-        {
-          id: "events",
-          label: "Events",
-          icon: CalendarDays,
-          to: "/admin/events",
-          count: data.events.length + data.wpEvents.length,
-          children: [
-            { label: "All events", to: "/admin/events" },
-            { label: `In review${pendingEvents ? ` (${pendingEvents})` : ""}`, to: "/admin/events/review" },
-            { label: "Add new", to: "/admin/events/new" },
-          ],
-        },
-        {
-          id: "artists",
-          label: "Artists",
-          icon: MicVocal,
-          to: "/admin/artists",
-          count: data.artists.length,
-          children: [
-            { label: "All artists", to: "/admin/artists" },
-            { label: "Add new", to: "/admin/artists/new" },
-          ],
-        },
+        { id: "artists", label: "Artists", icon: MicVocal, pages: [{ label: "Artists", to: "/admin/artists", section: "artists" }] },
         {
           id: "organizers",
           label: "Organisers",
           icon: Building2,
-          to: "/admin/organizers",
-          count: data.organizers.length,
-          children: [
-            { label: "All organisers", to: "/admin/organizers" },
-            { label: `Applications${pendingOrganizers ? ` (${pendingOrganizers})` : ""}`, to: "/admin/organizers/applications" },
-            { label: "Add new", to: "/admin/organizers/new" },
+          count: pendingOrganizers + openRequests,
+          pages: [
+            { label: "All organisers", to: "/admin/organizers", section: "organizers" },
+            { label: "Applications", to: "/admin/organizers/applications", section: "organizers", count: pendingOrganizers },
+            { label: "Requests", to: "/admin/requests", section: "requests", count: openRequests },
           ],
         },
-        { id: "requests", label: "Requests", icon: Inbox, to: "/admin/requests", count: openRequests },
-        { id: "media", label: "Media", icon: Images, to: "/admin/media" },
-      ],
-    },
-    {
-      heading: "People",
-      items: [
-        { id: "users", label: "Users", icon: Users, to: "/admin/users", count: data.users.length },
-        { id: "door-staff", label: "Door staff", icon: ScanLine, to: "/admin/door-staff", count: data.users.filter((u) => u.role === "staff").length },
+        { id: "media", label: "Media library", icon: Images, pages: [{ label: "Media library", to: "/admin/media", section: "media" }] },
       ],
     },
     {
       heading: "Account",
       items: [
-        { id: "activity", label: "Activity log", icon: History, to: "/admin/activity" },
-        { id: "settings", label: "Account settings", icon: Settings, to: "/admin/settings" },
+        {
+          id: "people",
+          label: "People",
+          icon: Users,
+          pages: [
+            { label: "Customers", to: "/admin/clients", section: "clients" },
+            { label: "Users and admins", to: "/admin/users", section: "users" },
+            { label: "Door staff", to: "/admin/door-staff", section: "door-staff" },
+          ],
+        },
+        {
+          id: "settings",
+          label: "Settings",
+          icon: Settings,
+          pages: [
+            { label: "Account settings", to: "/admin/settings", section: "settings" },
+            { label: "Activity log", to: "/admin/activity", section: "activity" },
+          ],
+        },
       ],
     },
   ];
 
-  // Limited admins only see the sections they can open (src/adminAccess.ts).
+  // Limited admins only see the pages they can open (src/adminAccess.ts).
   const visibleNav = nav
-    .map((group) => ({ ...group, items: group.items.filter((item) => canOpen(item.id)) }))
+    .map((group) => ({ ...group, items: group.items.map((item) => ({ ...item, pages: item.pages.filter((p) => canOpen(p.section)) })).filter((item) => item.pages.length > 0) }))
     .filter((group) => group.items.length > 0);
 
-  const currentPath = `/admin${route.section === "dashboard" ? "" : `/${route.section}`}${route.sub ? `/${route.sub}` : ""}`;
-  const isChildActive = (to: string) => currentPath === to;
+  // Which item the page on screen belongs to.
+  const { section, sub } = route;
+  const activeItem =
+    section === "dashboard" ? "home"
+    : section === "tickets" ? (sub === "check-in" ? "check-in" : sub === "by-event" ? "reports" : "orders")
+    : section === "payments" ? "finance"
+    : section === "requests" ? "organizers"
+    : section === "clients" || section === "users" || section === "door-staff" ? "people"
+    : section === "activity" ? "settings"
+    : section;
+  const isPageActive = (p: NavPage) => (p.to.endsWith("/applications") ? section === "organizers" && sub === "applications" : p.section === section && !(section === "organizers" && sub === "applications"));
 
   const go = (e: React.MouseEvent, to: string) => {
     // Let ctrl/cmd-click open a new tab like a normal link.
@@ -252,17 +241,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             (isCollapsed ? (
               <div className="mx-4 mb-2 h-px bg-white/10" />
             ) : (
-              <span className={`${overline} text-white/35 block px-5 mb-1.5`}>{group.heading}</span>
+              <span className={`${overline} text-white/60 block px-5 mb-1.5`}>{group.heading}</span>
             ))}
           {group.items.map((item) => {
-            const active = route.section === item.id;
+            const active = activeItem === item.id;
+            const to = item.pages[0].to;
             const Icon = item.icon;
             return (
               <div key={item.id} className="relative group/nav">
                 <a
-                  href={item.to}
-                  onClick={(e) => go(e, item.to)}
-                  className={`flex items-center gap-3 h-10 text-[13px] font-bold transition-colors ${
+                  href={to}
+                  onClick={(e) => go(e, to)}
+                  className={`flex items-center gap-3 h-11 text-sm font-bold transition-colors ${
                     isCollapsed ? "justify-center mx-3" : "px-5"
                   } ${
                     active
@@ -278,8 +268,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       <span className="flex-1 truncate">{item.label}</span>
                       {typeof item.count === "number" && item.count > 0 && (
                         <span
-                          className={`text-[10px] leading-none px-1.5 py-1 ${
-                            active ? "bg-black text-[#ffed00]" : "bg-white/10 text-white/70"
+                          className={`text-xs leading-none px-1.5 py-1 ${
+                            active ? "bg-black text-[#ffed00]" : "bg-[#ffed00] text-black"
                           }`}
                         >
                           {item.count}
@@ -290,19 +280,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </a>
 
                 {/* Expanded: the active section shows its sub-pages inline */}
-                {!isCollapsed && active && item.children && (
+                {!isCollapsed && active && item.pages.length > 1 && (
                   <div className="bg-white/[0.04] py-1.5">
-                    {item.children.map((c) => (
+                    {item.pages.map((c) => (
                       <a
                         key={c.to}
                         href={c.to}
                         onClick={(e) => go(e, c.to)}
-                        className={`flex items-center gap-2 pl-[52px] pr-5 py-2 text-[12px] font-bold transition-colors ${
-                          isChildActive(c.to) ? "text-white" : "text-white/55 hover:text-white"
+                        className={`flex items-center gap-2 pl-[52px] pr-5 py-2 text-[13px] font-bold transition-colors ${
+                          isPageActive(c) ? "text-white" : "text-white/70 hover:text-white"
                         }`}
                       >
-                        {isChildActive(c.to) && <span className="w-1.5 h-1.5 bg-[#ffed00] -ml-3.5" />}
-                        {c.label}
+                        {isPageActive(c) && <span className="w-1.5 h-1.5 bg-[#ffed00] -ml-3.5" />}
+                        {c.label}{c.count ? <span className="ml-auto text-xs px-1.5 bg-[#ffed00] text-black">{c.count}</span> : null}
                       </a>
                     ))}
                   </div>
@@ -313,8 +303,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   <div className="hidden group-hover/nav:block absolute left-full top-0 z-50 pl-1">
                     <div className="bg-black border border-white/15 min-w-[190px] py-1.5">
                       <a
-                        href={item.to}
-                        onClick={(e) => go(e, item.to)}
+                        href={to}
+                        onClick={(e) => go(e, to)}
                         className="block px-4 py-2 text-[13px] font-bold text-white hover:text-[#ffed00]"
                       >
                         {item.label}
@@ -322,13 +312,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           <span className="ml-2 text-[10px] text-white/50">{item.count}</span>
                         )}
                       </a>
-                      {item.children?.map((c) => (
+                      {item.pages.length > 1 && item.pages.map((c) => (
                         <a
                           key={c.to}
                           href={c.to}
                           onClick={(e) => go(e, c.to)}
                           className={`block px-4 py-1.5 text-[12px] font-bold ${
-                            isChildActive(c.to) ? "text-[#ffed00]" : "text-white/60 hover:text-white"
+                            isPageActive(c) ? "text-[#ffed00]" : "text-white/60 hover:text-white"
                           }`}
                         >
                           {c.label}
@@ -361,7 +351,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     </a>
   );
 
-  const sectionTitle = PAGE_TITLES[route.section] || "Dashboard";
+  const sectionTitle = PAGE_TITLES[route.section] || "Home";
   const subTitle = route.sub ? SUB_TITLES[`${route.section}/${route.sub}`] || SUB_TITLES[route.sub] || "" : "";
 
   return (
@@ -441,15 +431,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {collapsed ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
           </button>
 
-          <div className="min-w-0 flex items-center gap-2 text-sm">
-            <span className="hidden sm:inline text-[#8a8a8a] font-bold">Admin</span>
+          <div className="min-w-0 hidden sm:flex items-center gap-2 text-sm">
+            <span className="hidden sm:inline text-[#6b6b6b] font-bold">Admin</span>
             <span className="hidden sm:inline text-[#c4c4c4]">/</span>
             {subTitle ? (
               <>
                 <a
                   href={`/admin/${route.section}`}
                   onClick={(e) => go(e, `/admin/${route.section}`)}
-                  className="hidden sm:inline text-[#8a8a8a] font-bold hover:text-black truncate"
+                  className="hidden sm:inline text-[#6b6b6b] font-bold hover:text-black truncate"
                 >
                   {sectionTitle}
                 </a>
@@ -539,15 +529,16 @@ function useOutsideClose(open: boolean, close: () => void) {
 }
 
 function NewMenu() {
-  const { navigate } = useAdmin();
+  const { navigate, canOpen } = useAdmin();
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
   const items = [
-    { label: "Ticket", sub: "Issue to a client", to: "/admin/tickets/new" },
-    { label: "Event", sub: "Create a site event", to: "/admin/events/new" },
-    { label: "Artist", sub: "Add to the roster", to: "/admin/artists/new" },
-    { label: "Organiser", sub: "Add a profile", to: "/admin/organizers/new" },
-  ];
+    { label: "Event", sub: "Set one up and sell tickets", to: "/admin/events/new", section: "events" },
+    { label: "Ticket", sub: "Issue one to a customer", to: "/admin/tickets/new", section: "tickets" },
+    { label: "Artist", sub: "Add a profile", to: "/admin/artists/new", section: "artists" },
+    { label: "Organiser", sub: "Add a profile", to: "/admin/organizers/new", section: "organizers" },
+  ].filter((it) => canOpen(it.section));
+  if (!items.length) return null;
   return (
     <div className="relative" ref={ref}>
       <button
@@ -556,7 +547,7 @@ function NewMenu() {
         className="flex items-center gap-1.5 h-9 px-3 bg-[#ffed00] hover:bg-[#e6d200] text-black text-xs font-bold cursor-pointer"
         aria-expanded={open}
       >
-        <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New</span>
+        <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Create</span>
         <ChevronDown className="w-3.5 h-3.5 hidden sm:block" />
       </button>
       {open && (
@@ -572,7 +563,7 @@ function NewMenu() {
               className="w-full text-left px-4 py-2.5 hover:bg-[#f7f7f7] cursor-pointer"
             >
               <span className="block text-sm font-bold text-black">{it.label}</span>
-              <span className="block text-[11px] text-[#8a8a8a]">{it.sub}</span>
+              <span className="block text-xs text-[#6b6b6b]">{it.sub}</span>
             </button>
           ))}
         </div>
@@ -611,7 +602,7 @@ function AccountMenu({
             <Avatar src={admin.photo} name={admin.name} size={36} />
             <div className="min-w-0">
               <span className="block text-sm font-bold truncate">{admin.name}</span>
-              <span className="block text-[11px] text-[#8a8a8a] truncate">{admin.email}</span>
+              <span className="block text-xs text-[#6b6b6b] truncate">{admin.email}</span>
             </div>
           </div>
           <button
@@ -660,7 +651,7 @@ function CurrencySwitch() {
           aria-checked={currency === c}
           onClick={() => setCurrency(c)}
           title={`Show every amount in ${names[c]}`}
-          className={`h-8 px-2 sm:px-2.5 text-[11px] font-bold cursor-pointer transition-colors ${
+          className={`h-8 px-2 sm:px-2.5 text-xs font-bold cursor-pointer transition-colors ${
             currency === c ? "bg-black text-white" : "bg-white text-[#555] hover:text-black hover:bg-[#f2f2f2]"
           }`}
         >

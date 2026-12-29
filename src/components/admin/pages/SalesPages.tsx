@@ -1,9 +1,7 @@
-import { syncOrderSeats } from "../../../services/seatingService";
 import React, { useMemo, useState } from "react";
 import { Download, Eye, ExternalLink, FileDown, Loader2 } from "lucide-react";
-import { updateBookingStatus, type Booking } from "../../../services/backendService";
-import { useAdmin, byNewest } from "../AdminContext";
-import { paymentMethodLabel } from "../BookingDrawer";
+import type { Booking } from "../../../services/backendService";
+import { useAdmin } from "../AdminContext";
 import { downloadPaymentPdf, type PaymentPdfSection } from "../paymentPdf";
 import {
   Avatar,
@@ -17,7 +15,6 @@ import {
   PAYMENT_STATUS,
   SearchInput,
   StatusBadge,
-  StatTile,
   Pagination,
   Toolbar,
   btnOutline,
@@ -27,211 +24,10 @@ import {
   fmtDateTime,
   money,
   overline,
-  selectCls,
   tdCls,
   thCls,
   usePaged,
 } from "../ui";
-
-/** Orders — the bookings ledger with payment / order status management. */
-export function OrdersPage() {
-  const { data, analytics, eventInfo, customerFor, tierName, amountLabel, paidLabel, bookingValue, currency, fmt, openBooking, notify, fail, reload } = useAdmin();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "paid" | "pending" | "failed">("all");
-  const [source, setSource] = useState<"all" | "online" | "admin">("all");
-
-  const rows = useMemo(
-    () => [...data.bookings].sort(byNewest).map((b) => ({ b, info: eventInfo(b.eventId, b), c: customerFor(b) })),
-    [data.bookings, eventInfo, customerFor],
-  );
-
-  const q = query.trim().toLowerCase();
-  const filtered = rows.filter(({ b, info, c }) => {
-    if (status !== "all" && (b.paymentStatus || "pending") !== status) return false;
-    if (source === "admin" && b.source !== "admin") return false;
-    if (source === "online" && b.source === "admin") return false;
-    if (!q) return true;
-    return [b.orderId, b.bookingNumber, b.id, b.stripeTransactionId, c.name, c.email, info.title, b.paymentMethod]
-      .filter(Boolean)
-      .some((v) => String(v).toLowerCase().includes(q));
-  });
-  const paged = usePaged(filtered, [q, status, source]);
-  const count = (s: typeof status) => rows.filter((r) => s === "all" || (r.b.paymentStatus || "pending") === s).length;
-
-  const change = async (id: string, update: { paymentStatus?: any; bookingStatus?: any }) => {
-    try {
-      await updateBookingStatus(id, update);
-      const b = data.bookings.find((x) => x.id === id);
-      if (b?.seats?.length && update.bookingStatus) await syncOrderSeats(b.eventId, id);
-      notify("Booking updated.");
-      reload();
-    } catch {
-      fail("Failed to update booking.");
-    }
-  };
-
-  const exportCsv = () =>
-    downloadCsv(`jazba-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["Order", "Date", "Customer", "Email", "Phone", "Event", "Package", "Quantity", "Amount paid", `Amount (${currency})`, "Payment method", "Region", "Transaction ID", "Payment status", "Order status", "Refunded", "Promo code", "Terms accepted", "Organiser updates", "Source"],
-      ...filtered.map(({ b, info, c }) => [
-        b.orderId || b.bookingNumber || b.id,
-        fmtDateTime(b.createdAt),
-        c.name,
-        c.email,
-        c.phone,
-        info.title,
-        tierName(b),
-        b.quantity || 1,
-        paidLabel(b),
-        Math.round(bookingValue(b) * 100) / 100,
-        paymentMethodLabel(b.paymentMethod),
-        b.paymentRegion || "",
-        b.stripeTransactionId || "",
-        b.paymentStatus,
-        b.bookingStatus || "active",
-        b.refundedMinor ? money(b.refundedMinor / 100, b.refundCurrency || b.currency || "USD") : "",
-        b.promoApplied ? b.promoCode || "Yes" : "",
-        b.termsAcceptedAt || "",
-        b.marketingConsent
-          ? [b.marketingConsent.email ? "Email" : "", b.marketingConsent.whatsapp ? `WhatsApp ${b.marketingConsent.phone}` : ""].filter(Boolean).join(" + ")
-          : "",
-        b.source === "admin" ? "Portal" : b.source === "organizer" ? "Organiser" : "Online",
-      ]),
-    ]);
-
-  const pendingValue = data.bookings.filter((b) => b.paymentStatus === "pending").reduce((s, b) => s + bookingValue(b), 0);
-
-  return (
-    <div>
-      <PageHeader
-        title="Orders"
-        sub="Every booking with its payment details. Change a payment or order status right from the list."
-        actions={
-          <button type="button" className={btnOutline} onClick={exportCsv}>
-            <Download className="w-4 h-4" /> Export CSV
-          </button>
-        }
-      />
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <StatTile dark label="Paid revenue" value={money(analytics.revenue, currency)} sub={`All orders, shown in ${currency}`} />
-        <StatTile label="Paid orders" value={analytics.paidOrders} sub={`of ${data.bookings.length} orders`} />
-        <StatTile label="Awaiting payment" value={money(pendingValue, currency)} sub={`${count("pending")} pending order${count("pending") === 1 ? "" : "s"}`} />
-        <StatTile
-          label="Average order"
-          value={money(analytics.paidOrders ? analytics.revenue / analytics.paidOrders : 0, currency)}
-          sub="Per paid order"
-        />
-      </div>
-
-      <div className="bg-white border border-[#e4e4e4]">
-        <FilterTabs
-          tabs={[
-            { id: "all" as const, label: "All", count: count("all") },
-            { id: "paid" as const, label: "Paid", count: count("paid") },
-            { id: "pending" as const, label: "Pending", count: count("pending") },
-            { id: "failed" as const, label: "Failed", count: count("failed") },
-          ]}
-          value={status}
-          onChange={setStatus}
-        />
-        <Toolbar>
-          <SearchInput value={query} onChange={setQuery} placeholder="Search order, customer, event, transaction…" />
-          <select value={source} onChange={(e) => setSource(e.target.value as any)} className={selectCls}>
-            <option value="all">All sources</option>
-            <option value="online">Online checkout</option>
-            <option value="admin">Issued in the portal</option>
-          </select>
-        </Toolbar>
-        <DataTable
-          head={
-            <>
-              <th className={thCls}>Order</th>
-              <th className={thCls}>Customer</th>
-              <th className={thCls}>Event</th>
-              <th className={thCls}>Payment</th>
-              <th className={thCls}>Amount</th>
-              <th className={thCls}>Status</th>
-              <th className={thCls}>Manage</th>
-              <th className={thCls}></th>
-            </>
-          }
-        >
-          {paged.items.map(({ b, info, c }) => (
-            <tr key={b.id} className="hover:bg-[#fafafa]">
-              <td className={`${tdCls} whitespace-nowrap`}>
-                <span className="font-bold tracking-wide whitespace-nowrap">{b.orderId || b.bookingNumber || b.id}</span>
-                <span className="block text-[11px] text-[#8a8a8a]">{fmtDate(b.createdAt)}</span>
-              </td>
-              <td className={tdCls}>
-                <div className="flex items-center gap-2.5 min-w-[170px]">
-                  <Avatar src={c.photo} name={c.name} size={28} />
-                  <div className="min-w-0">
-                    <p className="font-bold truncate max-w-[180px]">{c.name}</p>
-                    <p className="text-[11px] text-[#8a8a8a] truncate max-w-[180px]">{c.email || "No email on file"}</p>
-                  </div>
-                </div>
-              </td>
-              <td className={tdCls}>
-                <p className="font-bold truncate max-w-[220px]">{info.title}</p>
-                <p className="text-[11px] text-[#8a8a8a] whitespace-nowrap">
-                  {b.quantity || 1} × {tierName(b)}
-                </p>
-              </td>
-              <td className={`${tdCls} whitespace-nowrap`}>
-                <span className="font-bold">{paymentMethodLabel(b.paymentMethod)}</span>
-                {b.paymentRegion && <span className="block text-[11px] text-[#8a8a8a]">{b.paymentRegion} region</span>}
-                {b.source === "admin" && <span className="block text-[11px] text-[#8a8a8a]">Issued in portal</span>}
-                {b.stripeTransactionId && (
-                  <span className="block text-[11px] text-[#8a8a8a] max-w-[170px] truncate" title={`Transaction ID: ${b.stripeTransactionId}`}>
-                    {b.stripeTransactionId}
-                  </span>
-                )}
-              </td>
-              <td className={`${tdCls} font-bold whitespace-nowrap`}>{amountLabel(b)}</td>
-              <td className={tdCls}>
-                <StatusBadge map={PAYMENT_STATUS} value={b.paymentStatus} />
-              </td>
-              <td className={tdCls}>
-                <div className="flex flex-col items-start gap-0.5">
-                  <select
-                    value={b.paymentStatus || "pending"}
-                    onChange={(e) => change(b.id!, { paymentStatus: e.target.value })}
-                    className={selectCls}
-                    aria-label="Payment status"
-                  >
-                    <option value="pending">Payment: pending</option>
-                    <option value="paid">Payment: paid</option>
-                    <option value="failed">Payment: failed</option>
-                  </select>
-                  <select
-                    value={b.bookingStatus || "active"}
-                    onChange={(e) => change(b.id!, { bookingStatus: e.target.value })}
-                    className={selectCls}
-                    aria-label="Order status"
-                  >
-                    <option value="active">Active</option>
-                    <option value="cancelled">Cancelled</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
-              </td>
-              <td className={`${tdCls} text-right`}>
-                <IconButton title="View order" onClick={() => openBooking(b.id!)}>
-                  <Eye className="w-4 h-4" />
-                </IconButton>
-              </td>
-            </tr>
-          ))}
-          {filtered.length === 0 && (
-            <EmptyRow colSpan={8} title={rows.length ? "No orders match your filters" : "No bookings found."} />
-          )}
-        </DataTable>
-        <Pagination paged={paged} total={rows.length} noun="orders" />
-      </div>
-    </div>
-  );
-}
 
 const PROVIDER_LABELS: Record<string, string> = {
   stripe: "Stripe",
@@ -473,7 +269,7 @@ export function PaymentsPage() {
   return (
     <div>
       <PageHeader
-        title="Payments"
+        title="Finance"
         sub="Every card payment, straight from Stripe, linked to its order."
         actions={
           <button type="button" className={btnOutline} onClick={exportCsv}>
@@ -520,7 +316,7 @@ export function PaymentsPage() {
             <tr key={r.key} className="hover:bg-[#fafafa]">
               <td className={`${tdCls} whitespace-nowrap text-[#666]`}>
                 {fmtDate(r.createdAt)}
-                <span className="block text-[11px] text-[#8a8a8a]">
+                <span className="block text-xs text-[#6b6b6b]">
                   {r.createdAt ? new Date(r.createdAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : ""}
                 </span>
               </td>
@@ -532,19 +328,19 @@ export function PaymentsPage() {
                 ) : (
                   <span className="font-bold">{r.orderId || "—"}</span>
                 )}
-                {r.detail && <span className="block text-[11px] text-[#666] max-w-[240px] truncate">{r.detail}</span>}
+                {r.detail && <span className="block text-xs text-[#666] max-w-[240px] truncate">{r.detail}</span>}
               </td>
               <td className={tdCls}>
                 <div className="flex items-center gap-2.5 min-w-[170px]">
                   <Avatar src={r.who.photo} name={r.who.name} size={28} />
                   <div className="min-w-0">
                     <p className="font-bold truncate max-w-[180px]">{r.who.name}</p>
-                    <p className="text-[11px] text-[#8a8a8a] truncate max-w-[180px]">{r.who.email || "No email on file"}</p>
+                    <p className="text-xs text-[#6b6b6b] truncate max-w-[180px]">{r.who.email || "No email on file"}</p>
                   </div>
                 </div>
               </td>
               <td className={`${tdCls} font-bold`}>{PROVIDER_LABELS[r.provider] || r.provider}</td>
-              <td className={`${tdCls} text-[11px] text-[#666]`}>
+              <td className={`${tdCls} text-xs text-[#666]`}>
                 {r.transactionUrl ? (
                   <a href={r.transactionUrl} target="_blank" rel="noopener noreferrer" className="hover:underline hover:text-black">
                     {r.transactionId}
@@ -555,11 +351,11 @@ export function PaymentsPage() {
               </td>
               <td className={`${tdCls} font-bold whitespace-nowrap`}>
                 {fmt(r.amount, r.currency)}
-                {r.currency !== currency && <span className="block text-[11px] font-medium text-[#8a8a8a]">Paid {money(r.amount, r.currency)}</span>}
+                {r.currency !== currency && <span className="block text-xs font-medium text-[#6b6b6b]">Paid {money(r.amount, r.currency)}</span>}
               </td>
               <td className={tdCls}>
                 <StatusBadge map={PAYMENT_STATUS} value={r.status} />
-                {r.note && <span className="block text-[11px] text-[#666] mt-1 max-w-[220px]">{r.note}</span>}
+                {r.note && <span className="block text-xs text-[#666] mt-1 max-w-[220px]">{r.note}</span>}
               </td>
               <td className={`${tdCls} text-right whitespace-nowrap`}>
                 <IconButton title="View payment details" onClick={() => setViewKey(r.key)}>

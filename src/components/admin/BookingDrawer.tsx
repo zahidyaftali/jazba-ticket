@@ -269,7 +269,7 @@ export default function BookingDrawer() {
           <div className="w-20 h-20 bg-[#f2f2f2] shrink-0" />
         )}
         <div className="min-w-0">
-          <span className={`${overline} text-[#8a8a8a]`}>Event</span>
+          <span className={`${overline} text-[#6b6b6b]`}>Event</span>
           <p className="font-display font-bold text-lg leading-tight mt-1">{info.title}</p>
           <p className="text-xs text-[#666] mt-1">
             {[info.date, info.time].filter(Boolean).join(" · ") || "Date TBA"}
@@ -280,7 +280,7 @@ export default function BookingDrawer() {
 
       {/* Holder */}
       <div className="mt-6 border-t border-[#efefef] pt-5">
-        <span className={`${overline} text-[#8a8a8a]`}>Ticket holder</span>
+        <span className={`${overline} text-[#6b6b6b]`}>Ticket holder</span>
         <div className="flex items-center gap-3 mt-3">
           <Avatar src={customer.photo} name={customer.name} size={40} />
           <div className="min-w-0">
@@ -290,7 +290,7 @@ export default function BookingDrawer() {
                 {customer.email}
               </a>
             ) : (
-              <p className="text-xs text-[#8a8a8a]">No email on file</p>
+              <p className="text-xs text-[#6b6b6b]">No email on file</p>
             )}
           </div>
           <div className="ml-auto shrink-0">
@@ -318,12 +318,12 @@ export default function BookingDrawer() {
         <Detail label="Amount">
           {amountLabel(b)}
           {b.paymentMethod !== "complimentary" && (b.currency || "USD") !== currency && Number(b.amount) > 0 && (
-            <span className="block text-[11px] text-[#8a8a8a] font-medium">Paid {paidLabel(b)}</span>
+            <span className="block text-xs text-[#6b6b6b] font-medium">Paid {paidLabel(b)}</span>
           )}
         </Detail>
         <Detail label="Payment method">
           {paymentMethodLabel(b.paymentMethod)}
-          {b.paymentRegion && <span className="block text-[11px] text-[#8a8a8a] font-medium">{b.paymentRegion} region</span>}
+          {b.paymentRegion && <span className="block text-xs text-[#6b6b6b] font-medium">{b.paymentRegion} region</span>}
         </Detail>
         <Detail label="Seat / row">{ticketSeat(b) || (isSeatedTier(b.tier || b.ticketType) ? "—" : "Standing")}{b.seatProblem && <span className="block text-[#7a2f2f]">{b.seatProblem} had already gone to another order. Give this buyer other seats.</span>}</Detail>
         <Detail label="Ordered">{fmtDateTime(b.createdAt)}</Detail>
@@ -336,14 +336,14 @@ export default function BookingDrawer() {
         {b.marketingConsent && (
           <Detail label="Updates from organiser">
             {[b.marketingConsent.email ? "Email" : "", b.marketingConsent.whatsapp ? `WhatsApp ${b.marketingConsent.phone}` : ""].filter(Boolean).join(" · ")}
-            <span className="block text-[11px] text-[#8a8a8a] font-medium">Agreed {fmtDateTime(b.marketingConsent.at)}</span>
+            <span className="block text-xs text-[#6b6b6b] font-medium">Agreed {fmtDateTime(b.marketingConsent.at)}</span>
           </Detail>
         )}
         {b.cancelledAt && (
           <Detail label="Cancelled">
             {fmtDateTime(b.cancelledAt)}
             {(b.cancelledBy || b.cancelReason) && (
-              <span className="block text-[11px] text-[#8a8a8a] font-medium">{[b.cancelledBy, b.cancelReason].filter(Boolean).join(" · ")}</span>
+              <span className="block text-xs text-[#6b6b6b] font-medium">{[b.cancelledBy, b.cancelReason].filter(Boolean).join(" · ")}</span>
             )}
           </Detail>
         )}
@@ -351,7 +351,7 @@ export default function BookingDrawer() {
         {b.emailedAt && (
           <Detail label="Last emailed">
             {fmtDateTime(b.emailedAt)}
-            <span className="block text-[11px] text-[#8a8a8a] font-medium break-all">to {b.emailedTo}</span>
+            <span className="block text-xs text-[#6b6b6b] font-medium break-all">to {b.emailedTo}</span>
           </Detail>
         )}
       </div>
@@ -392,9 +392,9 @@ export default function BookingDrawer() {
 
       {/* Passes */}
       <div className="mt-6 border-t border-[#efefef] pt-5">
-        <span className={`${overline} text-[#8a8a8a]`}>Admission passes ({passes.length})</span>
+        <span className={`${overline} text-[#6b6b6b]`}>Admission passes ({passes.length})</span>
         {passes.length === 0 ? (
-          <p className="text-xs text-[#8a8a8a] mt-2">No individual passes were created for this order.</p>
+          <p className="text-xs text-[#6b6b6b] mt-2">No individual passes were created for this order.</p>
         ) : (
           <div className="mt-3 border border-[#efefef] divide-y divide-[#f2f2f2]">
             {passes.map((p) => {
@@ -408,7 +408,7 @@ export default function BookingDrawer() {
                     {c.total > 1 && <span className="font-normal text-[#666]"> · admits {c.total}</span>}
                   </p>
                   {p.scannedAt && c.inside > 0 && (
-                    <p className="text-[11px] text-[#8a8a8a]">
+                    <p className="text-xs text-[#6b6b6b]">
                       {c.total > 1 ? `${c.inside} of ${c.total} in · last ` : "Checked in "}
                       {fmtDateTime(p.scannedAt)}
                     </p>
@@ -421,7 +421,7 @@ export default function BookingDrawer() {
                     title="People in on this pass"
                     value={c.inside}
                     onChange={(e) => changePeopleIn(p.id!, Number(e.target.value), c.total)}
-                    className="text-[11px] font-bold border border-[#d4d4d4] px-1.5 py-1 cursor-pointer"
+                    className="text-xs font-bold border border-[#d4d4d4] px-1.5 py-1 cursor-pointer"
                   >
                     {Array.from({ length: c.total + 1 }, (_, k) => (
                       <option key={k} value={k}>
@@ -436,7 +436,7 @@ export default function BookingDrawer() {
                   <button
                     type="button"
                     onClick={() => changePass(p.id!, "scanned")}
-                    className="text-[11px] font-bold px-2.5 py-1.5 bg-black text-white hover:bg-neutral-800 cursor-pointer"
+                    className="text-xs font-bold px-2.5 py-1.5 bg-black text-white hover:bg-neutral-800 cursor-pointer"
                   >
                     Check in
                   </button>
@@ -444,7 +444,7 @@ export default function BookingDrawer() {
                   <button
                     type="button"
                     onClick={() => changePass(p.id!, "active")}
-                    className="text-[11px] font-bold px-2.5 py-1.5 border border-[#d4d4d4] hover:border-black cursor-pointer"
+                    className="text-xs font-bold px-2.5 py-1.5 border border-[#d4d4d4] hover:border-black cursor-pointer"
                   >
                     Reset
                   </button>
@@ -453,7 +453,7 @@ export default function BookingDrawer() {
                   <button
                     type="button"
                     onClick={() => changePass(p.id!, "cancelled")}
-                    className="text-[11px] font-bold text-[#7a2f2f] hover:underline cursor-pointer"
+                    className="text-xs font-bold text-[#7a2f2f] hover:underline cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -469,10 +469,10 @@ export default function BookingDrawer() {
 
       {/* Email */}
       <div className="mt-6 border-t border-[#efefef] pt-5">
-        <span className={`${overline} text-[#8a8a8a] flex items-center gap-1.5`}>
+        <span className={`${overline} text-[#6b6b6b] flex items-center gap-1.5`}>
           <Mail className="w-3.5 h-3.5" /> Email the ticket
         </span>
-        <p className="text-[11px] text-[#8a8a8a] mt-1">The PDF ticket is attached, ready to save on their phone and show at the gate.</p>
+        <p className="text-xs text-[#6b6b6b] mt-1">The PDF ticket is attached, ready to save on their phone and show at the gate.</p>
         <div className="mt-3 space-y-3">
           <div>
             <label className={labelCls}>Send to</label>
@@ -505,7 +505,7 @@ export default function BookingDrawer() {
           {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
           {deleting ? "Deleting…" : "Delete this order"}
         </button>
-        <p className="text-[11px] text-[#8a8a8a] mt-1">For test or duplicate orders. To give a buyer their money back, use Refund above.</p>
+        <p className="text-xs text-[#6b6b6b] mt-1">For test or duplicate orders. To give a buyer their money back, use Refund above.</p>
       </div>
     </Drawer>
   );
