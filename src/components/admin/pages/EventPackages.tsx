@@ -251,7 +251,7 @@ export function EventPackagesPanel({
         </p>
       )}
       <p className={hintCls}>
-        Buyers see prices in their own currency. A new package with “VIP” in its name gets seat numbers; every other ticket is standing.
+        Buyers see prices in their own currency. Without a seating plan, only packages with “VIP” in the name get a seat number.
       </p>
     </EditorPanel>
   );

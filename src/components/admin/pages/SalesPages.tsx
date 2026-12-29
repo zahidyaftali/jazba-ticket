@@ -1,3 +1,4 @@
+import { syncOrderSeats } from "../../../services/seatingService";
 import React, { useMemo, useState } from "react";
 import { Download, Eye, ExternalLink, FileDown, Loader2 } from "lucide-react";
 import { updateBookingStatus, type Booking } from "../../../services/backendService";
@@ -60,6 +61,8 @@ export function OrdersPage() {
   const change = async (id: string, update: { paymentStatus?: any; bookingStatus?: any }) => {
     try {
       await updateBookingStatus(id, update);
+      const b = data.bookings.find((x) => x.id === id);
+      if (b?.seats?.length && update.bookingStatus) await syncOrderSeats(b.eventId, id);
       notify("Booking updated.");
       reload();
     } catch {

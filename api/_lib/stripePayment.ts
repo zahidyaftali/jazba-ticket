@@ -7,7 +7,11 @@ import { newOrderId } from './orderId.js';
 import { WP_EVENT_PREFIX, fetchWordPressEvent, isWordPressEventOver } from './wordpressEvents.js';
 import { availabilityForCheckout, salesHaveEnded } from './availability.js';
 import { lookupStoredPromo, promoQuantityProblem, storedPromoRate, type DbPromo } from './promoCodes.js';
-import { serviceAccountFromEnv } from './firebaseAuthUsers.js';
+import { serviceAccountFromEnv, type ServiceAccount } from './firebaseAuthUsers.js';
+import {
+  CARD_HOLD_MINUTES, CARD_SESSION_MINUTES, closeOldCheckouts, noteStripeSession, releaseSeats, takeSeats, type SeatAssignment,
+} from './seating.js';
+import { MAX_ORDER_PLACES } from './seatMap.js';
 import { CODE_EVENTS, packageSalesEnd } from './codeEvents.js';
 import { cleanRef } from './refCode.js';
 
@@ -225,8 +229,10 @@ interface EventPricing {
   /** The event page on this site — where Stripe's "back" link returns to. */
   path: string;
   /** Ticket packages on sale, keyed by tier id. */
-  tiers: Record<string, { price: number; name: string; offerPrice?: number; capacity?: number; salesEnd?: string }>;
+  tiers: Record<string, { price: number; name: string; offerPrice?: number; groupSize?: number; capacity?: number; salesEnd?: string }>;
   details: EventDetails;
+  /** Buyers choose their seats (see seating.ts). */
+  seating?: boolean;
   /** Tickets available in total (site events only); 0 = not limited. */
   capacity?: number;
   /** The organiser's account id (site events made by an organiser). */
@@ -345,6 +351,7 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
         price: fallback || saved,
         name: String(o.name || o.id).slice(0, 80),
         ...(Number(o.offerPrice) > 0 ? { offerPrice: Number(o.offerPrice) } : {}),
+        groupSize: Math.max(1, Math.floor(Number(o.groupSize) || 1)),
         capacity: Math.max(0, Math.floor(Number(o.capacity) || 0)),
         // Includes the event's closing in code (SALES_CLOSED in codeEvents.ts).
         salesEnd: packageSalesEnd(eventId, typeof o.salesEnd === 'string' ? o.salesEnd : ''),
@@ -360,6 +367,7 @@ export async function fetchEventPricing(eventId: string, idToken: string): Promi
 
   // The page redirects an id link to its readable /events/<slug> URL.
   return {
+    seating: fsValue(f.seating) === true,
     capacity: Math.max(0, Math.floor(Number(fsValue(f.capacity)) || 0)),
     organizerId: String(fsValue(f.organizerId) || ''),
     priceCurrency: String(fsValue(f.priceCurrency) || ''),
@@ -485,6 +493,37 @@ export interface CreateCheckoutSessionBody {
   marketing?: unknown;
   /** The tracking link the buyer came through (?ref=…), see insights.ts. */
   ref?: unknown;
+  /** Seat ids, for an event with a seating layout. */
+  seats?: unknown;
+}
+
+/** The seat ids an order asks for ([] when it names none). */
+export function seatIds(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  if (v.length > MAX_ORDER_PLACES || v.some((s) => typeof s !== 'string' || !/^[a-z]{1,2}\d{1,3}(\.\d{1,4}){1,2}$|^[a-z]{1,2}\d{1,3}\.\*$/.test(s))) {
+    throw new PaymentError('Please choose your seats again.');
+  }
+  return v as string[];
+}
+
+/** The server's database account: a seated order can't go through without
+ *  it, or the same seat could be sold twice. */
+export function seatingAccount(): ServiceAccount | null {
+  const sa = serviceAccountFromEnv(process.env);
+  if (!sa && !process.env.FIRESTORE_EMULATOR_HOST) throw new PaymentError('Seats can’t be booked right now. Please try again shortly.', 503);
+  return sa;
+}
+
+/** Close a Stripe payment page so it can't be paid any more. */
+export async function expireStripeSession(secretKey: string, sessionId: string): Promise<'closed' | 'paid'> {
+  const stripe = new Stripe(secretKey);
+  try {
+    await stripe.checkout.sessions.expire(sessionId);
+    return 'closed';
+  } catch {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    return session.status === 'expired' ? 'closed' : 'paid';
+  }
 }
 
 /** Stripe metadata values are capped at 500 characters. */
@@ -531,19 +570,32 @@ export async function createCheckoutSession(
   // login email); the login email gets a copy when the two differ.
   const ticketEmail = EMAIL_RE.test(typedEmail) ? typedEmail : user.email;
 
-  // Only VIP tickets are seated; everything else is standing, so no seat.
-  const seat = isSeatedTier(tier)
-    ? `${String.fromCharCode(65 + Math.floor(Math.random() * 10))}-${Math.floor(1 + Math.random() * 24)}`
-    : '';
   // A stable, human-readable order number, later reused as the Firestore
   // booking doc id — so a refreshed success page overwrites the same
   // document instead of creating a duplicate booking.
   const orderId = newOrderId('TT');
   const tierLabel = selected.name;
 
+  // With a seating layout the buyer's own seats are kept for them until a
+  // little after Stripe's payment page closes.
+  let assigned: SeatAssignment | null = null;
+  const seatSa = event.seating ? seatingAccount() : null;
+  if (event.seating) {
+    const keep = await closeOldCheckouts(seatSa, eventId, user.uid, (id) => expireStripeSession(secretKey, id));
+    assigned = await takeSeats(seatSa, eventId, {
+      id: orderId, status: 'held', tier, quantity, groupSize: selected.groupSize, seats: seatIds(body.seats),
+      uid: user.uid, name: fullName, minutes: CARD_HOLD_MINUTES, keep,
+    });
+  }
+  // Without a layout only VIP tickets are seated; everything else is
+  // standing, so no seat.
+  const seat = assigned ? assigned.label : event.seating ? '' : isSeatedTier(tier)
+    ? `${String.fromCharCode(65 + Math.floor(Math.random() * 10))}-${Math.floor(1 + Math.random() * 24)}`
+    : '';
   const stripe = new Stripe(secretKey);
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
+    ...(assigned ? { expires_at: Math.floor(Date.now() / 1000) + CARD_SESSION_MINUTES * 60 } : {}),
     payment_method_types: ['card'],
     line_items: [
       {
@@ -553,7 +605,7 @@ export async function createCheckoutSession(
           unit_amount: toChargeAmount(amountUsd, chargeCurrency),
           product_data: {
             name: `${event.title} — ${tierLabel} × ${quantity}`,
-            description: `Jazba Tickets order${promoApplied ? ' — promo applied' : salePercent ? ` — ${salePercent} off sale` : ''}`,
+            description: `${assigned ? `${assigned.label} — ` : ''}Jazba Tickets order${promoApplied ? ' — promo applied' : salePercent ? ` — ${salePercent} off sale` : ''}`,
           },
         },
       },
@@ -574,7 +626,8 @@ export async function createCheckoutSession(
       buyer_email: user.email,
       buyer_name: fullName,
       ticket_email: ticketEmail,
-      seat,
+      seat: meta(seat),
+      ...(assigned ? { seats: assigned.seats.map((s) => s.id).join(',') } : {}),
       // Printed on the e-ticket emailed once the payment goes through.
       event_title: meta(event.title),
       event_date: meta(event.details.date),
@@ -586,7 +639,20 @@ export async function createCheckoutSession(
       ref: cleanRef(body.ref),
       ...consentToMetadata(consent),
     },
+  }).catch(async (err) => {
+    if (assigned) await releaseSeats(seatSa, eventId, orderId).catch(() => undefined);
+    throw err;
   });
+  if (assigned) {
+    try {
+      await noteStripeSession(seatSa, eventId, orderId, session.id);
+    } catch (err) {
+      // Never leave a payable page for seats that may go to someone else.
+      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+      await releaseSeats(seatSa, eventId, orderId).catch(() => undefined);
+      throw err;
+    }
+  }
 
   if (!session.url) throw new PaymentError('Stripe did not return a checkout URL.', 500);
   return { url: session.url };
@@ -600,6 +666,12 @@ export interface VerifiedCheckoutSession {
   tierName: string;
   quantity: number;
   seat: string;
+  /** Seat ids, for an event with a seating layout. */
+  seatIds: string[];
+  /** Those seats once confirmed: on the order, and one label per ticket. */
+  assigned?: SeatAssignment;
+  /** Seats that had gone to someone else when this payment arrived. */
+  seatProblem?: string;
   buyerUid: string;
   /** The login email of the account that paid. */
   buyerEmail: string;
@@ -622,7 +694,8 @@ export function readCheckoutSession(session: Stripe.Checkout.Session): VerifiedC
     tier,
     tierName: m.tier_name || DEFAULT_TIER_NAMES[tier] || tier,
     quantity: Number(m.quantity) || 1,
-    seat: isSeatedTier(tier) ? m.seat || '' : '',
+    seat: m.seats || isSeatedTier(tier) ? m.seat || '' : '',
+    seatIds: m.seats ? m.seats.split(',') : [],
     buyerUid: m.buyer_uid || '',
     buyerEmail,
     ticketEmail: m.ticket_email || buyerEmail,

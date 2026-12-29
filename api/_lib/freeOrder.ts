@@ -13,7 +13,8 @@ import { countPromoUse } from './promoCodes.js';
 import { emailOrganizerOfOrder } from './saleNotices.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
-import { PaymentError, priceOrder, verifyFirebaseUser } from './stripePayment.js';
+import { PaymentError, expireStripeSession, priceOrder, seatIds, verifyFirebaseUser } from './stripePayment.js';
+import { closeOldCheckouts, releaseSeats, takeSeats, type SeatAssignment } from './seating.js';
 import { readConsent, type MarketingConsent } from './consent.js';
 import { cleanRef } from './refCode.js';
 
@@ -59,6 +60,15 @@ export async function createFreeOrder(
   let orderId = newOrderId('TT');
   for (let i = 0; i < 4 && (await getDocument(sa, `bookings/${orderId}`)); i++) orderId = newOrderId('TT');
 
+  let assigned: SeatAssignment | null = null;
+  if (event.seating) {
+    const secretKey = process.env.STRIPE_SECRET_KEY || '';
+    const keep = await closeOldCheckouts(sa, eventId, user.uid, (id) => expireStripeSession(secretKey, id));
+    assigned = await takeSeats(sa, eventId, {
+      id: orderId, status: 'sold', tier, quantity, groupSize: selected.groupSize, seats: seatIds(body.seats), uid: user.uid, keep,
+    });
+  }
+
   const booking: Record<string, unknown> = {
     id: orderId,
     bookingNumber: orderId,
@@ -74,7 +84,8 @@ export async function createFreeOrder(
     tier,
     tierName: selected.name,
     quantity,
-    seat: '',
+    seat: assigned?.label || '',
+    ...(assigned ? { seats: assigned.seats } : {}),
     amount: 0,
     pricePaid: 0,
     currency: event.priceCurrency === 'GBP' ? 'GBP' : 'USD',
@@ -99,7 +110,7 @@ export async function createFreeOrder(
     const ticketNumber = `${orderId}-T${i + 1}`;
     return {
       path: `tickets/${ticketNumber}`,
-      data: { id: ticketNumber, ticketNumber, bookingId: orderId, userId: user.uid, eventId, qrCode: ticketNumber, status: 'active' },
+      data: { id: ticketNumber, ticketNumber, bookingId: orderId, userId: user.uid, eventId, qrCode: ticketNumber, status: 'active', ...(assigned ? { seat: assigned.passLabels[i] } : {}) },
     };
   });
   const noticeId = `${orderId}-confirmed`;
@@ -117,8 +128,14 @@ export async function createFreeOrder(
         createdAt: now.toISOString(),
       },
     },
-  ]);
-  if (saved === 'exists') throw new PaymentError('Please try again.', 409);
+  ]).catch(async (err) => {
+    if (assigned) await releaseSeats(sa, eventId, orderId).catch(() => undefined);
+    throw err;
+  });
+  if (saved === 'exists') {
+    if (assigned) await releaseSeats(sa, eventId, orderId).catch(() => undefined);
+    throw new PaymentError('Please try again.', 409);
+  }
   console.log(`Free order ${orderId}: ${quantity} × ${selected.name} for ${eventId} with ${promoCode}.`);
 
   await countPromoUse(sa, promoCode, eventId, quantity).catch(() => undefined);
@@ -142,7 +159,7 @@ export async function createFreeOrder(
         tierName: selected.name,
         quantity,
         orderId,
-        seat: '',
+        seat: assigned?.label || '',
         code: orderId,
         amount: 'Free',
         message:
@@ -173,6 +190,7 @@ export async function createFreeOrder(
           line('Event', event.title),
           line('Package', selected.name),
           line('No. of tickets', String(quantity)),
+          line('Seats', assigned?.label || ''),
           line('Buyer', fullName),
           line('Ticket emailed to', emailedTo || 'NOT SENT — please send this ticket manually'),
         ].join('')}</table>

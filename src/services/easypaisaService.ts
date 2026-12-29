@@ -72,6 +72,8 @@ export interface EasypaisaOrderPayload {
   eventId: string;
   tier: string;
   quantity: number;
+  /** Seat ids, for an event with a seating plan. */
+  seats?: string[];
   promoCode: string;
   idToken: string;
   fullName: string;
@@ -88,7 +90,7 @@ export interface EasypaisaOrderPayload {
 
 export async function submitEasypaisaOrder(
   payload: EasypaisaOrderPayload,
-): Promise<{ orderRef: string; amountPkr: number }> {
+): Promise<{ orderRef: string; amountPkr: number; seat?: string; seatProblem?: boolean }> {
   let res: Response;
   try {
     res = await fetch('/api/easypaisa-order', {

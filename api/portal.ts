@@ -9,6 +9,7 @@ import adminMedia from './_routes/admin-media.js';
 import adminOrders from './_routes/admin-orders.js';
 import adminPayments from './_routes/admin-payments.js';
 import adminPromos from './_routes/admin-promos.js';
+import adminSeating from './_routes/admin-seating.js';
 import adminSecurityRules from './_routes/admin-security-rules.js';
 import adminUsers from './_routes/admin-users.js';
 import availability from './_routes/availability.js';
@@ -21,6 +22,7 @@ import track from './_routes/track.js';
 import freeOrder from './_routes/free-order.js';
 import organizerNotify from './_routes/organizer-notify.js';
 import organizerPortal from './_routes/organizer-portal.js';
+import seats from './_routes/seats.js';
 import syncCodeEvents from './_routes/sync-code-events.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
@@ -29,6 +31,7 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-orders': adminOrders,
   'admin-payments': adminPayments,
   'admin-promos': adminPromos,
+  'admin-seating': adminSeating,
   'admin-security-rules': adminSecurityRules,
   'admin-users': adminUsers,
   availability,
@@ -41,6 +44,7 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'free-order': freeOrder,
   'organizer-notify': organizerNotify,
   'organizer-portal': organizerPortal,
+  seats,
   'sync-code-events': syncCodeEvents,
 };
 

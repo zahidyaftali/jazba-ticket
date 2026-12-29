@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { PlusCircle, Trash2, Edit3, Calendar, Loader2, ExternalLink, Copy, Send, Download, Globe, Check, X } from "lucide-react";
+import { PlusCircle, Trash2, Edit3, Calendar, Loader2, ExternalLink, Copy, Send, Download, Globe, Check, X, Eye, Lock, TriangleAlert } from "lucide-react";
 import { isSelfRegistered, notifyOrganizerEmail, reviewEvent } from "../../../services/organizerService";
 import { SEED_LIVE_EVENTS } from "../../../seedLiveEvents";
 import { createEvent, updateEvent, deleteEvent, purgeCollection } from "../../../services/backendService";
@@ -19,6 +19,7 @@ import {
   IconButton,
   PageHeader,
   SearchInput,
+  Switch,
   StatusBadge,
   Pagination,
   usePaged,
@@ -28,6 +29,7 @@ import {
   btnOutline,
   btnPrimary,
   downloadCsv,
+  fromUsd,
   inputCls,
   money,
   selectCls,
@@ -37,7 +39,6 @@ import {
 import { ImageUrlField, MediaPickButton } from "../media/ImageField";
 import {
   EventPackagesPanel,
-  blankPackage,
   convertRows,
   packageRows,
   packagesError,
@@ -47,6 +48,9 @@ import {
   type PackageRow,
 } from "./EventPackages";
 import { EventPromoCodesPanel } from "./EventPromoCodes";
+import LayoutEditor from "../seating/LayoutEditor";
+import { layoutIssues, useLayout } from "../seating/useLayout";
+import { fetchSeating, saveSeating } from "../../../services/seatingService";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -90,6 +94,15 @@ const BLANK_EVENT_FORM = {
   coPresentersText: "",
 };
 type EventForm = typeof BLANK_EVENT_FORM;
+
+/** The steps of creating or editing an event. */
+const STEPS = [
+  { id: "page", label: "Event page" },
+  { id: "tickets", label: "Tickets" },
+  { id: "seating", label: "Seating" },
+  { id: "publish", label: "Publish" },
+] as const;
+type Step = (typeof STEPS)[number]["id"];
 
 const parseLines = (text: string) =>
   text
@@ -214,10 +227,21 @@ function EventsList() {
   };
 
   const handleDuplicate = async (evt: AdminEvent) => {
-    const { id: _id, source: _s, slug: _slug, location: _l, time: _t, ...rest } = evt as any;
+    // Seat selection is switched on by the server, with the layout.
+    const { id: _id, source: _s, slug: _slug, location: _l, time: _t, savedStatus: _ss, seating, ...rest } = evt as any;
     try {
-      await createEvent({ ...rest, title: `${evt.title} (copy)`, status: "draft", organizerId: auth.currentUser?.uid || "admin" });
-      notify("Event duplicated as a draft.");
+      const copy = await createEvent({ ...rest, title: `${evt.title} (copy)`, status: "draft", organizerId: auth.currentUser?.uid || "admin" });
+      let layoutCopied = true;
+      if (seating) {
+        try {
+          const { map } = await fetchSeating(evt.id);
+          await saveSeating(copy.id, { map: { ...map, holds: [] }, enabled: true, revision: 0 });
+        } catch {
+          layoutCopied = false;
+        }
+      }
+      if (layoutCopied) notify("Event duplicated as a draft.");
+      else fail("Event duplicated as a draft, but its seating layout couldn’t be copied. Add it under Seating.");
       reload();
     } catch {
       fail("Failed to duplicate the event.");
@@ -629,7 +653,13 @@ function to24h(text: string): string {
 }
 
 function EventEditor({ eventId }: { eventId?: string }) {
-  const { data, allEvents, loading, navigate, notify, fail, reload, access, currency } = useAdmin();
+  const { data, allEvents, loading, navigate, notify, fail, reload, access, currency, route } = useAdmin();
+  const [step, setStepState] = useState<Step>(() => STEPS.find((s) => s.id === route.query.get("step"))?.id || "page");
+  const setStep = (next: Step) => {
+    setStepState(next);
+    window.scrollTo({ top: 0 });
+  };
+  const layout = useLayout(eventId);
   const editing = allEvents.find((e) => e.source === "site" && e.id === eventId);
   // Approved organisers with their own login: an event can be handed to one
   // of them, and they then run it (and see its tickets) in their portal.
@@ -651,7 +681,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
       : "";
   // Ticket packages are only written when they were changed here, so saving
   // anything else leaves an event's prices exactly as they are.
-  const [packages, setPackages] = useState<PackageRow[]>(() => (eventId ? [] : [blankPackage("General admission")]));
+  const [packages, setPackages] = useState<PackageRow[]>([]);
   const [priceCurrency, setPriceCurrency] = useState<string>(currency);
   const [packagesTouched, setPackagesTouched] = useState(false);
   const soldByPackage = useMemo(() => {
@@ -689,14 +719,15 @@ function EventEditor({ eventId }: { eventId?: string }) {
       year: evt.year || "",
       fullDate: evt.fullDate && evt.fullDate !== evt.date ? evt.fullDate : "",
       startTime: evt.startTime || times[0] || "19:30",
-      endTime: evt.endTime || times[1] || "22:30",
+      endTime: evt.endTime || times[1] || (evt.startTime ? "" : "22:30"),
       bannerImage: evt.bannerImage || evt.image || BLANK_EVENT_FORM.bannerImage,
       layoutImage: evt.layoutImage || "",
       capacity: Math.max(0, Math.floor(Number(evt.capacity) || 0)),
       type: evt.type || "upcoming",
       visibility: evt.visibility === "link" ? "link" : "public",
       // Events defined in code are live on the site, so their first save keeps them published.
-      status: evt.status || (SEED_LIVE_EVENTS.some((s) => s.id === evt.id) ? "published" : "draft"),
+      // The stored status: a past event stays published, or its page would leave the site.
+      status: evt.savedStatus || evt.status || (SEED_LIVE_EVENTS.some((s) => s.id === evt.id) ? "published" : "draft"),
 
       highlightsText: (evt.highlights || []).join("\n"),
       agenda: evt.agenda || [],
@@ -784,27 +815,30 @@ function EventEditor({ eventId }: { eventId?: string }) {
     }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Saves the event and its seating layout. `next`: the step to go to
+   *  afterwards; `status`: publish, or take back to draft, in the same go. */
+  const save = async (next?: Step, status: EventForm["status"] = eventForm.status): Promise<boolean> => {
     setFormError("");
-    if (!eventForm.title || !eventForm.venue) {
-      setFormError("Event title and venue are required.");
-      fail("Event title and venue are required.");
-      return;
-    }
+    const stop = (message: string, at: Step) => {
+      setFormError(message);
+      fail(message);
+      setStep(at);
+      return false;
+    };
+    if (!eventForm.title.trim() || !eventForm.venue.trim()) return stop("Event title and venue are required.", "page");
     const codeOptions = SEED_LIVE_EVENTS.find((s) => s.id === eventId)?.ticketOptions;
     const writePackages = !eventId || packagesTouched;
+    if (status === "published") {
+      const { blocking } = layoutIssues(layout, savedPackages(editing));
+      if (blocking.length) return stop(blocking[0], "seating");
+    }
     const ticketOptions = packagesFromRows(packages, priceCurrency);
     const packageProblem = !writePackages
       ? ""
       : packagesError(packages, priceCurrency) ||
         // With none saved, the event page would go back to the ones in code.
         (!ticketOptions.length && codeOptions?.length ? "This event needs at least one ticket package." : "");
-    if (packageProblem) {
-      setFormError(packageProblem);
-      fail(packageProblem);
-      return;
-    }
+    if (packageProblem) return stop(packageProblem, "tickets");
 
     // Assemble the event page content — empty fields save as empty
     // arrays/strings so their sections stay hidden on the event page.
@@ -831,6 +865,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
       : previousOwner || auth.currentUser?.uid || "admin";
     const payload = {
       ...baseForm,
+      status,
       image: eventForm.bannerImage,
       highlights: parseLines(eventForm.highlightsText),
       gallery: parseLines(eventForm.galleryText),
@@ -868,6 +903,15 @@ function EventEditor({ eventId }: { eventId?: string }) {
         };
 
     setSaving(true);
+    // The layout first: an event must never go on sale without its seats.
+    if (layout.dirty) {
+      try {
+        await layout.save();
+      } catch (err: any) {
+        setSaving(false);
+        return stop(err?.message || "The seating layout couldn’t be saved.", "seating");
+      }
+    }
     try {
       if (eventId) {
         const publishing = payload.status === "published";
@@ -878,42 +922,109 @@ function EventEditor({ eventId }: { eventId?: string }) {
         else if (publishing && (editing as any)?.visibility === "link" && payload.visibility === "public") {
           notifyOrganizerEmail("event-public", { eventId });
         }
-        notify("Event updated successfully.");
+        if (status !== eventForm.status) set("status", status);
+        // Saved packages keep their ids from now on, whatever they're renamed to.
+        if (writePackages) {
+          setPackages(packageRows(ticketOptions, priceCurrency));
+          setPackagesTouched(false);
+        }
+        notify(publishing && !isLive ? "Your event is live." : "Changes saved.");
         await reload();
-        navigate("/admin/events");
+        if (next) setStep(next);
       } else {
         const created = await createEvent({ ...payload, ...tickets });
-        notify("Event created. You can add its promo codes now.");
+        notify("Event saved as a draft.");
         await reload();
-        navigate(`/admin/events/edit/${encodeURIComponent(created.id)}`);
+        navigate(`/admin/events/edit/${encodeURIComponent(created.id)}?step=tickets`);
       }
+      return true;
     } catch {
       setFormError("Failed to save event.");
       fail("Failed to save event.");
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saving) void save();
   };
 
   const listRowCls = "grid grid-cols-12 gap-2 items-start bg-[#f7f7f7] p-2.5 border border-[#e4e4e4]";
   const rowInput = "bg-white p-2 text-sm outline-none border border-[#e4e4e4] focus:border-black transition-colors";
   const removeBtn = "col-span-1 p-2 text-[#7a2f2f] hover:bg-[#f7ecec] cursor-pointer flex items-center justify-center";
 
+  // ---- Where the event stands ----
+  const saved = savedPackages(editing);
+  const isLive = ((editing as any)?.savedStatus || editing?.status) === "published";
+  const isPast = isLive && editing?.status === "completed";
+  const seatIssues = layoutIssues(layout, saved);
+  const hasDate = !!isoFromForm(eventForm.date, eventForm.year) && !!eventForm.year;
+  const done: Record<Step, boolean> = {
+    page: !!eventId && !!eventForm.title.trim() && !!eventForm.venue.trim() && hasDate,
+    tickets: saved.length > 0 && !packagesTouched,
+    seating: layout.state === "ready" && !layout.dirty && layout.enabled && !seatIssues.blocking.length,
+    publish: isLive,
+  };
+  const checks: Array<{ ok: boolean; blocking?: boolean; text: string; step: Step }> = [
+    { ok: hasDate, text: hasDate ? `${eventForm.fullDate || `${eventForm.date} ${eventForm.year}`}, ${eventForm.startTime}` : `No date yet: the page shows “${eventForm.date || "TBA"}”.`, step: "page" },
+    { ok: eventForm.bannerImage !== BLANK_EVENT_FORM.bannerImage && !!eventForm.bannerImage, text: eventForm.bannerImage !== BLANK_EVENT_FORM.bannerImage && eventForm.bannerImage ? "Cover image added" : "The cover is still the stock photo.", step: "page" },
+    { ok: !!eventForm.description.trim(), text: eventForm.description.trim() ? "Description added" : "No description yet.", step: "page" },
+    { ok: saved.length > 0, text: saved.length ? `${saved.length} ticket package${saved.length === 1 ? "" : "s"}` : "No ticket packages: the page shows “On sale soon”.", step: "tickets" },
+    ...(packagesTouched ? [{ ok: false, text: "Your package changes are saved when you publish.", step: "tickets" as Step }] : []),
+    ...(layout.enabled ? (seatIssues.blocking.length ? [] : [{ ok: true, text: "Buyers choose their seats", step: "seating" as Step }]) : [{ ok: true, text: "No seat selection: tickets are sold by number", step: "seating" as Step }]),
+    ...seatIssues.blocking.map((text) => ({ ok: false, blocking: true, text, step: "seating" as Step })),
+    ...seatIssues.notes.map((text) => ({ ok: false, text, step: "seating" as Step })),
+  ];
+  const leave = () => {
+    if (layout.dirty && !window.confirm("Leave without saving the seating layout?")) return;
+    navigate("/admin/events");
+  };
+  const soldSeats = layout.orders.filter((o) => o.s === "sold").length;
+
   return (
     <div className="space-y-6 text-left">
       <EditorHeader
-        crumb={eventId ? "Events · Edit event" : "Events · Create new"}
+        crumb={eventId ? `Events · ${isPast ? "Past event" : isLive ? "On sale" : eventForm.status === "draft" ? "Draft" : "Edit event"}` : "Events · Create new"}
         title={eventForm.title || "Untitled event"}
-        onBack={() => navigate("/admin/events")}
+        onBack={leave}
         formId="admin-event-form"
-        saveLabel={eventId ? "Save changes" : "Create event"}
+        saveLabel={eventId ? (eventForm.status === "draft" ? "Save draft" : "Save changes") : "Save draft"}
         saving={saving}
       />
       {formError && <div className="bg-[#f7ecec] text-[#7a2f2f] text-sm font-bold px-4 py-3">{formError}</div>}
 
-      <form id="admin-event-form" onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start text-sm">
-        {/* ── MAIN COLUMN — event content ─────────────────── */}
-        <div className="xl:col-span-2 space-y-6">
+      {/* ── The steps ── */}
+      <nav aria-label="Steps" className="bg-white border border-[#e4e4e4] flex items-stretch overflow-x-auto">
+        {STEPS.map((s, i) => {
+          const isLocked = !eventId && s.id !== "page";
+          return (
+            <button
+              key={s.id}
+              type="button"
+              disabled={isLocked}
+              aria-current={step === s.id ? "step" : undefined}
+              title={isLocked ? "Save the event page first" : undefined}
+              onClick={() => setStep(s.id)}
+              className={`flex-1 min-w-[120px] flex items-center gap-2.5 px-4 py-3.5 text-left border-b-4 ${step === s.id ? "border-black" : "border-transparent"} ${isLocked ? "opacity-40 cursor-not-allowed" : "cursor-pointer hover:bg-[#f7f7f7]"}`}
+            >
+              <span className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold ${done[s.id] ? "bg-[#ffed00] text-black" : step === s.id ? "bg-black text-white" : "bg-[#f2f2f2] text-[#666]"}`}>
+                {done[s.id] ? <Check className="w-3.5 h-3.5" /> : isLocked ? <Lock className="w-3 h-3" /> : i + 1}
+              </span>
+              <span className="text-sm font-bold whitespace-nowrap">{s.label}</span>
+            </button>
+          );
+        })}
+        {eventId && (
+          <a href={`/events/${encodeURIComponent(eventId)}`} target="_blank" rel="noopener noreferrer" className="shrink-0 flex items-center gap-2 px-4 text-sm font-bold border-l border-[#e4e4e4] hover:bg-[#f7f7f7]" title="Opens the saved version of the page">
+            <Eye className="w-4 h-4" /> {isLive ? "View" : "Preview"}
+          </a>
+        )}
+      </nav>
+
+      <form id="admin-event-form" onSubmit={handleSubmit} className="text-sm space-y-6">
+        <div className={step === "page" ? "space-y-6" : "hidden"}>
           <EditorPanel title="Event details" sub="The core listing — shown on event cards and the event page hero.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Event title">
@@ -927,22 +1038,12 @@ function EventEditor({ eventId }: { eventId?: string }) {
             <ImageUrlField label="Cover banner image" folder="events" value={eventForm.bannerImage} onChange={(v) => set("bannerImage", v)} wide hint="Use 1600 × 900 px (16:9). Event cards show it in exactly that shape on mobile and desktop. Keep text away from the edges." />
             <ImageUrlField label="Stage & venue layout image" folder="events" value={eventForm.layoutImage} onChange={(v) => set("layoutImage", v)} wide hint="Optional. Shown in full on the event page, under its own heading. Leave empty to hide it." />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="City">
                 <input className={inputCls} value={eventForm.city} onChange={(e) => set("city", e.target.value)} />
               </Field>
               <Field label="Date" hint={eventForm.date && !isoFromForm(eventForm.date, eventForm.year) ? `Currently “${eventForm.date}”` : undefined}>
                 <input type="date" className={inputCls} value={isoFromForm(eventForm.date, eventForm.year)} onChange={(e) => onPickDate(e.target.value)} />
-              </Field>
-              <Field label="Capacity (tickets in total)">
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={eventForm.capacity || ""}
-                  placeholder="No limit"
-                  onChange={(e) => set("capacity", Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                />
               </Field>
             </div>
 
@@ -960,26 +1061,16 @@ function EventEditor({ eventId }: { eventId?: string }) {
             </div>
           </EditorPanel>
 
-          <EventPackagesPanel
-            rows={packages}
-            currency={priceCurrency}
-            capacity={Number(eventForm.capacity) || 0}
-            soldByPackage={soldByPackage}
-            onRows={(rows) => {
-              setPackages(rows);
-              setPackagesTouched(true);
-            }}
-            onCurrency={(next) => {
-              setPackages(convertRows(packages, priceCurrency, next));
-              setPriceCurrency(next);
-            }}
-          />
-
-          {access?.full && (
-            <EventPromoCodesPanel eventId={eventId} packages={savedPackages(editing)} currency={priceCurrency} unsavedPackages={packagesTouched} />
-          )}
-
           {/* Everything below is optional — empty content keeps its section hidden on the public event page. */}
+
+          <EditorPanel title="Event highlights" sub="Shown as ticks under the description — one per line. Leave empty to hide.">
+            <textarea
+              className={`${inputCls} h-24`}
+              value={eventForm.highlightsText}
+              onChange={(e) => set("highlightsText", e.target.value)}
+              placeholder={"Two full 45-minute acts\nFull stage and light production"}
+            />
+          </EditorPanel>
 
           <EditorPanel
             title="Running order"
@@ -1195,8 +1286,125 @@ function EventEditor({ eventId }: { eventId?: string }) {
           </EditorPanel>
         </div>
 
-        {/* ── SIDE RAIL — publishing & pricing ─────────────── */}
-        <div className="space-y-6 xl:sticky xl:top-24">
+        <div className={step === "tickets" ? "space-y-6" : "hidden"}>
+          <EventPackagesPanel
+            rows={packages}
+            currency={priceCurrency}
+            capacity={Number(eventForm.capacity) || 0}
+            soldByPackage={soldByPackage}
+            onRows={(rows) => {
+              setPackages(rows);
+              setPackagesTouched(true);
+            }}
+            onCurrency={(next) => {
+              setPackages(convertRows(packages, priceCurrency, next));
+              setPriceCurrency(next);
+            }}
+          />
+
+          {access?.full && (
+            <EventPromoCodesPanel eventId={eventId} packages={savedPackages(editing)} currency={priceCurrency} unsavedPackages={packagesTouched} />
+          )}
+
+          <EditorPanel title="Tickets in total" sub="Sales stop at this number, whichever packages are sold.">
+            <div className="max-w-xs">
+              <Field label="Capacity (tickets in total)">
+                <input
+                  type="number"
+                  min={0}
+                  className={inputCls}
+                  value={eventForm.capacity || ""}
+                  placeholder="No limit"
+                  onChange={(e) => set("capacity", Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                />
+              </Field>
+            </div>
+          </EditorPanel>
+        </div>
+
+        {step === "seating" && eventId && (
+          <EditorPanel title="Seating" sub="Draw your venue, choose which package each part is sold with, and let buyers pick their own seats.">
+            {layout.state === "failed" ? (
+              <div className="py-6 text-sm">
+                <p className="font-bold text-[#7a2f2f]">{layout.error}</p>
+                <button type="button" className={`${btnOutline} mt-4`} onClick={() => void layout.reload()}>Try again</button>
+              </div>
+            ) : layout.state !== "ready" ? (
+              <div className="py-16 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div>
+            ) : !layout.eventSaved ? (
+              <div className="py-6 text-sm">
+                <p>Save this event once, then add its seating.</p>
+                <button type="button" disabled={saving} className={`${btnPrimary} mt-4`} onClick={() => void save("seating").then((ok) => { if (ok) void layout.reload(); })}>{saving ? "Saving…" : "Save the event"}</button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-4 bg-[#f7f7f7] p-4">
+                  <Switch
+                    checked={layout.enabled}
+                    label="Buyers choose their seats"
+                    onChange={() => {
+                      if (layout.enabled && soldSeats && !window.confirm(`${soldSeats} order${soldSeats === 1 ? " has" : "s have"} seats already. Turn seat selection off? New buyers then get no seat number. The layout is kept.`)) return;
+                      layout.setEnabled(!layout.enabled);
+                    }}
+                  />
+                  <div>
+                    <span className="font-bold block">Buyers choose their seats</span>
+                    <span className="text-xs text-[#666] block mt-0.5">
+                      {layout.enabled ? "Buyers pick seats on this plan before they pay. Each seat is sold once." : "Off: tickets are sold by number, with no seats."}
+                    </span>
+                  </div>
+                </div>
+                {layout.enabled && (
+                  <>
+                    {packagesTouched && (
+                      <p className="bg-[#fdf6d8] text-[#5c4a00] px-4 py-3 text-sm font-bold flex items-center justify-between gap-4">
+                        Your ticket packages have unsaved changes. Save them to use them on the plan.
+                        <button type="button" disabled={saving} onClick={() => void save()} className="underline cursor-pointer shrink-0">{saving ? "Saving…" : "Save"}</button>
+                      </p>
+                    )}
+                    <LayoutEditor
+                      map={layout.map}
+                      onChange={layout.setMap}
+                      orders={layout.orders}
+                      tiers={saved.map((p) => ({ id: p.id, name: p.name, price: money(fromUsd(p.price, priceCurrency), priceCurrency), groupSize: p.groupSize }))}
+                      otherEvents={allEvents.filter((e) => e.source === "site" && e.id !== eventId && e.seating).map((e) => ({ id: e.id, title: e.title }))}
+                      onRelease={(id) => layout.release(id).catch((err) => fail(err?.message || "Those seats couldn’t be released."))}
+                    />
+                    {[...seatIssues.blocking, ...seatIssues.notes].map((t) => (
+                      <p key={t} className="text-xs font-bold text-[#7a4f0e] flex items-start gap-2"><TriangleAlert className="w-3.5 h-3.5 shrink-0" /> {t}</p>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </EditorPanel>
+        )}
+
+        {step === "publish" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div className="space-y-6">
+              <EditorPanel title={isPast ? "This event has finished" : isLive ? "Your event is on sale" : "Ready to publish?"} sub="Anything marked here can still be changed after publishing.">
+                <ul className="space-y-1">
+                  {checks.map((c) => (
+                    <li key={c.text}>
+                      <button type="button" onClick={() => setStep(c.step)} className="w-full flex items-start gap-3 py-1.5 text-left cursor-pointer group">
+                        {c.ok ? <Check className="w-4 h-4 shrink-0 mt-0.5 text-[#2f5d1f]" /> : <TriangleAlert className={`w-4 h-4 shrink-0 mt-0.5 ${c.blocking ? "text-[#7a2f2f]" : "text-[#7a4f0e]"}`} />}
+                        <span className={`group-hover:underline ${c.blocking ? "font-bold text-[#7a2f2f]" : ""}`}>{c.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {isLive ? (
+                    <button type="button" disabled={saving} onClick={() => void save()} className={`${btnPrimary} py-3 px-6`}>{saving ? "Saving…" : "Save changes"}</button>
+                  ) : (
+                    <>
+                      <button type="button" disabled={saving || checks.some((c) => c.blocking)} onClick={() => void save(undefined, "published")} className={`${btnPrimary} py-3 px-6`}>{saving ? "Saving…" : "Publish now"}</button>
+                      <button type="button" disabled={saving} onClick={() => void save()} className={`${btnOutline} py-3 px-6`}>Save without publishing</button>
+                    </>
+                  )}
+                </div>
+              </EditorPanel>
           <EditorPanel title="Publishing" sub="Where and whether this event appears on the site.">
             <Field label="Publication status">
               <select value={eventForm.status} onChange={(e: any) => set("status", e.target.value)} className={inputCls}>
@@ -1240,20 +1448,29 @@ function EventEditor({ eventId }: { eventId?: string }) {
               </select>
             </Field>
           </EditorPanel>
+            </div>
+            <div className="bg-white border border-[#e4e4e4]">
+              <img src={eventForm.bannerImage} alt="" referrerPolicy="no-referrer" className="w-full aspect-video object-cover bg-[#f2f2f2]" />
+              <div className="p-5">
+                <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">{eventForm.fullDate || eventForm.date}, {eventForm.startTime}</span>
+                <h3 className="font-display font-bold text-xl leading-tight mt-1.5">{eventForm.title || "Untitled event"}</h3>
+                <p className="text-[#666] mt-1">{[eventForm.venue, eventForm.city].filter(Boolean).join(", ")}</p>
+                {saved.length > 0 && <p className="font-bold mt-3">From {money(fromUsd(Math.min(...saved.map((p) => p.price)), priceCurrency), priceCurrency)}</p>}
+              </div>
+            </div>
+          </div>
+        )}
 
-          <EditorPanel title="Event highlights" sub="Shown as ticks under the description — one per line. Leave empty to hide.">
-            <textarea
-              className={`${inputCls} h-24`}
-              value={eventForm.highlightsText}
-              onChange={(e) => set("highlightsText", e.target.value)}
-              placeholder={"Two full 45-minute acts\nFull stage and light production"}
-            />
-          </EditorPanel>
-
-          <button type="submit" disabled={saving} className={`${btnPrimary} w-full py-3.5 text-sm`}>
-            {saving ? "Saving…" : eventId ? "Save changes" : "Create event"}
-          </button>
-        </div>
+        {step !== "publish" && (
+          <div className="flex items-center justify-between gap-3 border-t border-[#e4e4e4] pt-5">
+            {step === "page" ? <span /> : (
+              <button type="button" className={btnOutline} onClick={() => setStep(STEPS[STEPS.findIndex((s) => s.id === step) - 1].id)}>Back</button>
+            )}
+            <button type="button" disabled={saving} onClick={() => void save(STEPS[STEPS.findIndex((s) => s.id === step) + 1].id)} className={`${btnPrimary} py-3.5 px-8 text-sm`}>
+              {saving ? "Saving…" : "Save and continue"}
+            </button>
+          </div>
+        )}
       </form>
     </div>
   );

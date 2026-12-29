@@ -20,6 +20,8 @@ import {SHARE_BOT_UA, renderEventSharePage} from './api/_lib/eventShare';
 import availabilityRoute from './api/_routes/availability';
 import promoCheckRoute from './api/_routes/promo-check';
 import adminPromosRoute from './api/_routes/admin-promos';
+import adminSeatingRoute from './api/_routes/admin-seating';
+import seatsRoute from './api/_routes/seats';
 import organizerToolsRoute from './api/_routes/organizer-tools';
 import myTicketRoute from './api/_routes/my-ticket';
 import freeOrderRoute from './api/_routes/free-order';
@@ -78,6 +80,8 @@ const devApi = (secrets: { stripeSecretKey: string; mail: MailConfig | null; env
     server.middlewares.use('/api/availability', vercelRoute(availabilityRoute));
     server.middlewares.use('/api/promo-check', vercelRoute(promoCheckRoute));
     server.middlewares.use('/api/admin-promos', vercelRoute(adminPromosRoute));
+    server.middlewares.use('/api/admin-seating', vercelRoute(adminSeatingRoute));
+    server.middlewares.use('/api/seats', vercelRoute(seatsRoute));
     server.middlewares.use('/api/organizer-tools', vercelRoute(organizerToolsRoute));
     server.middlewares.use('/api/my-ticket', vercelRoute(myTicketRoute));
     server.middlewares.use('/api/free-order', vercelRoute(freeOrderRoute));

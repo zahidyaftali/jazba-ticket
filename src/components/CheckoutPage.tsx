@@ -22,6 +22,7 @@ import { checkPromoCode } from '../services/organizerToolsService';
 import { MIN_CHARGE_MINOR, USD_RATES } from '../../api/_lib/currencyRates';
 import { consentWording } from '../../api/_lib/consent';
 import { refForEvent } from '../tracking';
+import { useSeatHold } from './seating/useSeatHold';
 
 interface CheckoutPageProps {
   event: EventItem;
@@ -29,6 +30,9 @@ interface CheckoutPageProps {
   initialTier?: TicketTier;
   /** A code applied on the event page; used only if it still works. */
   initialPromo?: string;
+  /** Seats chosen on the event page, for an event with a seating plan. */
+  seats?: string[];
+  onChangeSeats?: () => void;
   onBack: () => void;
 }
 
@@ -60,8 +64,15 @@ export default function CheckoutPage({
   initialQuantity = 1,
   initialTier = 'general',
   initialPromo = '',
+  seats,
+  onChangeSeats,
   onBack,
 }: CheckoutPageProps) {
+  // The chosen seats are kept for this buyer from the moment the checkout
+  // opens, until the time shown runs out.
+  const seated = !!event.seating;
+  const seatHold = useSeatHold(event.id, seated, initialTier, initialQuantity, seats || []);
+  const orderSeats = seated ? seatHold.seats || seats || [] : undefined;
   const [redirecting, setRedirecting] = useState(false);
   const [payError, setPayError] = useState('');
   const [ticketCount, setTicketCount] = useState(initialQuantity);
@@ -84,7 +95,7 @@ export default function CheckoutPage({
   const [preparingShot, setPreparingShot] = useState(false);
   const [epSubmitting, setEpSubmitting] = useState(false);
   const [epError, setEpError] = useState('');
-  const [epResult, setEpResult] = useState<{ orderRef: string; amountPkr: number } | null>(null);
+  const [epResult, setEpResult] = useState<{ orderRef: string; amountPkr: number; seat?: string; seatProblem?: boolean } | null>(null);
   const [copied, setCopied] = useState<'amount' | 'account' | ''>('');
 
   // Terms (required) and optional updates from the organiser — unticked
@@ -117,13 +128,15 @@ export default function CheckoutPage({
   const currentState = currentTier ? tierState(currentTier, avail) : null;
   const maxQty = Math.max(1, Math.min(10, currentState?.left ?? 10));
   useEffect(() => {
+    // Seats already chosen: their number and package don't change here.
+    if (seated) return;
     if (ticketCount > maxQty) setTicketCount(maxQty);
     // A type that sold out or closed while the page was open: pick another.
     if (currentTier && currentState && !currentState.open) {
       const next = availableTiers.find((t) => tierState(t, avail).open);
       if (next && next.tier !== ticketTier) setTicketTier(next.tier);
     }
-  }, [maxQty, ticketCount, currentTier, currentState, avail, availableTiers, ticketTier]);
+  }, [seated, maxQty, ticketCount, currentTier, currentState, avail, availableTiers, ticketTier]);
 
   // Region is resolved from the visitor's IP — the checkout adapts automatically.
   const [paymentRegion, setPaymentRegion] = useState<Region>('US');
@@ -180,6 +193,9 @@ export default function CheckoutPage({
   // Same rounding as the payment server (toChargeAmount): what a card would be charged.
   const chargeMinor = currency === 'PKR' ? Math.round(totals.total * USD_RATES.PKR) * 100 : Math.round(totals.total * USD_RATES[currency] * 100);
   const isFree = discount.usesCode && totals.total === 0;
+  // Someone who has already sent an Easypaisa transfer can always submit it:
+  // if their seats went meanwhile, the team agrees others with them.
+  const seatsReady = !seated || seatHold.state === 'ok' || (paymentMethod === 'easypaisa' && !isFree && !!screenshot && seatHold.state !== 'loading');
   const belowMinimum = !isFree && chargeMinor > 0 && chargeMinor < MIN_CHARGE_MINOR[currency];
   const minimumLabel =
     currency === 'PKR'
@@ -233,6 +249,10 @@ export default function CheckoutPage({
       el?.focus();
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
+    if (!seatsReady) {
+      focus('checkout-seats');
+      return false;
+    }
     if (!fullName.trim() || !emailAddress.trim()) {
       focus('checkout-name-input');
       return false;
@@ -275,6 +295,7 @@ export default function CheckoutPage({
           eventId: event.id,
           tier: ticketTier,
           quantity: ticketCount,
+          seats: orderSeats,
           promoCode: appliedPromo,
           idToken,
           fullName: fullName.trim(),
@@ -319,6 +340,7 @@ export default function CheckoutPage({
           eventId: event.id,
           tier: ticketTier,
           quantity: ticketCount,
+          seats: orderSeats,
           promoCode: appliedPromo,
           currency,
           idToken,
@@ -401,6 +423,7 @@ export default function CheckoutPage({
         eventId: event.id,
         tier: ticketTier,
         quantity: ticketCount,
+        seats: orderSeats,
         promoCode: appliedPromo,
         idToken,
         fullName,
@@ -441,6 +464,7 @@ export default function CheckoutPage({
               ['Reference', epResult.orderRef],
               ['Event', event.title],
               ['Tickets', `${ticketCount} × ${selectedTierName}`],
+              ...(epResult.seat ? [['Seats', epResult.seat]] : []),
               ['Amount sent', `Rs ${epResult.amountPkr.toLocaleString()}`],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4 px-5 py-3.5 text-sm">
@@ -449,6 +473,9 @@ export default function CheckoutPage({
               </div>
             ))}
           </div>
+          {epResult.seatProblem && (
+            <p className="text-sm font-bold text-[#be6464] mt-4">Your seats were taken while you were paying. We have your payment and will contact you to agree other seats.</p>
+          )}
           <p className="text-xs text-[#8a8a8a] mt-4">Keep your reference handy — quote it if you contact us about this order.</p>
 
           <button
@@ -484,6 +511,7 @@ export default function CheckoutPage({
               ['Order', freeResult.orderId],
               ['Event', event.title],
               ['Tickets', `${ticketCount} × ${selectedTierName}`],
+              ...(seatHold.label ? [['Seats', seatHold.label]] : []),
               ['Paid', 'Free'],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4 px-5 py-3.5 text-sm">
@@ -1008,9 +1036,10 @@ export default function CheckoutPage({
               {/* Tier rows */}
               <div className="p-6 border-b border-[#f2f2f2]">
                 <span className={`${overline} text-[#666] block mb-1`}>Ticket type</span>
-                {availableTiers.map((option) => {
+                {availableTiers.filter((t) => !seated || t.tier === ticketTier).map((option) => {
                   const { tier, name, price, groupSize } = option;
-                  const st = tierState(option, avail);
+                  // This buyer's own seats can be the last ones.
+                  const st = seated ? { ended: false, soldOut: false, left: null, open: true } : tierState(option, avail);
                   const label = st.ended ? 'Sales ended' : st.soldOut ? 'Sold out' : st.left !== null && st.left <= 10 ? `Only ${st.left} left` : '';
                   return (
                   <button
@@ -1043,7 +1072,32 @@ export default function CheckoutPage({
                 })}
               </div>
 
-              {/* Quantity */}
+              {/* Seats, or the number of tickets */}
+              {seated ? (
+              <div className="p-6 border-b border-[#f2f2f2] outline-none" id="checkout-seats" tabIndex={-1}>
+                <div className="flex items-start justify-between gap-4 text-sm">
+                  <div className="min-w-0">
+                    <span className="font-bold block">{ticketCount} {ticketCount === 1 ? 'ticket' : 'tickets'}</span>
+                    {seatHold.label && <span className="block mt-0.5">{seatHold.label}</span>}
+                  </div>
+                  <button type="button" onClick={onChangeSeats || onBack} className="underline underline-offset-2 text-[#666] hover:text-black shrink-0 cursor-pointer">Change</button>
+                </div>
+                {seatHold.state === 'loading' && <p className="text-sm text-[#666] mt-3 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Keeping your seats…</p>}
+                {seatHold.state === 'ok' && seatHold.timeLeft && <p className="text-sm text-[#666] mt-3">Kept for you for <span className="font-bold text-black tabular-nums">{seatHold.timeLeft}</span></p>}
+                {seatHold.state === 'expired' && (
+                  <div className="mt-3 text-sm">
+                    <p className="font-bold text-[#be6464]">Your time ran out, so these seats may go to someone else.</p>
+                    <button type="button" onClick={seatHold.retry} className="mt-3 bg-black text-white px-5 py-3 font-bold cursor-pointer hover:bg-neutral-800">Keep these seats</button>
+                  </div>
+                )}
+                {seatHold.state === 'failed' && (
+                  <div className="mt-3 text-sm">
+                    <p className="font-bold text-[#be6464]">{seatHold.error}</p>
+                    <button type="button" onClick={onChangeSeats || onBack} className="mt-3 bg-black text-white px-5 py-3 font-bold cursor-pointer hover:bg-neutral-800">Choose seats</button>
+                  </div>
+                )}
+              </div>
+              ) : (
               <div className="p-6 border-b border-[#f2f2f2] flex items-center justify-between">
                 <div>
                   <span className="font-bold text-sm block">Tickets</span>
@@ -1067,6 +1121,7 @@ export default function CheckoutPage({
                   </button>
                 </div>
               </div>
+              )}
 
               {/* Promo */}
               <div className="p-6 border-b border-[#f2f2f2]">
@@ -1128,7 +1183,7 @@ export default function CheckoutPage({
                 <button
                   type="button"
                   onClick={isFree ? handleFreeOrder : paymentMethod === 'card' ? handleStartStripeCheckout : handleSubmitEasypaisa}
-                  disabled={freeSubmitting || epSubmitting || preparingShot}
+                  disabled={freeSubmitting || epSubmitting || preparingShot || !seatsReady}
                   className="jz-cta w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors disabled:opacity-60 disabled:cursor-wait flex items-center justify-center gap-2"
                 >
                   {isFree ? <Check className="w-4 h-4 jz-cta-icon" /> : <Lock className="w-4 h-4 jz-cta-icon" />}

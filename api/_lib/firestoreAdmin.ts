@@ -164,7 +164,8 @@ export async function commitWrites(
       console.error('Firestore commit failed:', res.status, status, data?.error?.message);
       if (status === 'ALREADY_EXISTS') throw new HttpError('exists', 409);
       // A precondition (ifUpdateTime) failed: someone changed it meanwhile.
-      if (status === 'FAILED_PRECONDITION') throw new HttpError('changed', 409);
+      // ABORTED: another write to the same document was going on.
+      if (status === 'FAILED_PRECONDITION' || status === 'ABORTED') throw new HttpError('changed', 409);
       throw new HttpError('Could not save to the database.', 502);
     }
   }

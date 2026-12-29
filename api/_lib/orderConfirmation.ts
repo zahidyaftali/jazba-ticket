@@ -7,6 +7,8 @@ import { WP_EVENT_PREFIX, fetchWordPressEvent } from './wordpressEvents.js';
 import { saveCardOrder } from './orderRecords.js';
 import { afterNewCardOrder } from './saleNotices.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
+import { getDocument } from './firestoreAdmin.js';
+import { confirmSeats } from './seating.js';
 
 // Runs when a card buyer lands back on /checkout/success, and when Stripe
 // notifies us of a completed checkout (api/stripe-webhook.ts). Once Stripe
@@ -37,6 +39,30 @@ export async function confirmCheckoutSession(
 ): Promise<ConfirmedOrder> {
   const { stripe, session, order } = await retrieveCheckoutSession(secretKey, sessionId);
   if (!order.paid) return { ...order, ticketEmailedTo: '', bookingSaved: false };
+
+  // Seats go from held to sold before the order is saved. A paid order is
+  // always saved, even if its seats can't be confirmed: the team is told.
+  if (order.seatIds.length) {
+    try {
+      const saved = await getDocument(serviceAccount, `bookings/${order.orderId}`);
+      if (!saved) {
+        const { lost, ...assigned } = await confirmSeats(serviceAccount, order.eventId, {
+          id: order.orderId, uid: order.buyerUid, tier: order.tier, quantity: Math.max(1, Math.min(10, order.quantity)), seats: order.seatIds,
+        });
+        order.assigned = assigned;
+        order.seat = assigned.label;
+        if (lost) order.seatProblem = lost;
+      } else {
+        order.seat = String(saved.seat || order.seat);
+        order.seatProblem = String(saved.seatProblem || '') || undefined;
+      }
+    } catch (err: any) {
+      console.error(`Order ${order.orderId}: seats not confirmed:`, err?.message || err);
+      // Kept on the order by id, so they're marked as sold later on.
+      order.assigned = { seats: order.seatIds.map((id) => ({ id, label: '' })), label: order.seat, passLabels: [] };
+    }
+    if (order.seatProblem) console.error(`Order ${order.orderId}: SEATS TAKEN: ${order.seatProblem}`);
+  }
 
   let bookingSaved = false;
   try {
@@ -174,6 +200,8 @@ export async function deliverOrderEmails(
         row('Venue', ticket.venue),
         row('Package', ticket.tierName),
         row('No. of tickets', String(order.quantity)),
+        row('Seats', order.seat),
+        row('SEAT PROBLEM', order.seatProblem ? `${order.seatProblem} had already gone to another order when this payment arrived. Please give this buyer other seats.` : ''),
         row('Promo code', session.metadata?.promo || ''),
         row('Sale', session.metadata?.sale ? `${session.metadata.sale} off` : ''),
         row('Paid by card', amount),
@@ -192,7 +220,7 @@ export async function deliverOrderEmails(
         </div>`;
       await sendEmail(mail, {
         to: NOTIFY_TO,
-        subject: `New card order ${order.orderId} — ${amount} — ${ticket.eventTitle} — ${order.buyerName || recipients || 'buyer'}`,
+        subject: `${order.seatProblem ? 'SEAT PROBLEM — ' : ''}New card order ${order.orderId} — ${amount} — ${ticket.eventTitle} — ${order.buyerName || recipients || 'buyer'}`,
         html,
         replyTo: to || undefined,
         attachments: [pdf],

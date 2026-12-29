@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Printer, ShieldCheck, AlertCircle } from 'lucide-react';
-import { EventItem, tierDisplayName } from '../types';
+import { EventItem, seatText, tierDisplayName } from '../types';
 import { auth } from '../firebase';
 import { createBooking } from '../services/backendService';
 import TicketPrintSheet, { QrCode, printWhenReady } from './TicketPrintSheet';
@@ -229,7 +229,7 @@ export default function CheckoutSuccessPage({ sessionId, events, onGoToDashboard
                 <div>
                   <span className={`${overline} text-white/50`}>{session.seat ? 'Seats' : 'Admits'}</span>
                   <span className="block font-bold text-sm mt-1.5">
-                    {session.seat ? `Row ${session.seat} · ${session.quantity}×` : `${session.quantity}× · Standing`}
+                    {session.seat ? `${seatText(session.seat)} · ${session.quantity}×` : `${session.quantity}× · Standing`}
                   </span>
                 </div>
               </div>

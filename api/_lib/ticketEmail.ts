@@ -95,7 +95,7 @@ export function parseTicket(body: TicketEmailBody, requireTo: boolean): TicketFi
     tierName: str(body.tierName, 80) || 'General admission',
     quantity: Math.min(500, Math.max(1, Math.floor(Number(body.quantity) || 1))),
     orderId,
-    seat: str(body.seat, 40),
+    seat: str(body.seat, 160),
     code: str(body.code, 60) || orderId,
     amount: str(body.amount, 40),
     message: str(body.message, 1500),
@@ -288,10 +288,12 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   };
   const row = (cells: [string, string, string?][]) => {
     const ends = cells.map(([label, value, sub], i) =>
-      cells.length === 1 ? cell(label, value, colX[0], CW - 32, top, 2, sub) : cell(label, value, colX[i], colW, top, 2, sub),
+      cells.length === 1 ? cell(label, value, colX[0], CW - 32, top, label === 'Seats' ? 3 : 2, sub) : cell(label, value, colX[i], colW, top, 2, sub),
     );
     top = Math.max(...ends) + 22;
   };
+  // A big order's seats take the whole width, so none are cut off.
+  const longSeats = t.seat.length > 48;
   row([
     ['Date', t.date || 'TBA'],
     ['Time', t.time || 'TBA'],
@@ -299,12 +301,14 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   row([['Venue', t.venue || 'TBA']]);
   row([
     ['Ticket holder', t.holderName, t.to],
-    ['Admits', `${t.quantity} × ${t.tierName}`],
+    ['Admits', `${t.quantity} × ${t.tierName}`, ...(longSeats && t.amount ? [t.amount] : [])] as [string, string, string?],
   ]);
-  row([
-    [t.seat ? 'Seat / row' : 'Order', t.seat || t.orderId],
-    [t.amount ? 'Paid' : 'Issued by', t.amount || 'Jazba Tickets'],
-  ]);
+  if (longSeats) row([['Seats', t.seat]]);
+  else
+    row([
+      [t.seat ? 'Seat / row' : 'Order', t.seat || t.orderId],
+      [t.amount ? 'Paid' : 'Issued by', t.amount || 'Jazba Tickets'],
+    ]);
 
   // ── Perforation with notches ──
   const perfY = top - 4;
@@ -323,7 +327,7 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   st += 12;
 
   const space = CB - 52 - st; // room left for the QR above the footer
-  const qrSize = Math.max(110, Math.min(176, space - 34));
+  const qrSize = Math.max(110, Math.min(176, space - (longSeats ? 48 : 34)));
   const qr = qrPath(t.orderId);
   const unit = qrSize / (qr.n + 6); // 3-module quiet zone each side
   const qrX = (W - qrSize) / 2;

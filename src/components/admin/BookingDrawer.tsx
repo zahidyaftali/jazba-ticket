@@ -3,6 +3,7 @@ import { Mail, Printer, Send, Loader2, Phone, UserRound, ExternalLink, FileDown,
 import { Booking, deleteBooking, setPassPeopleIn, updateBookingDetails, updateBookingStatus, updateTicketStatus } from "../../services/backendService";
 import { sendTicketEmail, downloadTicketPdf, TicketEmailPayload } from "../../services/ticketEmailService";
 import { eventPath, isSeatedTier, ticketSeat } from "../../types";
+import { syncOrderSeats } from "../../services/seatingService";
 import { useAdmin } from "./AdminContext";
 import RefundPanel from "./RefundPanel";
 import {
@@ -145,6 +146,7 @@ export default function BookingDrawer() {
   const changeBooking = async (update: { paymentStatus?: any; bookingStatus?: any }) => {
     try {
       await updateBookingStatus(b.id!, update);
+      if (b.seats?.length && update.bookingStatus) await syncOrderSeats(b.eventId, b.id!);
       notify("Order updated.");
       reload();
     } catch {
@@ -196,6 +198,7 @@ export default function BookingDrawer() {
     setDeleting(true);
     try {
       await deleteBooking(b.id!);
+      if (b.seats?.length) await syncOrderSeats(b.eventId, b.id!);
       closeBooking();
       notify(`Order ${orderId} deleted.`);
       reload();
@@ -322,7 +325,7 @@ export default function BookingDrawer() {
           {paymentMethodLabel(b.paymentMethod)}
           {b.paymentRegion && <span className="block text-[11px] text-[#8a8a8a] font-medium">{b.paymentRegion} region</span>}
         </Detail>
-        <Detail label="Seat / row">{ticketSeat(b) || (isSeatedTier(b.tier || b.ticketType) ? "—" : "Standing")}</Detail>
+        <Detail label="Seat / row">{ticketSeat(b) || (isSeatedTier(b.tier || b.ticketType) ? "—" : "Standing")}{b.seatProblem && <span className="block text-[#7a2f2f]">{b.seatProblem} had already gone to another order. Give this buyer other seats.</span>}</Detail>
         <Detail label="Ordered">{fmtDateTime(b.createdAt)}</Detail>
         <Detail label="Ticket code">
           <span className="tracking-[0.15em]">{orderId}</span>

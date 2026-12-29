@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType, accountEmail } from '../firebase';
 import { EventItem } from '../types';
+import { assignSeats, syncOrderSeats } from './seatingService';
 
 export interface UserProfile {
   uid: string;
@@ -108,6 +109,10 @@ export interface Booking {
   tier?: string;
   tierName?: string;
   seat?: string;
+  /** Places on the event's seating plan (api/_lib/seating.ts). */
+  seats?: { id: string; label: string }[];
+  /** Seats that had gone to another order when this one was paid. */
+  seatProblem?: string;
   barCode?: string;
   pricePaid?: number;
   bookingDate?: string;
@@ -173,6 +178,8 @@ export interface TicketPass {
   userId: string;
   eventId: string;
   qrCode: string;
+  /** This pass's own place on the seating plan. */
+  seat?: string;
   status: 'active' | 'cancelled' | 'scanned';
   /** When the pass was checked in at the door. */
   scannedAt?: string;
@@ -705,6 +712,9 @@ export async function updateBookingDetails(id: string, update: Partial<Booking>)
   }
 }
 
+/** An error whose message is written for the person at the screen. */
+export class SeatError extends Error {}
+
 export interface ManualTicketInput {
   eventId: string;
   eventTitle: string;
@@ -722,6 +732,9 @@ export interface ManualTicketInput {
   paymentMethod: string;
   paymentStatus: Booking['paymentStatus'];
   seat: string;
+  /** For an event with a seating plan: the seats to give, the Easypaisa
+   *  reference they were kept for, or neither for the best free ones. */
+  onPlan?: { seats?: string[]; ref?: string };
   clientName: string;
   clientEmail: string;
   clientPhone: string;
@@ -749,6 +762,12 @@ export async function issueManualTicket(input: ManualTicketInput): Promise<Booki
   }
   const barCode = orderId;
   const now = new Date();
+  // Seats first: when they can't be had, nothing is issued.
+  const assigned = input.onPlan
+    ? await assignSeats(input.eventId, { orderId, tier: input.tier, quantity: input.quantity, name: input.clientName, ...input.onPlan }).catch((err) => {
+        throw new SeatError(err?.message || 'Those seats couldn’t be taken.');
+      })
+    : null;
   const booking: Booking = {
     id: orderId,
     bookingNumber: orderId,
@@ -773,7 +792,8 @@ export async function issueManualTicket(input: ManualTicketInput): Promise<Booki
     paymentMethod: input.paymentMethod,
     qrCode: barCode,
     barCode,
-    seat: input.seat,
+    seat: assigned?.label || input.seat,
+    ...(assigned ? { seats: assigned.seats } : {}),
     createdAt: now.toISOString(),
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     billingName: input.clientName,
@@ -789,6 +809,7 @@ export async function issueManualTicket(input: ManualTicketInput): Promise<Booki
   try {
     await setDoc(doc(db, 'bookings', orderId), booking);
   } catch (error) {
+    if (assigned) await syncOrderSeats(input.eventId, orderId);
     handleFirestoreError(error, OperationType.CREATE, path);
     throw error;
   }
@@ -801,6 +822,7 @@ export async function issueManualTicket(input: ManualTicketInput): Promise<Booki
       eventId: input.eventId,
       qrCode: `TICKET-${orderId}-${i + 1}-${Math.floor(100000 + Math.random() * 900000)}`,
       status: 'active',
+      ...(assigned ? { seat: assigned.passLabels[i] || '' } : {}),
     });
   }
 
@@ -930,6 +952,8 @@ function normalizeEvent(raw: any): EventItem & Record<string, any> {
   return {
     ...raw,
     status,
+    // As stored: a past event is still 'published' there, which is what keeps its page public.
+    savedStatus: raw.status,
     location,
     time,
     image: raw.image || raw.bannerImage || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=800&auto=crop',

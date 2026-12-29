@@ -10,6 +10,7 @@ import {
 } from './firestoreAdmin.js';
 import { createOrganizerPromo, deleteOrganizerPromo, setOrganizerPromoActive, updateOrganizerPromo } from './organizerPromos.js';
 import { eventAvailability, eventTiers } from './availability.js';
+import { releaseSeats, syncOrderSeats, takeSeats, type SeatAssignment } from './seating.js';
 import { newOrderId } from './orderId.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
@@ -172,6 +173,10 @@ export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, o
   const now = new Date();
   let orderId = newOrderId('JZ');
   for (let i = 0; i < 4 && (await getDocument(sa, `bookings/${orderId}`)); i++) orderId = newOrderId('JZ');
+  const options: any[] = Array.isArray(ev.ticketOptions) ? ev.ticketOptions : [];
+  const assigned: SeatAssignment | null = ev.seating === true
+    ? await takeSeats(sa, ev.id, { id: orderId, status: 'sold', tier, quantity, groupSize: Number(options.find((o) => o?.id === tier)?.groupSize) || 1, name })
+    : null;
   const booking: DocData = {
     id: orderId,
     bookingNumber: orderId,
@@ -196,7 +201,8 @@ export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, o
     paymentMethod: 'complimentary',
     qrCode: orderId,
     barCode: orderId,
-    seat: '',
+    seat: assigned?.label || '',
+    ...(assigned ? { seats: assigned.seats } : {}),
     createdAt: now.toISOString(),
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     billingName: name,
@@ -209,10 +215,16 @@ export async function issueTicket(sa: ServiceAccount, mail: MailConfig | null, o
   };
   const passes = Array.from({ length: quantity }, (_, i) => {
     const ticketNumber = `${orderId}-T${i + 1}`;
-    return { path: `tickets/${ticketNumber}`, data: { id: ticketNumber, ticketNumber, bookingId: orderId, userId: '', eventId: ev.id, qrCode: ticketNumber, status: 'active' } };
+    return { path: `tickets/${ticketNumber}`, data: { id: ticketNumber, ticketNumber, bookingId: orderId, userId: '', eventId: ev.id, qrCode: ticketNumber, status: 'active', ...(assigned ? { seat: assigned.passLabels[i] } : {}) } };
   });
-  const result = await createDocuments(sa, [{ path: `bookings/${orderId}`, data: booking }, ...passes]);
-  if (result === 'exists') throw new HttpError('Please try again.', 409);
+  const result = await createDocuments(sa, [{ path: `bookings/${orderId}`, data: booking }, ...passes]).catch(async (err) => {
+    if (assigned) await releaseSeats(sa, ev.id, orderId).catch(() => undefined);
+    throw err;
+  });
+  if (result === 'exists') {
+    if (assigned) await releaseSeats(sa, ev.id, orderId).catch(() => undefined);
+    throw new HttpError('Please try again.', 409);
+  }
 
   let emailed = false;
   if (body.send && email && mail) {
@@ -258,6 +270,7 @@ export async function cancelIssuedTicket(sa: ServiceAccount, organizerId: string
   if (passes.some((p) => p.status === 'scanned' || (Number(p.peopleIn) || 0) > 0)) throw new HttpError('Someone has already been checked in on this ticket.', 409);
   await patchDocument(sa, `bookings/${booking.id}`, { bookingStatus: 'cancelled', cancelledAt: new Date().toISOString() });
   await Promise.all(passes.map((p) => patchDocument(sa, `tickets/${p.id}`, { status: 'cancelled' }).catch(() => undefined)));
+  if (booking.seats) await syncOrderSeats(sa, booking.eventId, booking.id);
   return { cancelled: true };
 }
 

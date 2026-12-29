@@ -45,6 +45,8 @@ export async function saveCardOrder(
     tierName: order.tierName,
     quantity,
     seat: order.seat,
+    ...(order.assigned ? { seats: order.assigned.seats } : {}),
+    ...(order.seatProblem ? { seatProblem: order.seatProblem } : {}),
     amount: order.amountUsd,
     pricePaid: order.amountUsd,
     currency: (session.currency || 'usd').toUpperCase(),
@@ -72,7 +74,7 @@ export async function saveCardOrder(
     const ticketNumber = `${id}-T${i + 1}`;
     return {
       path: `tickets/${ticketNumber}`,
-      data: { id: ticketNumber, ticketNumber, bookingId: id, userId: order.buyerUid, eventId: order.eventId, qrCode: ticketNumber, status: 'active' },
+      data: { id: ticketNumber, ticketNumber, bookingId: id, userId: order.buyerUid, eventId: order.eventId, qrCode: ticketNumber, status: 'active', ...(order.assigned ? { seat: order.assigned.passLabels[i] || '' } : {}) },
     };
   });
 

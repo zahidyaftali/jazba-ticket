@@ -10,6 +10,7 @@
 // whether it was a goodwill gesture or a cancellation less the admin fee —
 // and info@ is told so they can decide.
 import Stripe from 'stripe';
+import { syncOrderSeats } from './seating.js';
 import { HttpError } from './adminAuth.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { commitWrites, getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
@@ -113,6 +114,8 @@ async function cancelOrderRecords(
     { patch: { path: `bookings/${booking.id}`, data: { ...fields, bookingStatus: 'cancelled' } } },
     ...passes.map((p) => ({ patch: { path: `tickets/${p.id}`, data: { status: 'cancelled', cancelledAt: fields.cancelledAt } } })),
   ]);
+  // Its seats go back on sale.
+  if (booking.seats) await syncOrderSeats(sa, String(booking.eventId || ''), booking.id);
   return passes.length;
 }
 

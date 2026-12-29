@@ -1,12 +1,16 @@
 import { sendEmail, escapeHtml, type MailConfig, EMAIL_RE } from './sendEmail.js';
 import {
   PaymentError,
+  expireStripeSession,
   priceOrder,
+  seatIds,
+  seatingAccount,
   toChargeAmount,
   verifyFirebaseUser,
 } from './stripePayment.js';
 import { readConsent } from './consent.js';
 import { cleanRef } from './refCode.js';
+import { PENDING_DAYS, closeOldCheckouts, releaseSeats, takeSeats } from './seating.js';
 
 // Manual Easypaisa payments. The buyer sends the order total to our
 // Easypaisa account, then submits the receipt screenshot from the checkout.
@@ -39,6 +43,8 @@ export interface EasypaisaOrderBody {
   marketing?: unknown;
   /** The tracking link the buyer came through (?ref=…). */
   ref?: unknown;
+  /** Seat ids, for an event with a seating layout. */
+  seats?: unknown;
 }
 
 function str(v: unknown, max: number): string {
@@ -53,7 +59,7 @@ function row(label: string, value: string): string {
 export async function submitEasypaisaOrder(
   mail: MailConfig,
   body: EasypaisaOrderBody,
-): Promise<{ orderRef: string; amountPkr: number }> {
+): Promise<{ orderRef: string; amountPkr: number; seat: string; seatProblem: boolean }> {
   const eventId = str(body.eventId, 128);
   const tier = str(body.tier, 64);
   const quantity = Number(body.quantity);
@@ -99,11 +105,33 @@ export async function submitEasypaisaOrder(
 
   const orderRef = `EP-${Math.floor(100000 + Math.random() * 900000)}`;
 
+  // Seats are kept for this reference until the team has checked the
+  // transfer. The money has already been sent, so if they're gone the
+  // payment is still passed on, and the team agrees other seats.
+  let seat = '';
+  let seatProblem = '';
+  if (event.seating) {
+    const sa = seatingAccount();
+    const seats = seatIds(body.seats);
+    try {
+      const keep = await closeOldCheckouts(sa, eventId, user.uid, (id) => expireStripeSession(process.env.STRIPE_SECRET_KEY || '', id));
+      const assigned = await takeSeats(sa, eventId, {
+        id: orderRef, status: 'pending', tier, quantity, groupSize: selected.groupSize, seats,
+        uid: user.uid, name: fullName, minutes: PENDING_DAYS * 24 * 60, keep,
+      });
+      seat = assigned?.label || '';
+    } catch (err: any) {
+      console.error(`Easypaisa ${orderRef}: seats not kept:`, err?.message || err);
+      seatProblem = `NOT RESERVED — ${err?.message || 'the seats could not be kept'} Agree other seats with the buyer.`;
+    }
+  }
+
   const rows = [
     row('Reference', orderRef),
     row('Event', event.title),
     row('Ticket category', selected.name),
     row('No. of tickets', String(quantity)),
+    row('Seats', seat ? `${seat} (kept for ${PENDING_DAYS} days). Enter ${orderRef} on the Issue a ticket page to give the buyer these seats.` : seatProblem),
     row('Promo code', promoApplied ? promoCode : ''),
     row('Came through link', cleanRef(body.ref)),
     row('Sale', discount.sale ? `${Math.round(discount.sale * 100)}% off` : ''),
@@ -135,7 +163,11 @@ export async function submitEasypaisaOrder(
     html,
     replyTo: email,
     attachments: [{ filename: `${orderRef}-easypaisa-receipt.${SCREENSHOT_TYPES[shotType]}`, content: shotData }],
+  }).catch(async (err) => {
+    // The team never heard of it: don't keep the seats either.
+    if (seat) await releaseSeats(seatingAccount(), eventId, orderRef).catch(() => undefined);
+    throw err;
   });
 
-  return { orderRef, amountPkr };
+  return { orderRef, amountPkr, seat, seatProblem: !!seatProblem };
 }

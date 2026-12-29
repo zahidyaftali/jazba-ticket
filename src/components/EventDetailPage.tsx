@@ -26,6 +26,7 @@ import { AddToCalendar, DirectionsLink } from './AddToCalendar';
 import WaitlistForm from './WaitlistForm';
 import { salesEndLabel, tierState, useAvailability } from '../useAvailability';
 import { checkPromoCode } from '../services/organizerToolsService';
+import SeatPicker, { pickLabel, useSeatPlan } from './seating/SeatPicker';
 import { GlowField } from './Decor';
 import { categoryLabel } from '../data';
 
@@ -34,7 +35,7 @@ interface EventDetailPageProps {
   allEvents: EventItem[];
   onBack: () => void;
   /** promo: the code applied on this page ('' when none), kept at checkout. */
-  onBook: (event: EventItem, quantity: number, tier: TicketTier, promo: string) => void;
+  onBook: (event: EventItem, quantity: number, tier: TicketTier, promo: string, seats?: string[]) => void;
   onSelectRelatedEvent: (event: EventItem) => void;
   onRequireLogin: () => void;
   /** A draft or event in review, seen by its organiser or an admin: shown
@@ -62,7 +63,10 @@ export default function EventDetailPage({
 
   // Booking rail
   const [ticketTier, setTicketTier] = useState<TicketTier>('general');
-  const [quantity, setQuantity] = useState(1);
+  const [stepQuantity, setQuantity] = useState(1);
+  // Seats chosen on the seating plan ("a2.*" is a standing place).
+  const [seats, setSeats] = useState<string[]>([]);
+  const [pickingSeats, setPickingSeats] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(''); // '' when none
   const [promoError, setPromoError] = useState('');
@@ -90,6 +94,8 @@ export default function EventDetailPage({
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     setQuantity(1);
+    setSeats([]);
+    setPickingSeats(false);
     setTicketTier(defaultTier(getAvailableTiers(event)));
     setAppliedPromo('');
     setPromoCode('');
@@ -110,8 +116,13 @@ export default function EventDetailPage({
   const selectedState = selectedTier ? stateOf(selectedTier) : null;
   const maxQty = Math.max(1, Math.min(10, selectedState?.left ?? 10));
   useEffect(() => {
-    if (quantity > maxQty) setQuantity(maxQty);
-  }, [maxQty, quantity]);
+    if (stepQuantity > maxQty) setQuantity(maxQty);
+  }, [maxQty, stepQuantity]);
+  // With a seating plan, the seats chosen decide how many tickets. A package
+  // that isn't on the plan is sold by number as usual.
+  const plan = useSeatPlan(event.id, !!event.seating && !eventEnded, preview, pickingSeats);
+  const needsSeats = !!event.seating && (!plan.data || plan.tiers.has(selectedTier?.tier ?? ''));
+  const quantity = needsSeats ? Math.floor(seats.length / Math.max(1, selectedTier?.groupSize || 1)) : stepQuantity;
   // A code can be accepted yet give no discount on the chosen package; the
   // note then names the packages it does cover.
   // A running sale and a promo code don't add up: the bigger one applies.
@@ -856,7 +867,11 @@ export default function EventDetailPage({
                   return (
                   <button
                     key={tier}
-                    onClick={() => st.open && setTicketTier(tier)}
+                    onClick={() => {
+                      if (!st.open || tier === selectedTier?.tier) return;
+                      setTicketTier(tier);
+                      setSeats([]);
+                    }}
                     disabled={!st.open}
                     aria-disabled={!st.open}
                     className={`w-full flex items-center justify-between py-4 border-b border-[#f2f2f2] last:border-b-0 text-left group ${
@@ -889,7 +904,26 @@ export default function EventDetailPage({
                 })}
               </div>
 
-              {/* Quantity */}
+              {/* Seats, or the number of tickets */}
+              {needsSeats ? (
+              <div className="px-6 py-5 border-b border-[#f2f2f2]">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <span className="font-bold text-sm block">Seats</span>
+                    <span className="text-sm text-[#666] block mt-0.5" id="chosen-seats">
+                      {seats.length ? pickLabel(plan, seats) : plan.error && !plan.data ? plan.error : 'Choose your seats on the plan.'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPickingSeats(true)}
+                    className="shrink-0 border border-black px-4 h-10 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                  >
+                    {seats.length ? 'Change' : 'See the plan'}
+                  </button>
+                </div>
+              </div>
+              ) : (
               <div className="px-6 py-5 border-b border-[#f2f2f2] flex items-center justify-between">
                 <div>
                   <span className="font-bold text-sm block">Tickets</span>
@@ -912,6 +946,7 @@ export default function EventDetailPage({
                   </button>
                 </div>
               </div>
+              )}
 
               {/* Promo */}
               <form onSubmit={handleApplyPromo} className="px-6 py-5 border-b border-[#f2f2f2]">
@@ -972,11 +1007,15 @@ export default function EventDetailPage({
                   </button>
                 ) : (
                   <button
-                    onClick={() => selectedTier && onBook(event, quantity, selectedTier.tier, appliedPromo)}
+                    onClick={() => {
+                      if (!selectedTier) return;
+                      if (needsSeats && !quantity) setPickingSeats(true);
+                      else onBook(event, quantity, selectedTier.tier, appliedPromo, event.seating ? (needsSeats ? seats : []) : undefined);
+                    }}
                     className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2"
                     id="btn-confirm-reserve"
                   >
-                    <Ticket className="w-4 h-4 jz-cta-icon" /> Get tickets <ArrowRight className="w-4 h-4 jz-cta-arrow" />
+                    <Ticket className="w-4 h-4 jz-cta-icon" /> {needsSeats && !quantity ? 'Choose seats' : 'Get tickets'} <ArrowRight className="w-4 h-4 jz-cta-arrow" />
                   </button>
                 )}
 
@@ -1064,6 +1103,22 @@ export default function EventDetailPage({
             <Ticket className="w-4 h-4 jz-cta-icon" /> Get tickets
           </button>
         </div>
+      )}
+
+      {pickingSeats && (
+        <SeatPicker
+          plan={plan}
+          tiers={availableTiers}
+          tier={selectedTier?.tier ?? ''}
+          isOpen={(t) => stateOf(t).open}
+          picked={seats}
+          priceOf={(t) => formatPrecise(salePrice(event.id, t))}
+          onChange={(t, next) => {
+            setTicketTier(t);
+            setSeats(next);
+          }}
+          onClose={() => setPickingSeats(false)}
+        />
       )}
 
       {/* ── GALLERY ZOOM MODAL ────────────────────────────────── */}

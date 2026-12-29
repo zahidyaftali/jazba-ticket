@@ -22,7 +22,7 @@ import {
   Share2,
   Download,
 } from "lucide-react";
-import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, eventFromPrice } from "../types";
+import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, seatText, eventFromPrice } from "../types";
 import { TwoStepSettings, isTwoStepCancel, useTwoStepGate, useTwoStepShown } from "./TwoStep";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -1037,7 +1037,7 @@ export default function UserDashboardPage({
                                     </span>
                                     <span className="font-bold mt-1 block">
                                       {pass.seat
-                                        ? `Row ${pass.seat} · ${pass.quantity}×`
+                                        ? `${seatText(pass.seat)} · ${pass.quantity}×`
                                         : `${pass.quantity}× · Standing`}
                                     </span>
                                   </div>

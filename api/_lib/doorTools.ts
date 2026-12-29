@@ -11,6 +11,7 @@ import { HttpError, hasPermission, type Account } from './adminAuth.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { commitWrites, createDocuments, getDocument, getDocumentVersion, patchDocument, type DocData } from './firestoreAdmin.js';
 import { eventAvailability, eventTiers } from './availability.js';
+import { releaseSeats, takeSeats, type SeatAssignment } from './seating.js';
 import { USD_RATES } from './currencyRates.js';
 import { newOrderId } from './orderId.js';
 import { EMAIL_RE, type MailConfig } from './sendEmail.js';
@@ -239,6 +240,10 @@ export async function doorSale(sa: ServiceAccount, mail: MailConfig | null, acco
   let orderId = newOrderId('JZ');
   for (let i = 0; i < 4 && (await getDocument(sa, `bookings/${orderId}`)); i++) orderId = newOrderId('JZ');
   const amountText = moneyText(amountLocal, currency);
+  // With a seating layout, the best free seats together.
+  const assigned: SeatAssignment | null = ev.seating === true
+    ? await takeSeats(sa, ev.id, { id: orderId, status: 'sold', tier, quantity, groupSize: Number(opt?.groupSize) || 1, name })
+    : null;
   const booking: DocData = {
     id: orderId,
     bookingNumber: orderId,
@@ -269,7 +274,8 @@ export async function doorSale(sa: ServiceAccount, mail: MailConfig | null, acco
     soldBy: by,
     qrCode: orderId,
     barCode: orderId,
-    seat: '',
+    seat: assigned?.label || '',
+    ...(assigned ? { seats: assigned.seats } : {}),
     createdAt: at,
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     billingName: name || 'Door sale',
@@ -288,6 +294,7 @@ export async function doorSale(sa: ServiceAccount, mail: MailConfig | null, acco
         userId: '',
         eventId: ev.id,
         qrCode: ticketNumber,
+        ...(assigned ? { seat: assigned.passLabels[i] } : {}),
         people: perPass,
         ...(admitNow
           ? { status: 'scanned', peopleIn: perPass, scannedAt: at, scannedBy: by, checkIns: [{ at, by, people: perPass }] }
@@ -304,12 +311,20 @@ export async function doorSale(sa: ServiceAccount, mail: MailConfig | null, acco
     amountLocal,
     currency,
     amountText,
+    ...(assigned ? { seat: assigned.label } : {}),
     admitted: admitNow ? people : 0,
     emailed: false,
   };
   const keyDoc = keyPath ? [{ path: keyPath, data: { createdAt: at, by, eventId: ev.id, result: sale } }] : [];
-  const result = await createDocuments(sa, [{ path: `bookings/${orderId}`, data: booking }, ...passes, ...keyDoc]);
+  const giveBack = async () => {
+    if (assigned) await releaseSeats(sa, ev.id, orderId).catch(() => undefined);
+  };
+  const result = await createDocuments(sa, [{ path: `bookings/${orderId}`, data: booking }, ...passes, ...keyDoc]).catch(async (err) => {
+    await giveBack();
+    throw err;
+  });
   if (result === 'exists') {
+    await giveBack();
     // The same sale sent twice at once: the other request made it.
     const made = await earlier();
     if (made) return made;

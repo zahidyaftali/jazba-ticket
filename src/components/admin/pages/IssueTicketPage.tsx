@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Send, Loader2, CircleCheck, TriangleAlert, Printer, Eye, Plus, UserRound, Search, X, Mail, FileDown } from "lucide-react";
-import { issueManualTicket, Booking } from "../../../services/backendService";
+import { issueManualTicket, SeatError, Booking } from "../../../services/backendService";
 import { getAvailableTiers, defaultTier, DEFAULT_TIER_META } from "../../../types";
 import { useAdmin, Client, eventDateLabel, eventVenueLabel, AdminEvent } from "../AdminContext";
 import { useEmailTicket } from "../BookingDrawer";
+import IssueSeats, { type SeatChoice } from "../seating/IssueSeats";
 import {
   Avatar,
   Badge,
@@ -61,6 +62,9 @@ export default function IssueTicketPage() {
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paymentStatus, setPaymentStatus] = useState<"paid" | "pending">("paid");
   const [seat, setSeat] = useState("");
+  // On an event with a seating plan, seats come from the plan.
+  const [seatChoice, setSeatChoice] = useState<SeatChoice>({ mode: "best" });
+  const [packageOnPlan, setPackageOnPlan] = useState(true);
   const [client, setClient] = useState({ name: "", email: "", phone: "" });
   const [note, setNote] = useState("");
   const [emailIt, setEmailIt] = useState(true);
@@ -107,6 +111,13 @@ export default function IssueTicketPage() {
 
   const tier = tiers.find((t) => t.tier === tierChoice);
   const isComp = paymentMethod === "complimentary";
+  const seatedEvent = !!event?.seating && event.source === "site";
+  const usePlan = seatedEvent && tierChoice !== CUSTOM && packageOnPlan;
+  const groupSize = Math.max(1, Number((tier as any)?.groupSize) || 1);
+  // Seats chosen for another package or number no longer fit.
+  useEffect(() => {
+    setSeatChoice((c) => (c.mode === "pick" ? { mode: "pick", seats: [] } : c));
+  }, [eventId, tierChoice, quantity]);
 
   // Package / currency change → suggested price (still editable).
   useEffect(() => {
@@ -145,6 +156,7 @@ export default function IssueTicketPage() {
     if (!keepEvent) setEventId("");
     setQuantity(1);
     setSeat("");
+    setSeatChoice({ mode: "best" });
     setClient({ name: "", email: "", phone: "" });
     setNote("");
     setEmailMessage("");
@@ -165,6 +177,9 @@ export default function IssueTicketPage() {
     if (email && !EMAIL_RE.test(email)) return setError("The client's email address doesn't look right.");
     if (emailIt && !email) return setError("Add the client's email to send them the ticket — or untick “Email the ticket”.");
 
+    if (usePlan && seatChoice.mode === "pick" && seatChoice.seats.length !== quantity * groupSize) return setError(`Choose ${quantity * groupSize} seats on the plan.`);
+    if (usePlan && seatChoice.mode === "ref" && !seatChoice.ref.trim()) return setError("Enter the Easypaisa reference, e.g. EP-123456.");
+
     setSubmitting(true);
     try {
       const booking = await issueManualTicket({
@@ -182,7 +197,8 @@ export default function IssueTicketPage() {
         amountLocal: totalLocal,
         paymentMethod,
         paymentStatus,
-        seat: seat.trim(),
+        seat: usePlan ? "" : seat.trim(),
+        ...(usePlan ? { onPlan: seatChoice.mode === "pick" ? { seats: seatChoice.seats } : seatChoice.mode === "ref" ? { ref: seatChoice.ref.trim() } : {} } : {}),
         clientName: client.name.trim(),
         clientEmail: email,
         clientPhone: client.phone.trim(),
@@ -205,7 +221,7 @@ export default function IssueTicketPage() {
       window.scrollTo({ top: 0 });
     } catch (err) {
       console.error("Issue ticket failed:", err);
-      setError("The ticket could not be saved. Make sure you are signed in as an admin and try again.");
+      setError(err instanceof SeatError ? err.message : "The ticket could not be saved. Make sure you are signed in as an admin and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -392,7 +408,7 @@ export default function IssueTicketPage() {
                     placeholder={`e.g. ${DEFAULT_TIER_META.vip.name} guest list`}
                   />
                 </Field>
-              ) : (
+              ) : seatedEvent ? null : (
                 <Field label="Seat / row (optional)">
                   <input className={inputCls} value={seat} onChange={(e) => setSeat(e.target.value)} placeholder="e.g. Row F, seats 12–13" maxLength={40} />
                 </Field>
@@ -434,6 +450,19 @@ export default function IssueTicketPage() {
               <Field label="Seat / row (optional)">
                 <input className={inputCls} value={seat} onChange={(e) => setSeat(e.target.value)} placeholder="e.g. Row F, seats 12–13" maxLength={40} />
               </Field>
+            )}
+
+            {seatedEvent && tierChoice && tierChoice !== CUSTOM && (
+              <IssueSeats
+                eventId={eventId}
+                tier={tierChoice}
+                tierIds={tiers.map((t) => t.tier)}
+                count={quantity * groupSize}
+                groupSize={groupSize}
+                value={seatChoice}
+                onChange={setSeatChoice}
+                onApplies={setPackageOnPlan}
+              />
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

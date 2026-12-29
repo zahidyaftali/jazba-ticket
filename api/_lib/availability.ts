@@ -7,6 +7,7 @@
 import { serviceAccountFromEnv, type ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { packageSalesEnd } from './codeEvents.js';
+import { loadSeating, placesLeft, reconcile, reconcileSeats } from './seating.js';
 
 export interface TierAvailability {
   /** 0 = no limit of its own. */
@@ -84,12 +85,43 @@ export function buildAvailability(event: DocData, bookings: DocData[], now = Dat
   return { eventId: String(event.id || ''), capacity, sold: total, left: eventLeft, tiers, soldOut, checkedAt: new Date(now).toISOString() };
 }
 
-/** Availability straight from the database (service account). */
-export async function eventAvailability(sa: ServiceAccount | null, eventId: string, eventDoc?: DocData | null): Promise<EventAvailability | null> {
+/** A package on the seating layout also runs out with its places. */
+function limitToSeats(avail: EventAvailability, event: DocData, places: Record<string, number>): EventAvailability {
+  const options: any[] = Array.isArray(event.ticketOptions) ? event.ticketOptions : [];
+  for (const [id, t] of Object.entries(avail.tiers)) {
+    if (!(id in places)) continue;
+    const people = Math.max(1, Math.floor(Number(options.find((o) => o?.id === id)?.groupSize) || 1));
+    const free = Math.floor(places[id] / people);
+    t.left = t.left === null ? free : Math.min(t.left, free);
+  }
+  const list = Object.values(avail.tiers);
+  avail.soldOut = avail.soldOut || (list.length > 0 && list.every((t) => t.salesEnded || (t.left !== null && t.left <= 0)));
+  return avail;
+}
+
+/** Availability straight from the database (service account). With a seating
+ *  layout, places being bought right now count as taken; `seats: false`
+ *  leaves them out (a buyer's own held seats would count against them). */
+export async function eventAvailability(
+  sa: ServiceAccount | null,
+  eventId: string,
+  eventDoc?: DocData | null,
+  opts: { seats?: boolean } = {},
+): Promise<EventAvailability | null> {
   const event = eventDoc || (await getDocument(sa, `events/${eventId}`));
   if (!event) return null;
   const bookings = await queryDocuments(sa, 'bookings', [{ field: 'eventId', op: 'EQUAL', value: eventId }]);
-  return buildAvailability({ ...event, id: eventId }, bookings);
+  const avail = buildAvailability({ ...event, id: eventId }, bookings);
+  if (event.seating !== true || opts.seats === false) return avail;
+  const seating = await loadSeating(sa, eventId);
+  if (!seating) return avail;
+  // The orders are at hand: seats of cancelled ones go back on sale here.
+  const fixed = reconcile(seating.orders, bookings);
+  if (fixed) {
+    seating.orders = fixed;
+    await reconcileSeats(sa, eventId, bookings).catch((err: any) => console.error('Seats not reconciled:', err?.message || err));
+  }
+  return limitToSeats(avail, event, placesLeft(seating));
 }
 
 /** For the checkout: availability, or null when it can't be read. A wrong
@@ -99,7 +131,7 @@ export async function availabilityForCheckout(eventId: string): Promise<EventAva
   try {
     const sa = serviceAccountFromEnv(process.env);
     if (!sa && !process.env.FIRESTORE_EMULATOR_HOST) return null;
-    return await eventAvailability(sa, eventId);
+    return await eventAvailability(sa, eventId, null, { seats: false });
   } catch (err: any) {
     console.error('Availability check skipped:', err?.message || err);
     return null;

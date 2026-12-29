@@ -138,11 +138,16 @@ export function isSeatedTier(tier?: string): boolean {
 /** The seat to show on a ticket, or '' for a standing ticket. Online orders
  *  only keep a seat on VIP packages (older standing orders were given a
  *  random one by mistake); a seat typed in by an admin is always shown. */
-export function ticketSeat(b: { seat?: string; tier?: string; ticketType?: string; source?: string }): string {
+export function ticketSeat(b: { seat?: string; seats?: unknown[]; tier?: string; ticketType?: string; source?: string }): string {
   const seat = (b.seat || '').trim();
   if (!seat) return '';
-  return b.source === 'admin' || isSeatedTier(b.tier || b.ticketType) ? seat : '';
+  // Chosen on the event's seating plan: always real.
+  return b.source === 'admin' || !!b.seats?.length || isSeatedTier(b.tier || b.ticketType) ? seat : '';
 }
+
+/** A seat as shown on its own: "A-12" (the older style) needs "Row" in
+ *  front; one from a seating plan ("Silver · Row B 4–5") says it itself. */
+export const seatText = (seat: string): string => (/^[A-Z]-\d+$/.test(seat) ? `Row ${seat}` : seat);
 
 /** People one admission pass lets in: 4 on a "Group of 4" package, else 1.
  *  The event's package says so (its name, e.g. "Standard Group", often
@@ -583,6 +588,9 @@ export interface FAQItem {
 export interface EventItem {
   id: string;
   title: string;
+  /** Buyers choose their seats on a plan. Set by the server with the layout
+   *  (api/_lib/seating.ts); the plan itself comes from /api/seats. */
+  seating?: boolean;
   image: string;
   category: string;
   date: string; // e.g. "18 Feb"

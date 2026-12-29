@@ -455,7 +455,7 @@ async function buildView(
     event: { title, when: eventWhen(e, b), venue: eventVenue(e as any, b) },
     tier,
     perTicket,
-    seat: b ? ticketSeat(b) : '',
+    seat: (passes.length === 1 && passes[0].seat) || (b ? ticketSeat(b) : ''),
     payment: b ? paymentLabel(b) : '',
   };
 }

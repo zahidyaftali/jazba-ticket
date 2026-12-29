@@ -390,7 +390,7 @@ function EventDetailView({
       allEvents={listedEvents}
       preview={!!previewEvent}
       onBack={() => navigate('/events')}
-      onBook={(evt, quantity, tier, promo) => navigate('/checkout', { state: { event: evt, quantity, tier, promo } })}
+      onBook={(evt, quantity, tier, promo, seats) => navigate('/checkout', { state: { event: evt, quantity, tier, promo, seats } })}
       onSelectRelatedEvent={(evt) => navigate(eventPath(evt))}
       onRequireLogin={() => navigate('/login')}
     />
@@ -411,7 +411,7 @@ function CheckoutView({
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier; promo?: string } | null;
+  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier; promo?: string; seats?: string[] } | null;
 
   // Direct links from other sites carry no router state, only the URL:
   // /checkout?event=<slug or id>&qty=1&tier=general
@@ -437,6 +437,10 @@ function CheckoutView({
     return <Navigate to={eventPath(event)} replace />;
   }
 
+  // Seats are chosen on the event page first (an empty list: the package
+  // has no numbered places).
+  if (event.seating && !Array.isArray(state?.seats)) return <Navigate to={eventPath(event)} replace />;
+
   // Guest checkout is not allowed: wait for Firebase to resolve the session,
   // then send signed-out visitors to login and bring them straight back here.
   if (!authChecked) return <PageLoading />;
@@ -444,7 +448,7 @@ function CheckoutView({
     return (
       <Navigate
         to="/login"
-        state={{ redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity, tier, promo: state?.promo } }}
+        state={{ redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity, tier, promo: state?.promo, seats: state?.seats } }}
         replace
       />
     );
@@ -456,6 +460,8 @@ function CheckoutView({
       initialQuantity={quantity}
       initialTier={tier}
       initialPromo={state?.promo}
+      seats={state?.seats}
+      onChangeSeats={() => navigate(eventPath(event), { replace: true })}
       onBack={() => navigate(-1)}
     />
   );
