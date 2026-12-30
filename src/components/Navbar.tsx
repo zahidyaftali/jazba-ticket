@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Ticket, Menu, X, ChevronRight, LayoutDashboard, Settings, LogOut } from 'lucide-react';
 import { NewYearBar } from './NewYearOffer';
 import mainLogo from '../../assets/images/Main Logo.png';
@@ -28,9 +28,41 @@ const NAV_LINKS = [
   { id: 'for-organizers', label: 'Sell tickets' },
 ];
 
-export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onGoToDashboard, onLogout }: NavbarProps) {
+/** How the header looks: see-through at the top of the home page's dark hero,
+ *  dark glass while the hero scrolls under it, light glass everywhere else. */
+type Tone = 'clear' | 'dark' | 'light';
+
+function useHeaderTone(isHome: boolean): Tone {
+  const [tone, setTone] = useState<Tone>(isHome ? 'clear' : 'light');
+  useLayoutEffect(() => {
+    if (!isHome) {
+      setTone('light');
+      return;
+    }
+    const update = () => {
+      const hero = document.getElementById('hero-section');
+      const header = document.getElementById('main-navigation-header');
+      const overHero = !!hero && hero.getBoundingClientRect().bottom > (header?.getBoundingClientRect().bottom ?? 60);
+      setTone(!overHero ? 'light' : window.scrollY > 8 ? 'dark' : 'clear');
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [isHome]);
+  return tone;
+}
+
+export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onGoToDashboard, onLogout, isHome }: NavbarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const heroTone = useHeaderTone(isHome);
+  // The open phone menu is white, so the bar above it is too.
+  const tone: Tone = isOpen ? 'light' : heroTone;
+  const onDark = tone !== 'light';
   const profileRef = useRef<HTMLDivElement>(null);
 
   // Lock body scroll while the mobile drawer is open
@@ -69,7 +101,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white jz-bar " id="main-navigation-header">
+    <header className={`sticky top-0 z-50 jz-header jz-header-${tone} ${isOpen ? 'jz-header-open' : ''}`} id="main-navigation-header">
       <NewYearBar />
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 h-[60px] flex items-center justify-between gap-6">
 
@@ -79,8 +111,8 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
           className="flex items-center gap-2.5 cursor-pointer shrink-0"
           id="nav-logo"
         >
-          {/* White-wordmark logo turned solid black for the light header */}
-          <img src={mainLogo} alt="Jazba Tickets" className="h-12 w-auto object-contain brightness-0" />
+          {/* The logo's wordmark is white: solid black on the light header */}
+          <img src={mainLogo} alt="Jazba Tickets" className={`h-12 w-auto object-contain ${onDark ? '' : 'brightness-0'}`} />
         </button>
 
         {/* CENTER NAV (desktop) */}
@@ -89,11 +121,11 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
             <button
               key={link.id}
               onClick={() => go(link.id)}
-              className="px-4 h-[60px] text-sm font-bold text-[#666] hover:text-black cursor-pointer transition-colors relative group"
+              className={`px-4 h-[60px] text-sm font-bold cursor-pointer transition-colors relative group ${onDark ? 'text-white/85 hover:text-white' : 'text-[#444] hover:text-black'}`}
               id={`btn-nav-${link.id}`}
             >
               {link.label}
-              <span className="absolute bottom-0 left-4 right-4 h-[3px] bg-black scale-x-0 group-hover:scale-x-100 transition-transform origin-left" />
+              <span className={`absolute bottom-0 left-4 right-4 h-[3px] ${onDark ? 'bg-[#ffed00]' : 'bg-black'} scale-x-0 group-hover:scale-x-100 transition-transform origin-left`} />
             </button>
           ))}
         </div>
@@ -184,7 +216,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
             <>
               <button
                 onClick={() => onOpenAuth('login')}
-                className="h-10 px-5 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
+                className={`h-10 px-5 text-sm font-bold cursor-pointer transition-colors ${onDark ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-[#f2f2f2] text-black hover:bg-[#e8e8e8]'}`}
                 id="btn-login"
               >
                 Sign in
@@ -203,7 +235,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
         {/* MOBILE TOGGLE */}
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="md:hidden w-10 h-10 bg-[#f4f4f4] flex items-center justify-center cursor-pointer"
+          className={`md:hidden w-10 h-10 flex items-center justify-center cursor-pointer transition-colors ${onDark ? 'bg-white/15 text-white' : 'bg-[#f4f4f4] text-black'}`}
           aria-label="Menu"
           id="btn-mobile-menu"
         >

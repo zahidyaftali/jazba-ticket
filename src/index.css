@@ -475,6 +475,13 @@ button:active { transform: scale(0.985); }
 #jazbaticket-root .jz-tiles > * { border-radius: 10px; overflow: hidden; }
 #jazbaticket-root .jz-tiles > .bg-white { background: #f7f7f7; }
 #jazbaticket-root .jz-bar { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06) !important; }
+/* The sticky header: see-through on the home hero, blurred glass on scroll */
+.jz-header { transition: background-color 0.3s var(--jz-ease), box-shadow 0.3s var(--jz-ease); }
+.jz-header-clear { background-color: transparent; }
+.jz-header-dark, .jz-header-light { -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); }
+.jz-header-dark { background-color: rgba(0, 0, 0, 0.5); }
+#jazbaticket-root .jz-header-light { background-color: rgba(255, 255, 255, 0.8); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06); }
+#jazbaticket-root .jz-header-open { background-color: #fff; }
 #jazbaticket-root .jz-bar-up { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important; }
 #jazbaticket-root .jz-pop { border-radius: 12px; overflow: hidden auto; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14) !important; }
 #jazbaticket-root .jz-glass, #jazbaticket-root .jz-glass-dark { border: 0; border-radius: 12px; }

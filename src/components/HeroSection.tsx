@@ -202,7 +202,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
     <section
       ref={sectionRef}
       id="hero-section"
-      className="relative bg-black text-white overflow-hidden"
+      className="relative -mt-[60px] pt-[60px] bg-black text-white overflow-hidden"
       aria-roledescription="carousel"
       aria-label="Upcoming events"
     >
@@ -228,7 +228,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,237,0,0.10),transparent_55%)]" />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-5 pb-7 sm:pt-10 sm:pb-9 lg:pt-14 lg:pb-11">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-4 pb-7 sm:pt-6 sm:pb-9 lg:pt-8 lg:pb-11">
         {count === 0 ? (
           loading ? <HeroSkeleton /> : <EmptyHero />
         ) : (
