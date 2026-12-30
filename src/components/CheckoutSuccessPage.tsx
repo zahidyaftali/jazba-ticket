@@ -269,7 +269,7 @@ export default function CheckoutSuccessPage({ sessionId, events, onGoToDashboard
           <button
             type="button"
             onClick={onGoToDashboard}
-            className="flex items-center justify-center gap-2 bg-white text-black border border-black py-4 font-bold text-sm cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+            className="flex items-center justify-center gap-2 bg-[#f2f2f2] text-black py-4 font-bold text-sm cursor-pointer hover:bg-[#e8e8e8] transition-colors"
           >
             View tickets in my profile
           </button>

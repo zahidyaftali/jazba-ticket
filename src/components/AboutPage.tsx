@@ -232,7 +232,7 @@ export default function AboutPage() {
           <h2 className="font-display font-bold text-3xl sm:text-4xl leading-[0.95] max-w-xl mt-3">
             Everything we do is built around music.
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-px bg-[#e4e4e4] mt-10 border border-[#e4e4e4]">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mt-10 jz-tiles">
             {SERVICES.map((v) => (
               <div key={v.title} className="bg-white p-8">
                 <v.icon className="w-6 h-6 text-black" />
@@ -259,7 +259,7 @@ export default function AboutPage() {
                   <h3 className="font-display font-bold text-xl">{group.audience}</h3>
                   <ol className="mt-4">
                     {group.steps.map((st, i) => (
-                      <li key={st.step} className="flex gap-4 py-4 border-t border-black/[0.06]">
+                      <li key={st.step} className="flex gap-4 py-2.5">
                         <span className="w-7 h-7 bg-black text-[#ffed00] text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
                         <div>
                           <h4 className="font-bold text-base">{st.title}</h4>
@@ -290,13 +290,13 @@ export default function AboutPage() {
               is putting the event on.
             </p>
           </div>
-          <div className="lg:col-span-7 border-t border-[#f2f2f2]">
+          <div className="lg:col-span-7">
             {GUARANTEES.map((g) => (
               <div
                 key={g}
-                className="flex items-center gap-4 py-5 border-b border-[#f2f2f2]"
+                className="flex items-center gap-4 py-3"
               >
-                <span className="w-8 h-8 bg-[#f7f7f7] border border-[#e4e4e4] flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-[#f4f4f4] flex items-center justify-center shrink-0">
                   <Check className="w-4 h-4" />
                 </span>
                 <span className="text-base font-medium">{g}</span>
@@ -316,7 +316,7 @@ export default function AboutPage() {
           <h2 className="font-display font-bold text-2xl sm:text-3xl leading-[0.95] mt-3 max-w-lg">
             From Birmingham to Lahore — wherever live music happens.
           </h2>
-          <div className="flex flex-wrap gap-px bg-[#e4e4e4] border border-[#e4e4e4] mt-8 w-fit">
+          <div className="flex flex-wrap gap-3 jz-tiles mt-8 w-fit">
             {CITIES.map((city) => (
               <span key={city} className="bg-white px-5 py-3 text-sm font-bold">
                 {city}

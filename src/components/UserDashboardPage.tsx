@@ -658,7 +658,7 @@ export default function UserDashboardPage({
           </div>
 
           {/* Stats row — breathing room so values never touch the dividers */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/15 mt-10 pt-8">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 mt-8">
             {[
               { label: "Tickets held", value: totalPassesCount },
               { label: "Saved", value: watchlist.length },
@@ -667,7 +667,7 @@ export default function UserDashboardPage({
             ].map((s) => (
               <div
                 key={s.label}
-                className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/15 sm:last:border-r-0"
+                className="pr-4 sm:px-10 sm:first:pl-0"
               >
                 <div className={`${overline} text-white/50`}>{s.label}</div>
                 <div className="font-display font-bold text-2xl sm:text-3xl mt-2">
@@ -684,14 +684,14 @@ export default function UserDashboardPage({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* SIDEBAR NAV */}
           <aside className="lg:col-span-3 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))]">
-            <nav className="border border-[#e4e4e4]">
+            <nav className="jz-panel">
               {navItems
                 .filter((n) => n.show)
                 .map((item) => (
                   <button
                     key={item.id}
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center justify-between px-5 py-4 border-b border-[#f2f2f2] last:border-b-0 text-sm font-bold cursor-pointer transition-colors text-left ${
+                    className={`w-full flex items-center justify-between px-5 py-2.5 text-sm font-bold cursor-pointer transition-colors text-left ${
                       activeTab === item.id
                         ? "bg-black text-white"
                         : "bg-white text-black hover:bg-[#f7f7f7]"
@@ -714,7 +714,7 @@ export default function UserDashboardPage({
                 ))}
             </nav>
 
-            <div className="border border-[#e4e4e4] mt-6 p-5">
+            <div className="jz-panel mt-6 p-5">
               <span className={`${overline} text-[#666]`}>Need help?</span>
               <p className="text-sm text-[#222] mt-2 leading-relaxed">
                 Our support team is here Mon–Fri, 10:30am–5:30pm UK time.{" "}
@@ -780,7 +780,7 @@ export default function UserDashboardPage({
                         </div>
                       </div>
                     ) : (
-                      <div className="border border-[#e4e4e4] p-10 text-center">
+                      <div className="jz-panel p-10 text-center">
                         <Compass className="w-8 h-8 mx-auto" />
                         <h3 className="font-display font-bold text-2xl leading-[0.95] mt-4">
                           No tickets yet
@@ -805,11 +805,11 @@ export default function UserDashboardPage({
                         "Your orders and account updates, newest first.",
                       )}
                       {notifications.length === 0 && (
-                        <p className="text-sm text-[#666] border-t border-[#f2f2f2] py-6">
+                        <p className="text-sm text-[#666] py-3.5">
                           Nothing new yet. Order confirmations and account updates will appear here.
                         </p>
                       )}
-                      <div className="border-t border-[#f2f2f2]">
+                      <div>
                         {notifications.map((item) => ({
                           key: item.id || item.createdAt,
                           icon: /order|ticket|confirm/i.test(`${item.title} ${item.message}`) ? Ticket : Bell,
@@ -822,7 +822,7 @@ export default function UserDashboardPage({
                         })).map((n) => (
                           <div
                             key={n.key}
-                            className="flex items-start gap-4 py-5 border-b border-[#f2f2f2]"
+                            className="flex items-start gap-4 py-3"
                           >
                             <div className="w-10 h-10 bg-[#f7f7f7] flex items-center justify-center shrink-0">
                               <n.icon className="w-4.5 h-4.5" />
@@ -848,7 +848,7 @@ export default function UserDashboardPage({
                     {/* Recommended */}
                     {pickedForYou.length > 0 && (
                     <div>
-                      <div className="flex items-end justify-between border-b border-black pb-4 mb-8">
+                      <div className="flex items-end justify-between mb-5">
                         <div>
                           <h2 className="font-display font-bold text-2xl leading-[0.95]">
                             Picked for you
@@ -864,7 +864,7 @@ export default function UserDashboardPage({
                           See all
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#f2f2f2] border border-[#f2f2f2]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 jz-tiles">
                         {pickedForYou.map((evt) => (
                           <div
                             key={evt.id}
@@ -889,7 +889,7 @@ export default function UserDashboardPage({
                             </div>
                             <button
                               onClick={() => onViewShowDetail(evt)}
-                              className="w-10 h-10 border border-black flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                              className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center shrink-0 cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                               title="View event"
                             >
                               <ArrowRight className="w-4 h-4" />
@@ -931,7 +931,7 @@ export default function UserDashboardPage({
 
                     {userBookings.length > 0 ? (
                       shownPasses.length === 0 ? (
-                      <div className="border border-[#e4e4e4] py-12 text-center text-sm text-[#666]">
+                      <div className="jz-panel py-12 text-center text-sm text-[#666]">
                         {ticketView === "upcoming"
                           ? "No upcoming tickets. Tickets for shows that have happened are under Past."
                           : "No past tickets yet."}
@@ -971,7 +971,7 @@ export default function UserDashboardPage({
                                   {pass.event.title}
                                 </h4>
 
-                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 border-t border-[#f2f2f2] mt-6 pt-5 text-sm">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 mt-5 text-sm">
                                   <div>
                                     <span
                                       className={`${overline} text-[#8a8a8a] block`}
@@ -1054,7 +1054,7 @@ export default function UserDashboardPage({
                                   </button>
                                   <button
                                     onClick={() => handlePrintTicket(pass)}
-                                    className="flex items-center gap-2 bg-white text-black border border-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                                    className="flex items-center gap-2 bg-[#f2f2f2] text-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                                   >
                                     <Printer className="w-4 h-4" /> Print
                                   </button>
@@ -1069,7 +1069,7 @@ export default function UserDashboardPage({
                                           "Ticket link copied to clipboard.",
                                         );
                                     }}
-                                    className="flex items-center gap-2 bg-white text-black border border-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                                    className="flex items-center gap-2 bg-[#f2f2f2] text-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                                   >
                                     <Share2 className="w-4 h-4" /> Share
                                   </button>
@@ -1110,7 +1110,7 @@ export default function UserDashboardPage({
                       </div>
                       )
                     ) : (
-                      <div className="border border-[#e4e4e4] py-16 text-center">
+                      <div className="jz-panel py-16 text-center">
                         <Compass className="w-8 h-8 mx-auto" />
                         <h4 className="font-display font-bold text-xl mt-4">
                           No tickets yet
@@ -1132,11 +1132,11 @@ export default function UserDashboardPage({
                     )}
 
                     {watchlist.length > 0 ? (
-                      <div className="border-t border-[#f2f2f2]">
+                      <div>
                         {watchlist.map((show) => (
                           <div
                             key={show.id}
-                            className="flex items-center gap-5 py-5 border-b border-[#f2f2f2]"
+                            className="flex items-center gap-5 py-3"
                           >
                             <img
                               src={show.image}
@@ -1175,7 +1175,7 @@ export default function UserDashboardPage({
                         ))}
                       </div>
                     ) : (
-                      <div className="border border-[#e4e4e4] py-16 text-center">
+                      <div className="jz-panel py-16 text-center">
                         <Heart className="w-8 h-8 mx-auto" />
                         <h4 className="font-display font-bold text-xl mt-4">
                           Nothing saved yet
@@ -1239,7 +1239,7 @@ export default function UserDashboardPage({
                             userBookings.map((bk) => (
                               <tr
                                 key={bk.id}
-                                className="border-b border-[#f2f2f2] last:border-b-0 hover:bg-[#f7f7f7] transition-colors"
+                                className="hover:bg-[#f7f7f7] transition-colors"
                               >
                                 <td className="py-4 px-5 font-bold">
                                   {bk.orderId}
@@ -1377,7 +1377,7 @@ export default function UserDashboardPage({
                         </div>
 
                         {/* Notifications */}
-                        <div className="border-t border-[#f2f2f2] mt-10 pt-8">
+                        <div className="mt-8">
                           <h3 className="font-display font-bold text-lg">
                             Notifications
                           </h3>

@@ -24,9 +24,9 @@ export default function EventsForYou({ events, onBook, onViewDetail }: EventsFor
   if (picks.length === 0) return null;
 
   return (
-    <section className="bg-[#ffed00] text-black py-16 sm:py-20 px-4 sm:px-6 md:px-8" id="for-you">
+    <section className="bg-[#ffed00] text-black py-10 px-4 sm:px-6 md:px-8" id="for-you">
       <div className="max-w-7xl mx-auto">
-        <Reveal className="mb-10 max-w-2xl">
+        <Reveal className="mb-5 max-w-2xl">
           <span className={`${overline} text-black/60 inline-flex items-center gap-2`}>
             <TicketShape className="w-6 h-4 text-black" /> Picked by our team
           </span>
@@ -38,7 +38,7 @@ export default function EventsForYou({ events, onBook, onViewDetail }: EventsFor
           {picks.map((item, i) => (
             <React.Fragment key={item.id}>
               <Reveal delay={i * 140}>
-                <div onClick={() => onViewDetail?.(item)} className="bg-white border border-black cursor-pointer group flex flex-col h-full">
+                <div onClick={() => onViewDetail?.(item)} className="bg-white jz-panel cursor-pointer group rounded-xl overflow-hidden flex flex-col h-full">
                   <div className="relative aspect-video overflow-hidden bg-[#f7f7f7]">
                     <img
                       src={item.image}
@@ -54,7 +54,7 @@ export default function EventsForYou({ events, onBook, onViewDetail }: EventsFor
                     <p className="text-sm text-[#666] mt-2 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{item.location}</span>
                     </p>
-                    <div className="flex items-center justify-between border-t border-[#f2f2f2] mt-auto pt-4">
+                    <div className="flex items-center justify-between mt-auto pt-4">
                       <span>
                         <span className={`${overline} text-[#8a8a8a] block`}>
                           From <SaleTag eventId={item.id} className="ml-1" />

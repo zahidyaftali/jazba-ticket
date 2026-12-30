@@ -51,13 +51,13 @@ export function AddToCalendar({
           <a role="menuitem" className={item} href={googleCalendarUrl(event, extras)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             Google Calendar
           </a>
-          <button role="menuitem" type="button" className={`${item} border-t border-[#f2f2f2]`} onClick={() => { downloadIcs(event, extras); setOpen(false); }}>
+          <button role="menuitem" type="button" className={`${item}`} onClick={() => { downloadIcs(event, extras); setOpen(false); }}>
             Apple Calendar
           </button>
-          <button role="menuitem" type="button" className={`${item} border-t border-[#f2f2f2]`} onClick={() => { downloadIcs(event, extras); setOpen(false); }}>
+          <button role="menuitem" type="button" className={`${item}`} onClick={() => { downloadIcs(event, extras); setOpen(false); }}>
             Outlook (desktop)
           </button>
-          <a role="menuitem" className={`${item} border-t border-[#f2f2f2]`} href={outlookCalendarUrl(event, extras)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
+          <a role="menuitem" className={`${item}`} href={outlookCalendarUrl(event, extras)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             Outlook.com
           </a>
         </div>

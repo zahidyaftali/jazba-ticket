@@ -93,7 +93,7 @@ export default function AffiliatePage() {
           <h2 className="font-display font-bold text-3xl sm:text-4xl leading-[0.95] mt-3 max-w-xl">
             Four steps from link to payout.
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-black/15 border border-black/15 mt-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 jz-tiles mt-6">
             {HOW_IT_WORKS.map((s) => (
               <div key={s.step} className="bg-[#ffed00] p-7">
                 <span className="font-display font-bold text-lg">{s.step}</span>
@@ -122,10 +122,10 @@ export default function AffiliatePage() {
               and not misrepresent events or pricing.
             </p>
           </div>
-          <div className="lg:col-span-7 border-t border-[#f2f2f2]">
+          <div className="lg:col-span-7">
             {WHO_CAN_JOIN.map((w) => (
-              <div key={w} className="flex items-center gap-4 py-5 border-b border-[#f2f2f2]">
-                <span className="w-8 h-8 bg-[#f7f7f7] border border-[#e4e4e4] flex items-center justify-center shrink-0">
+              <div key={w} className="flex items-center gap-4 py-3">
+                <span className="w-8 h-8 rounded-full bg-[#f4f4f4] flex items-center justify-center shrink-0">
                   <Check className="w-4 h-4" />
                 </span>
                 <span className="text-base font-medium">{w}</span>

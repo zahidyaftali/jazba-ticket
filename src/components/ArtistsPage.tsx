@@ -190,21 +190,21 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
       </section>
 
       {/* ── TOOLBAR — search + view switch ────────────────────── */}
-      <div className="border-b border-[#f2f2f2] sticky top-[calc(60px+var(--promo-h,0px))] bg-white z-20">
+      <div className="jz-bar sticky top-[calc(60px+var(--promo-h,0px))] bg-white z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
           <div className="relative flex-1">
-            <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search artists, bands, DJs, speakers…"
-              className="w-full bg-white pl-7 pr-8 py-2.5 text-sm text-black placeholder-[#8a8a8a]"
+              className="w-full bg-white pl-9 pr-8 py-2.5 text-sm text-black placeholder-[#8a8a8a]"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-[#8a8a8a] hover:text-black cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a8a8a] hover:text-black cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -215,21 +215,21 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setShowOnlyLiked(!showOnlyLiked)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold cursor-pointer transition-colors border ${
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold cursor-pointer transition-colors ${
                 showOnlyLiked
-                  ? 'bg-black text-white border-black'
-                  : 'bg-white text-black border-[#e4e4e4] hover:border-black'
+                  ? 'bg-black text-white'
+                  : 'bg-[#f2f2f2] text-black hover:bg-[#e8e8e8]'
               }`}
             >
               <Heart className={`w-4 h-4 ${showOnlyLiked ? 'fill-[#ffed00] text-[#ffed00]' : ''}`} />
               Following ({likedArtistIds.length})
             </button>
 
-            <div className="flex border border-[#e4e4e4]">
+            <div className="flex rounded-lg overflow-hidden bg-[#f4f4f4]">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`w-10 h-10 flex items-center justify-center cursor-pointer transition-colors ${
-                  viewMode === 'grid' ? 'bg-black text-white' : 'bg-white text-[#8a8a8a] hover:text-black'
+                  viewMode === 'grid' ? 'bg-black text-white' : 'text-[#8a8a8a] hover:text-black'
                 }`}
                 title="Grid view"
               >
@@ -238,7 +238,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
               <button
                 onClick={() => setViewMode('list')}
                 className={`w-10 h-10 flex items-center justify-center cursor-pointer transition-colors ${
-                  viewMode === 'list' ? 'bg-black text-white' : 'bg-white text-[#8a8a8a] hover:text-black'
+                  viewMode === 'list' ? 'bg-black text-white' : 'text-[#8a8a8a] hover:text-black'
                 }`}
                 title="List view"
               >
@@ -258,15 +258,15 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
 
             {/* Category */}
             <div>
-              <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>Category</span>
-              <div className="border-b border-[#f2f2f2]">
+              <span className={`${overline} text-[#666] pb-1 block`}>Category</span>
+              <div>
                 {CATEGORIES.map((cat) => {
                   const isActive = selectedCategory === cat.id;
                   return (
                     <button
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`w-full flex items-center justify-between py-3.5 border-b border-[#f2f2f2] last:border-b-0 text-sm cursor-pointer text-left transition-colors ${
+                      className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
                         isActive ? 'font-bold text-black' : 'text-[#666] hover:text-black'
                       }`}
                     >
@@ -280,7 +280,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
 
             {/* Location */}
             <div>
-              <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>Location</span>
+              <span className={`${overline} text-[#666] pb-1 block`}>Location</span>
               <select
                 value={selectedLocation}
                 onChange={(e) => setSelectedLocation(e.target.value)}
@@ -317,7 +317,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
 
             <button
               onClick={handleResetFilters}
-              className="w-full py-3 bg-white text-black border border-black text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+              className="w-full py-3 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
             >
               Reset filters
             </button>
@@ -351,7 +351,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                 ))}
               </div>
             ) : filteredArtists.length === 0 ? (
-              <div className="border border-[#e4e4e4] py-20 text-center">
+              <div className="jz-panel py-20 text-center">
                 <h4 className="font-display font-bold text-2xl leading-[0.95]">No artists match those filters</h4>
                 <p className="text-sm text-[#666] mt-3 max-w-sm mx-auto">
                   Try widening your budget or switching category — or reset everything and browse the full roster.
@@ -373,10 +373,10 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.18 }}
                     onClick={() => onSelectArtist(artist)}
-                    className="group cursor-pointer border border-[#e4e4e4] hover:border-black transition-colors flex flex-col"
+                    className="group cursor-pointer flex flex-col"
                   >
                     {/* Photography-first tile */}
-                    <div className="relative h-52 bg-[#f7f7f7] overflow-hidden shrink-0">
+                    <div className="relative h-52 bg-[#f7f7f7] overflow-hidden rounded-xl shrink-0">
                       <img
                         src={artist.avatar}
                         alt={artist.name}
@@ -391,7 +391,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                     </div>
 
                     {/* Copy stacked beneath */}
-                    <div className="p-5 flex-1 flex flex-col">
+                    <div className="pt-3 pb-1 flex-1 flex flex-col">
                       <span className={`${overline} text-[#8a8a8a]`}>{artist.subCategory}</span>
                       <h3 className="font-display font-bold text-xl leading-[0.95] mt-1.5 group-hover:underline">
                         {artist.name}
@@ -400,7 +400,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                         <MapPin className="w-3.5 h-3.5 shrink-0" /> {artist.location}
                       </span>
 
-                      <div className="flex items-center justify-between border-t border-[#f2f2f2] mt-4 pt-4">
+                      <div className="flex items-center justify-between mt-3">
                         <div>
                           <span className={`${overline} text-[#8a8a8a] block`}>Fee</span>
                           <span className="font-display font-bold text-lg">POR</span>
@@ -412,7 +412,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                 ))}
               </div>
             ) : (
-              <div className="border-t border-[#f2f2f2]">
+              <div>
                 {filteredArtists.map((artist) => (
                   <motion.div
                     key={artist.id}
@@ -420,7 +420,7 @@ export default function ArtistsPage({ onBackToHome, onViewShowDetail, onSelectAr
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     onClick={() => onSelectArtist(artist)}
-                    className="group flex flex-col sm:flex-row sm:items-center gap-5 py-6 border-b border-[#f2f2f2] cursor-pointer"
+                    className="group flex flex-col sm:flex-row sm:items-center gap-5 py-3.5 cursor-pointer"
                   >
                     <div className="w-full sm:w-36 h-28 overflow-hidden shrink-0 bg-[#f7f7f7]">
                       <img

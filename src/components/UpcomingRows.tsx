@@ -18,11 +18,11 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
   const { formatFrom } = useLocalCurrency();
 
   return (
-    <section className="bg-[#f7f7f7] py-20 px-4 sm:px-6 md:px-8" id="upcoming">
-      <div className="max-w-7xl mx-auto">
+    <section className="bg-[#f7f7f7] py-10" id="upcoming">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
 
         {/* Header */}
-        <div className="flex items-end justify-between mb-10">
+        <div className="flex items-end justify-between mb-5">
           <div>
             <span className={`${overline} text-[#666]`}>On sale soon</span>
             <h2 className="font-display font-bold text-3xl md:text-4xl leading-[0.95] tracking-tight mt-2">
@@ -38,18 +38,18 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
         </div>
 
         {/* Rows */}
-        <div className="bg-white border border-[#e4e4e4]">
+        <div className="bg-white jz-panel">
           {displayEvents.map((item) => {
             const [day, month] = item.date.split(' ');
             return (
               <div
                 key={item.id}
                 onClick={() => onViewDetail?.(item)}
-                className="flex flex-col md:flex-row md:items-center gap-5 md:gap-8 px-6 py-6 border-b border-[#f2f2f2] last:border-b-0 cursor-pointer group hover:bg-[#f7f7f7]/60 transition-colors"
+                className="flex flex-col md:flex-row md:items-center gap-5 md:gap-6 px-5 py-3.5 cursor-pointer group hover:bg-[#f7f7f7]/60 transition-colors"
                 id={`upcoming-row-${item.id}`}
               >
                 {/* Date block — clear gap before the divider column */}
-                <div className="flex items-baseline gap-3 shrink-0 md:w-36">
+                <div className="flex items-baseline gap-3 shrink-0 md:w-28">
                   <span className="font-display font-bold text-4xl leading-none">
                     {day || '18'}
                   </span>
@@ -60,11 +60,11 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
                 </div>
 
                 {/* Details */}
-                <div className="flex-1 min-w-0 md:border-l md:border-[#f2f2f2] md:pl-8">
-                  <h3 className="font-display font-bold text-lg sm:text-xl leading-[0.95] truncate group-hover:underline">
+                <div className="flex-1 min-w-0 ">
+                  <h3 className="font-display font-bold text-lg sm:text-xl leading-tight truncate group-hover:underline">
                     {item.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 mt-2.5 text-sm text-[#666]">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 mt-1 text-sm text-[#666]">
                     <span className="flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" /> {item.location}
                     </span>
@@ -83,7 +83,7 @@ export default function UpcomingRows({ events, onBook, onViewAll, onViewDetail }
                   </div>
                   <button
                     onClick={(e) => { e.stopPropagation(); onViewDetail?.(item); }}
-                    className="bg-white text-black border border-black px-5 py-3 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors flex items-center gap-2"
+                    className="bg-[#f2f2f2] text-black px-5 py-3 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors flex items-center gap-2"
                   >
                     View details <ArrowRight className="w-4 h-4" />
                   </button>

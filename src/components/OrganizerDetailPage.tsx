@@ -269,9 +269,9 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
 
           {/* Stats — live numbers only, and only those above zero */}
           {stats.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/20 mt-12 pt-8">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 mt-8">
               {stats.map((s) => (
-                <div key={s.label} className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/20 sm:last:border-r-0">
+                <div key={s.label} className="pr-4 sm:px-10 sm:first:pl-0">
                   <div className={`${overline} text-white/70`}>{s.label}</div>
                   <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{s.value.toLocaleString()}</div>
                 </div>
@@ -291,7 +291,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             {/* About — only when a description was added */}
             {shownOrg.description && (
               <section>
-                <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
+                <h2 className="font-display font-bold text-2xl leading-[0.95]">
                   About {shownOrg.companyName}
                 </h2>
                 <p className="text-base text-[#222] leading-relaxed mt-6 whitespace-pre-line">
@@ -303,8 +303,8 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             {/* Specialties — only when added */}
             {(shownOrg.specialties?.length || 0) > 0 && (
               <section>
-                <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">What they do</h2>
-                <div className="flex flex-wrap gap-px bg-[#e4e4e4] border border-[#e4e4e4] mt-8 w-fit">
+                <h2 className="font-display font-bold text-2xl leading-[0.95]">What they do</h2>
+                <div className="flex flex-wrap gap-3 jz-tiles mt-4 w-fit">
                   {shownOrg.specialties!.map((s) => (
                     <span key={s} className="bg-white px-5 py-3 text-sm font-bold">{s}</span>
                   ))}
@@ -314,7 +314,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
 
             {/* Events */}
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">
                 Events by {shownOrg.companyName}
               </h2>
               {upcomingEvents.length > 0 ? (
@@ -329,7 +329,7 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
                   ))}
                 </div>
               ) : (
-                <div className="border border-[#f2f2f2] py-16 text-center mt-8">
+                <div className="jz-panel py-16 text-center mt-4">
                   <p className="font-bold">No upcoming events right now.</p>
                   <p className="text-sm text-[#666] mt-2">{isNameOnly ? `New shows from ${shownOrg.companyName} will appear here.` : `Follow ${shownOrg.companyName} to hear about their next show first.`}</p>
                 </div>
@@ -339,14 +339,14 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
             {/* Past events — their track record */}
             {pastEvents.length > 0 && (
               <section>
-                <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Past events</h2>
+                <h2 className="font-display font-bold text-2xl leading-[0.95]">Past events</h2>
                 <div className="mt-4">
                   {pastEvents.slice(0, 12).map((evt) => (
                     <button
                       key={evt.id}
                       type="button"
                       onClick={() => navigate(eventPath(evt))}
-                      className="w-full flex items-center gap-4 py-4 border-b border-[#f2f2f2] text-left cursor-pointer group"
+                      className="w-full flex items-center gap-4 py-2.5 text-left cursor-pointer group"
                     >
                       <span className="w-16 h-16 bg-[#f7f7f7] overflow-hidden shrink-0">
                         {evt.image && <img src={evt.image} alt="" referrerPolicy="no-referrer" loading="lazy" className="w-full h-full object-cover" />}
@@ -369,30 +369,30 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
 
             {/* Contact tile — only rows that exist */}
             {(shownOrg.email || shownOrg.phone || webLink(shownOrg.website) || socials.length > 0) && (
-              <div className="border border-black">
-                <div className="px-6 py-5 border-b border-[#f2f2f2]">
+              <div className="jz-panel">
+                <div className="px-6 py-3">
                   <span className={`${overline} text-[#666]`}>Get in touch</span>
                 </div>
                 {shownOrg.email && (
-                  <a href={`mailto:${shownOrg.email}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                  <a href={`mailto:${shownOrg.email}`} className="flex items-center gap-3 px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors">
                     <Mail className="w-4 h-4 shrink-0" />
                     <span className="text-sm font-bold truncate">{shownOrg.email}</span>
                   </a>
                 )}
                 {shownOrg.phone && (
-                  <a href={`tel:${shownOrg.phone}`} className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                  <a href={`tel:${shownOrg.phone}`} className="flex items-center gap-3 px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors">
                     <PhoneCall className="w-4 h-4 shrink-0" />
                     <span className="text-sm font-bold">{shownOrg.phone}</span>
                   </a>
                 )}
                 {webLink(shownOrg.website) && (
-                  <a href={webLink(shownOrg.website)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors">
+                  <a href={webLink(shownOrg.website)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors">
                     <Globe className="w-4 h-4 shrink-0" />
                     <span className="text-sm font-bold truncate">{shownOrg.website!.replace(/^https?:\/\//, '')}</span>
                   </a>
                 )}
                 {socials.map((sl) => (
-                  <a key={sl.key} href={sl.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-4 border-b border-[#f2f2f2] last:border-b-0 hover:bg-[#f7f7f7] transition-colors">
+                  <a key={sl.key} href={sl.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors">
                     <ExternalLink className="w-4 h-4 shrink-0" />
                     <span className="text-sm font-bold">{sl.label}</span>
                   </a>

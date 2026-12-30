@@ -82,7 +82,7 @@ export default function OrganizersPage() {
               <button
                 key={org.id}
                 onClick={() => navigate(`/organizers/${org.id}`)}
-                className="group text-left border border-[#e4e4e4] hover:border-black transition-colors cursor-pointer flex flex-col"
+                className="group text-left overflow-hidden bg-[#f7f7f7] hover:bg-[#f0f0f0] transition-colors cursor-pointer flex flex-col"
               >
                 {/* Banner */}
                 <div className="h-32 bg-[#f7f7f7] overflow-hidden relative">
@@ -128,7 +128,7 @@ export default function OrganizersPage() {
                   {(org.specialties?.length || 0) > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-4">
                       {org.specialties!.slice(0, 3).map((s) => (
-                        <span key={s} className={`${overline} border border-[#e4e4e4] px-2 py-1 text-[#666]`}>{s}</span>
+                        <span key={s} className={`${overline} bg-[#f4f4f4] rounded px-2 py-1 text-[#666]`}>{s}</span>
                       ))}
                     </div>
                   )}
@@ -140,7 +140,7 @@ export default function OrganizersPage() {
             ))}
           </div>
         ) : (
-          <div className="border border-[#f2f2f2] py-20 text-center">
+          <div className="jz-panel py-20 text-center">
             <p className="font-bold">No organisers found{searchQuery.trim() ? ` for "${searchQuery}"` : ' yet'}.</p>
             <p className="text-sm text-[#666] mt-2">Check back soon — new organisers join Jazba Tickets all the time.</p>
           </div>

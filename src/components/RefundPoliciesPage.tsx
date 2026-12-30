@@ -273,7 +273,7 @@ export default function RefundPoliciesPage({
           {SECTIONS.map((s) => (
             <div
               key={s.id}
-              className="py-8 border-b border-[#f2f2f2] last:border-b-0"
+              className="py-8"
             >
               <h2 className="font-display font-bold text-xl leading-tight flex items-baseline gap-3">
                 <span className="text-[#8a8a8a] font-bold text-sm shrink-0">

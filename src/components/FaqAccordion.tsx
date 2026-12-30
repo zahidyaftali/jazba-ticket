@@ -22,7 +22,7 @@ export default function FaqAccordion({
 
   return (
     <SoftBand id="faq" labelledBy="faq-title">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         <div className="lg:col-span-4 lg:sticky lg:top-24">
           <SectionHead id="faq-title" eyebrow={eyebrow} title={title} sub={intro} className="mb-6" />
           <Reveal delay={120} className="jz-glass p-5">
@@ -43,19 +43,19 @@ export default function FaqAccordion({
           {faqs.map((faq) => {
             const isOpen = openId === faq.id;
             return (
-              <div key={faq.id} className="border-b border-black/[0.06] last:border-b-0" id={`faq-item-${faq.id}`}>
+              <div key={faq.id} className="" id={`faq-item-${faq.id}`}>
                 <button
                   type="button"
                   onClick={() => setOpenId(isOpen ? null : faq.id)}
                   aria-expanded={isOpen}
-                  className="w-full flex items-center justify-between gap-4 px-5 sm:px-7 py-5 text-left cursor-pointer group"
+                  className="w-full flex items-center justify-between gap-4 px-5 sm:px-7 py-3.5 text-left cursor-pointer group"
                 >
                   <span className="font-display font-bold text-base sm:text-lg leading-tight text-black group-hover:opacity-70 transition-opacity">
                     {faq.question}
                   </span>
                   <span
-                    className={`shrink-0 w-8 h-8 flex items-center justify-center transition-colors ${
-                      isOpen ? 'bg-black text-[#ffed00]' : 'bg-white/70 border border-black/10 text-black'
+                    className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                      isOpen ? 'bg-black text-[#ffed00]' : 'bg-black/[0.05] text-black'
                     }`}
                   >
                     {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
@@ -70,7 +70,7 @@ export default function FaqAccordion({
                       transition={{ duration: 0.35, ease: 'easeInOut' }}
                       className="overflow-hidden"
                     >
-                      <p className="px-5 sm:px-7 pb-6 -mt-1 text-[15px] text-[#444] leading-relaxed max-w-2xl">{faq.answer}</p>
+                      <p className="px-5 sm:px-7 pb-4 -mt-1 text-[15px] text-[#444] leading-relaxed max-w-2xl">{faq.answer}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>

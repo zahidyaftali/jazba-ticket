@@ -227,10 +227,10 @@ export default function EventsExplorerPage({
     return (
       <button
         onClick={(e) => handleToggleLike(evt.id, e)}
-        className={`w-10 h-10 flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
           dark
             ? 'bg-white/90 hover:bg-white'
-            : 'bg-white border border-[#e4e4e4] hover:border-black'
+            : 'bg-[#f4f4f4] hover:bg-[#e8e8e8]'
         }`}
         title={isLiked ? 'Remove from saved' : 'Save event'}
       >
@@ -244,10 +244,10 @@ export default function EventsExplorerPage({
     <>
       {/* Saved */}
       <div>
-        <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>Saved</span>
+        <span className={`${overline} text-[#666] pb-1 block`}>Saved</span>
         <button
           onClick={() => { setShowOnlyLiked(!showOnlyLiked); resetPage(); }}
-          className={`w-full flex items-center justify-between py-3.5 text-sm cursor-pointer text-left transition-colors border-b border-[#f2f2f2] ${
+          className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
             showOnlyLiked ? 'font-bold text-black' : 'text-[#666] hover:text-black'
           }`}
         >
@@ -262,15 +262,15 @@ export default function EventsExplorerPage({
       {/* When */}
       {timeFilter === 'upcoming' && (
       <div>
-        <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>When</span>
-        <div className="border-b border-[#f2f2f2]">
+        <span className={`${overline} text-[#666] pb-1 block`}>When</span>
+        <div>
           {[{ id: null, label: 'Any date' } as const, ...DATE_FILTERS].map((d) => {
             const active = dateFilter === d.id;
             return (
               <button
                 key={d.id || 'any'}
                 onClick={() => { setDateFilter(d.id); resetPage(); }}
-                className={`w-full flex items-center justify-between py-3.5 border-b border-[#f2f2f2] last:border-b-0 text-sm cursor-pointer text-left transition-colors ${
+                className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
                   active ? 'font-bold text-black' : 'text-[#666] hover:text-black'
                 }`}
               >
@@ -285,15 +285,15 @@ export default function EventsExplorerPage({
 
       {/* Categories */}
       <div>
-        <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>Category</span>
-        <div className="border-b border-[#f2f2f2]">
+        <span className={`${overline} text-[#666] pb-1 block`}>Category</span>
+        <div>
           {categories.map((cat) => {
             const isActive = selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 onClick={() => { setSelectedCategory(cat.id); resetPage(); }}
-                className={`w-full flex items-center justify-between py-3.5 border-b border-[#f2f2f2] last:border-b-0 text-sm cursor-pointer text-left transition-colors ${
+                className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
                   isActive ? 'font-bold text-black' : 'text-[#666] hover:text-black'
                 }`}
               >
@@ -309,15 +309,15 @@ export default function EventsExplorerPage({
 
       {/* Cities */}
       <div>
-        <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>City</span>
-        <div className="border-b border-[#f2f2f2]">
+        <span className={`${overline} text-[#666] pb-1 block`}>City</span>
+        <div>
           {availableCities.map((city) => {
             const isActive = selectedCity === city;
             return (
               <button
                 key={city}
                 onClick={() => { setSelectedCity(city); resetPage(); }}
-                className={`w-full flex items-center justify-between py-3.5 border-b border-[#f2f2f2] last:border-b-0 text-sm cursor-pointer text-left transition-colors ${
+                className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
                   isActive ? 'font-bold text-black' : 'text-[#666] hover:text-black'
                 }`}
               >
@@ -331,15 +331,15 @@ export default function EventsExplorerPage({
 
       {/* Price */}
       <div>
-        <span className={`${overline} text-[#666] border-b border-black pb-3 block`}>Price</span>
-        <div className="border-b border-[#f2f2f2]">
+        <span className={`${overline} text-[#666] pb-1 block`}>Price</span>
+        <div>
           {tiers.map((tier) => {
             const active = priceTier === tier.id;
             return (
               <button
                 key={tier.id}
                 onClick={() => { setPriceTier(tier.id); resetPage(); }}
-                className={`w-full flex items-center justify-between py-3.5 border-b border-[#f2f2f2] last:border-b-0 text-sm cursor-pointer text-left transition-colors ${
+                className={`w-full flex items-center justify-between py-2 text-sm cursor-pointer text-left transition-colors ${
                   active ? 'font-bold text-black' : 'text-[#666] hover:text-black'
                 }`}
               >
@@ -364,7 +364,7 @@ export default function EventsExplorerPage({
 
       <button
         onClick={handleClearFilters}
-        className="w-full py-3 bg-white text-black border border-black text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+        className="w-full py-3 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
       >
         Reset filters
       </button>
@@ -375,9 +375,9 @@ export default function EventsExplorerPage({
     <div className="jz-page bg-white min-h-screen text-black pb-24" id="events-explorer-page">
 
       {/* ── HEADER — short and light, so the shows start sooner ── */}
-      <section className="relative overflow-hidden bg-[#fbfbf7] border-b border-[#f2f2f2]" id="explorer-hero">
+      <section className="relative overflow-hidden bg-[#fbfbf7]" id="explorer-hero">
         <GlowField tone="light" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-8 pb-9 sm:pt-12 sm:pb-12 jz-above">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-6 pb-6 sm:pt-8 sm:pb-7 jz-above">
           <nav className="flex items-center gap-2 text-xs font-bold text-[#8a8a8a]" aria-label="Breadcrumb">
             <span onClick={onBackToHome} className="hover:text-black cursor-pointer transition-colors">Home</span>
             <span>/</span>
@@ -402,21 +402,21 @@ export default function EventsExplorerPage({
       </section>
 
       {/* ── TOOLBAR — search, sort, view ──────────────────────── */}
-      <div className="border-b border-[#f2f2f2] sticky top-[calc(60px+var(--promo-h,0px))] bg-white z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-4 flex flex-col md:flex-row items-stretch md:items-center gap-4">
+      <div className="jz-bar sticky top-[calc(60px+var(--promo-h,0px))] bg-white z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-3 flex flex-col md:flex-row items-stretch md:items-center gap-3">
           <div className="relative flex-1">
-            <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8a8a8a]" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); resetPage(); }}
               placeholder="Search events, artists, venues, cities…"
-              className="w-full bg-white pl-7 pr-8 py-2.5 text-sm text-black placeholder-[#8a8a8a]"
+              className="w-full bg-white pl-9 pr-8 py-2.5 text-sm text-black placeholder-[#8a8a8a]"
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-[#8a8a8a] hover:text-black cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a8a8a] hover:text-black cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -440,11 +440,11 @@ export default function EventsExplorerPage({
             </label>
 
             {/* View switch */}
-            <div className="flex border border-[#e4e4e4]">
+            <div className="flex rounded-lg overflow-hidden bg-[#f4f4f4]">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`w-10 h-10 flex items-center justify-center cursor-pointer transition-colors ${
-                  viewMode === 'grid' ? 'bg-black text-white' : 'bg-white text-[#8a8a8a] hover:text-black'
+                  viewMode === 'grid' ? 'bg-black text-white' : 'text-[#8a8a8a] hover:text-black'
                 }`}
                 title="Grid view"
               >
@@ -453,7 +453,7 @@ export default function EventsExplorerPage({
               <button
                 onClick={() => setViewMode('list')}
                 className={`w-10 h-10 flex items-center justify-center cursor-pointer transition-colors ${
-                  viewMode === 'list' ? 'bg-black text-white' : 'bg-white text-[#8a8a8a] hover:text-black'
+                  viewMode === 'list' ? 'bg-black text-white' : 'text-[#8a8a8a] hover:text-black'
                 }`}
                 title="List view"
               >
@@ -473,18 +473,18 @@ export default function EventsExplorerPage({
       </div>
 
       {/* ── BODY — filter rail + results ──────────────────────── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
 
           {/* FILTER RAIL (desktop) */}
-          <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-32 space-y-8">
+          <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-32 space-y-5">
             {filterBody}
           </aside>
 
           {/* RESULTS */}
           <main className="lg:col-span-9">
             {/* Upcoming / Past switch */}
-            <div className="flex border border-black w-fit mb-6">
+            <div className="flex gap-1 rounded-lg bg-[#f4f4f4] p-1 w-fit mb-4">
               {([
                 { id: 'upcoming', label: `Upcoming (${upcomingCount})` },
                 { id: 'past', label: `Past events (${pastCount})` },
@@ -493,7 +493,7 @@ export default function EventsExplorerPage({
                   key={t.id}
                   onClick={() => setTimeFilter(t.id)}
                   className={`px-5 py-2.5 text-sm font-bold cursor-pointer transition-colors ${
-                    timeFilter === t.id ? 'bg-black text-[#ffed00]' : 'bg-white text-black hover:bg-[#f7f7f7]'
+                    timeFilter === t.id ? 'bg-black text-[#ffed00]' : 'text-black hover:bg-[#e8e8e8]'
                   }`}
                 >
                   {t.label}
@@ -501,7 +501,7 @@ export default function EventsExplorerPage({
               ))}
             </div>
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
               <span className={`${overline} text-[#666]`}>
                 {filteredEvents.length} {timeFilter === 'past' ? 'past ' : ''}event{filteredEvents.length !== 1 ? 's' : ''} found
               </span>
@@ -532,7 +532,7 @@ export default function EventsExplorerPage({
 
             {/* Empty state */}
             {filteredEvents.length === 0 && (
-              <div className="border border-[#e4e4e4] py-20 text-center">
+              <div className="jz-panel py-20 text-center">
                 <h4 className="font-display font-bold text-2xl leading-[0.95]">Nothing matches those filters</h4>
                 <p className="text-sm text-[#666] mt-3 max-w-sm mx-auto">
                   Try a different search or widen the price range — or reset everything and browse the full listing.
@@ -548,7 +548,7 @@ export default function EventsExplorerPage({
 
             {/* GRID VIEW — photography-first tiles */}
             {viewMode === 'grid' && filteredEvents.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-7">
                 <AnimatePresence mode="popLayout">
                   {displayedEvents.map((evt) => (
                     <motion.div
@@ -559,10 +559,10 @@ export default function EventsExplorerPage({
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.18 }}
                       onClick={() => onViewDetail(evt)}
-                      className="group cursor-pointer border border-[#e4e4e4] hover:border-black transition-colors flex flex-col"
+                      className="group cursor-pointer flex flex-col"
                     >
                       {/* Full-bleed photo */}
-                      <div className="relative aspect-video overflow-hidden bg-[#f7f7f7]">
+                      <div className="relative aspect-video overflow-hidden rounded-xl bg-[#f7f7f7]">
                         <img
                           src={evt.image}
                           alt={evt.title}
@@ -578,15 +578,15 @@ export default function EventsExplorerPage({
                       </div>
 
                       {/* Copy stacked beneath */}
-                      <div className="p-5 flex-1 flex flex-col">
+                      <div className="pt-3 pb-1 flex-1 flex flex-col">
                         <span className={`${overline} text-[#8a8a8a]`}>
                           {categoryLabel(evt.category)} · {evt.fullDate || evt.date}
                         </span>
-                        <h3 className="font-display font-bold text-xl leading-[0.95] mt-2 line-clamp-2 group-hover:underline">
+                        <h3 className="font-display font-bold text-lg leading-tight mt-1 line-clamp-2 group-hover:underline">
                           {evt.title}
                         </h3>
 
-                        <div className="space-y-1.5 mt-3 text-sm text-[#666]">
+                        <div className="space-y-1 mt-1.5 text-sm text-[#666]">
                           <span className="flex items-center gap-1.5">
                             <Clock className="w-3.5 h-3.5 shrink-0" /> {evt.time}
                           </span>
@@ -595,7 +595,7 @@ export default function EventsExplorerPage({
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-[#f2f2f2] mt-4 pt-4">
+                        <div className="flex items-center justify-between mt-3">
                           <div>
                             <span className={`${overline} text-[#8a8a8a] block`}>{ticketsOnSale(evt) ? <>From <SaleTag eventId={evt.id} className="ml-1" /></> : "Tickets"}</span>
                             <span className="font-display font-bold text-lg">{ticketsOnSale(evt) ? formatFrom(eventFromPrice(evt), evt) : salesClosed(evt) ? "Sales closed" : "On sale soon"}</span>
@@ -617,7 +617,7 @@ export default function EventsExplorerPage({
 
             {/* LIST VIEW — catalogue rows */}
             {viewMode === 'list' && filteredEvents.length > 0 && (
-              <div className="border-t border-[#f2f2f2]">
+              <div>
                 <AnimatePresence mode="popLayout">
                   {displayedEvents.map((evt) => (
                     <motion.div
@@ -628,9 +628,9 @@ export default function EventsExplorerPage({
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.18 }}
                       onClick={() => onViewDetail(evt)}
-                      className="group flex flex-col sm:flex-row sm:items-center gap-5 py-6 border-b border-[#f2f2f2] cursor-pointer"
+                      className="group flex flex-col sm:flex-row sm:items-center gap-5 py-3.5 cursor-pointer"
                     >
-                      <div className="w-full sm:w-48 aspect-video overflow-hidden shrink-0 bg-[#f7f7f7] relative">
+                      <div className="w-full sm:w-48 aspect-video overflow-hidden rounded-xl shrink-0 bg-[#f7f7f7] relative">
                         <img
                           src={evt.image}
                           alt={evt.title}
@@ -683,7 +683,7 @@ export default function EventsExplorerPage({
               <div className="text-center mt-12">
                 <button
                   onClick={() => setVisibleCount((prev) => prev + 6)}
-                  className="bg-white text-black border border-black px-8 py-4 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors inline-flex items-center gap-2"
+                  className="bg-[#f2f2f2] text-black px-8 py-4 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors inline-flex items-center gap-2"
                 >
                   Show more events <ArrowRight className="w-4 h-4 rotate-90" />
                 </button>
@@ -712,22 +712,22 @@ export default function EventsExplorerPage({
               transition={{ type: 'tween', duration: 0.25 }}
               className="relative w-full max-w-sm bg-white h-full overflow-y-auto flex flex-col"
             >
-              <div className="flex items-center justify-between px-6 h-[60px] border-b border-black shrink-0">
+              <div className="flex items-center justify-between px-6 h-[60px] jz-bar shrink-0">
                 <span className="font-display font-bold text-lg">Filters</span>
                 <button
                   onClick={() => setIsSidebarOpenMobile(false)}
-                  className="w-10 h-10 border border-[#e4e4e4] flex items-center justify-center hover:border-black transition-colors cursor-pointer"
+                  className="w-10 h-10 bg-[#f4f4f4] hover:bg-[#e8e8e8] flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Close filters"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-6 space-y-8 flex-1">
+              <div className="p-6 space-y-5 flex-1">
                 {filterBody}
               </div>
 
-              <div className="p-6 border-t border-[#f2f2f2] shrink-0">
+              <div className="p-6 shrink-0">
                 <button
                   onClick={() => setIsSidebarOpenMobile(false)}
                   className="w-full bg-[#ffed00] text-black py-4 text-sm font-bold cursor-pointer hover:bg-[#e6d200] transition-colors"

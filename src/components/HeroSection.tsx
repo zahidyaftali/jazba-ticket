@@ -460,11 +460,11 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
       </div>
 
       {/* FIND TICKETS — a slim search under the slider */}
-      <div className="relative z-10 border-t border-white/10 bg-black/50 backdrop-blur-md">
+      <div className="relative z-10 bg-black/50 backdrop-blur-md">
         <form
           role="search"
           aria-label="Find tickets"
-          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-5 sm:py-6 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] gap-x-4 md:gap-x-8 gap-y-4 items-end"
+          className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-4 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] gap-x-3 md:gap-x-4 gap-y-3 items-end"
           onSubmit={(e) => {
             e.preventDefault();
             onSearchSubmit({ query: searchVal.trim(), city: cityVal });
@@ -482,7 +482,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
                 className="w-full bg-transparent text-white placeholder-white/40 pr-8 py-2.5 text-base sm:text-sm"
                 enterKeyHint="search"
               />
-              <Search className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
             </div>
           </div>
 
@@ -501,7 +501,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
                   <option key={c} value={c} className="bg-[#111111] text-white">{c}</option>
                 ))}
               </select>
-              <MapPin className="absolute right-0 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
+              <MapPin className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
             </div>
           </div>
 

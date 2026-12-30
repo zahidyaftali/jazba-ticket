@@ -119,7 +119,7 @@ export default function ContactPage() {
       <section className="px-4 sm:px-6 md:px-8 py-16">
         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
           {/* Channels */}
-          <div className="lg:col-span-5 space-y-px bg-[#e4e4e4] border border-[#e4e4e4]">
+          <div className="lg:col-span-5 space-y-2.5 jz-tiles">
             {CHANNELS.map((c) => (
               <div
                 key={c.label}
@@ -143,7 +143,7 @@ export default function ContactPage() {
 
           {/* Form */}
           <div className="lg:col-span-7">
-            <div className="border border-black p-6 sm:p-8">
+            <div className="jz-panel p-6 sm:p-8">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-black" />
                 <h2 className="font-display font-bold text-xl">
@@ -152,7 +152,7 @@ export default function ContactPage() {
               </div>
 
               {sent ? (
-                <div className="mt-8 flex items-start gap-3 bg-[#f7f7f7] border border-[#e4e4e4] p-5">
+                <div className="mt-8 flex items-start gap-3 bg-[#f7f7f7] rounded-lg p-5">
                   <div className="w-9 h-9 bg-[#ffed00] flex items-center justify-center shrink-0">
                     <Check className="w-5 h-5 text-black stroke-[3]" />
                   </div>

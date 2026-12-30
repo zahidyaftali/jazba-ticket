@@ -27,7 +27,7 @@ export default function EventVideoSection({ video, title }: { video: EventVideo;
   const id = vertical ? video.vertical! : video.landscape;
   return (
     <section>
-      <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Watch the promo</h2>
+      <h2 className="font-display font-bold text-2xl leading-[0.95]">Watch the promo</h2>
       <div
         className={`relative overflow-hidden bg-black mt-8 ${
           vertical ? 'mx-auto w-full max-w-[360px] aspect-[9/16]' : 'w-full aspect-video'

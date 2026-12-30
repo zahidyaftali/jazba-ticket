@@ -207,9 +207,9 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
           </div>
 
           {/* Stats row — only admin-set stats appear */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 border-t border-white/15 mt-12 pt-8">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 mt-8">
             {stats.map((s) => (
-              <div key={s.label} className="pr-4 sm:px-10 sm:first:pl-0 sm:border-r sm:border-white/15 sm:last:border-r-0">
+              <div key={s.label} className="pr-4 sm:px-10 sm:first:pl-0">
                 <div className={`${overline} text-white/50`}>{s.label}</div>
                 <div className="font-display font-bold text-2xl sm:text-3xl mt-2">{s.value}</div>
               </div>
@@ -219,7 +219,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
       </section>
 
       {/* ── TABS — white catalogue band (Past shows only when added) ── */}
-      <div className="border-b border-[#f2f2f2] bg-white sticky top-[calc(60px+var(--promo-h,0px))] z-20">
+      <div className="jz-bar bg-white sticky top-[calc(60px+var(--promo-h,0px))] z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 flex">
           {([
             { id: 'about', label: 'About & booking' },
@@ -274,7 +274,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                     ))}
                   </div>
                 ) : (
-                  <div className="border border-[#f2f2f2] py-16 text-center">
+                  <div className="jz-panel py-16 text-center">
                     <p className="font-bold text-black">No live dates announced yet.</p>
                     <button
                       onClick={() => setShowContactModal(true)}
@@ -295,11 +295,11 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                   <p className="text-[#666] text-sm mt-2">A track record of sold-out rooms and standing ovations.</p>
                 </div>
 
-                <div className="border-t border-[#f2f2f2]">
+                <div>
                   {pastShows.length > 0 ? pastShows.map((show, idx) => (
                     <div
                       key={idx}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-6 border-b border-[#f2f2f2]"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5"
                     >
                       <div className="flex items-center gap-6">
                         <span className="text-sm text-[#666] w-32 shrink-0">{show.date}</span>
@@ -314,7 +314,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                         <button
                           type="button"
                           onClick={() => onViewShowDetail(show.event!)}
-                          className="text-xs font-bold border border-black px-3 py-1.5 w-fit cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                          className="text-xs font-bold bg-[#f2f2f2] px-3 py-1.5 w-fit cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                         >
                           View event
                         </button>
@@ -345,14 +345,14 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                   )}
 
                   {/* Fact rows — only facts that were set in the admin */}
-                  <div className="border-t border-[#f2f2f2] mt-10">
+                  <div className="mt-10">
                     {[
                       { label: 'Fee per event', value: 'POR' },
                       ...(artist.experienceYears > 0 ? [{ label: 'Experience', value: `${artist.experienceYears} years on stage` }] : []),
                       ...(artist.location ? [{ label: 'Based in', value: artist.location }] : []),
                       ...(artist.subCategory ? [{ label: 'Category', value: artist.subCategory }] : []),
                     ].map((row) => (
-                      <div key={row.label} className="flex items-center justify-between py-5 border-b border-[#f2f2f2]">
+                      <div key={row.label} className="flex items-center justify-between py-3">
                         <span className={`${overline} text-[#666]`}>{row.label}</span>
                         <span className="font-display font-bold text-lg">{row.value}</span>
                       </div>
@@ -364,7 +364,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                 <div className="lg:col-span-5 space-y-px">
 
                   {/* Rating tile — only when a rating was set in the admin */}
-                  <div className="border border-black p-7">
+                  <div className="jz-panel p-7">
                     {artist.rating > 0 && (
                       <>
                         <span className={`${overline} text-[#666]`}>Audience rating</span>
@@ -377,7 +377,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                         </div>
                       </>
                     )}
-                    <div className={`flex items-start gap-3 ${artist.rating > 0 ? 'border-t border-[#f2f2f2] mt-6 pt-5' : ''}`}>
+                    <div className={`flex items-start gap-3 ${artist.rating > 0 ? ' mt-5' : ''}`}>
                       <ShieldCheck className="w-5 h-5 shrink-0" />
                       <p className="text-sm text-[#222]">
                         <strong className="font-bold">Verified performer.</strong> Identity checked, fee agreed upfront, payment held in escrow until the show is done.
@@ -404,13 +404,13 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
 
                   {/* Streams — only links that were added; hidden when none */}
                   {(artist.socials?.spotify || artist.socials?.youtube) && (
-                    <div className="border border-[#e4e4e4] mt-6">
+                    <div className="jz-panel mt-6">
                       <div className={`${overline} text-[#666] px-6 pt-5 pb-3`}>Listen & watch</div>
                       {artist.socials?.spotify && (
                         <a
                           href={artist.socials.spotify}
                           target="_blank" rel="noopener noreferrer"
-                          className="flex items-center justify-between px-6 py-4 border-t border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors"
+                          className="flex items-center justify-between px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors"
                         >
                           <span className="text-sm font-bold">Spotify</span>
                           <ArrowRight className="w-4 h-4" />
@@ -420,7 +420,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                         <a
                           href={artist.socials.youtube}
                           target="_blank" rel="noopener noreferrer"
-                          className="flex items-center justify-between px-6 py-4 border-t border-[#f2f2f2] hover:bg-[#f7f7f7] transition-colors"
+                          className="flex items-center justify-between px-6 py-2.5 hover:bg-[#f7f7f7] transition-colors"
                         >
                           <span className="text-sm font-bold">YouTube</span>
                           <ArrowRight className="w-4 h-4" />
@@ -449,7 +449,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
             >
               <button
                 onClick={() => setShowContactModal(false)}
-                className="absolute top-5 right-5 w-9 h-9 border border-[#e4e4e4] flex items-center justify-center hover:border-black transition-colors cursor-pointer"
+                className="absolute top-5 right-5 w-9 h-9 bg-[#f4f4f4] hover:bg-[#e8e8e8] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />

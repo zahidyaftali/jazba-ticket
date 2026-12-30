@@ -121,7 +121,7 @@ export default function ForOrganizersPage() {
       <section className="px-4 sm:px-6 md:px-8 py-16 sm:py-20">
         <div className="max-w-7xl mx-auto">
           <SectionHead eyebrow="What you get" title="Everything to run the night" sub="The same tools we use for our own shows at Jazba Entertainment." />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-[#e4e4e4] border border-[#e4e4e4]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 jz-tiles">
             {FEATURES.map((f, i) => (
               <React.Fragment key={f.title}>
                 <Reveal delay={(i % 4) * 100} className="bg-white p-6 sm:p-7 h-full">
@@ -147,9 +147,9 @@ export default function ForOrganizersPage() {
               Every ticket is paid to Jazba Tickets through secure checkout, so buyers trust it and you never chase payments. After your event, we settle your earnings with you directly.
             </p>
           </div>
-          <div className="lg:col-span-7 border-t border-white/10">
+          <div className="lg:col-span-7">
             {INCLUDED.map((w) => (
-              <div key={w} className="flex items-center gap-4 py-4 border-b border-white/10">
+              <div key={w} className="flex items-center gap-4 py-2.5">
                 <span className="w-8 h-8 bg-[#ffed00] flex items-center justify-center shrink-0">
                   <Check className="w-4 h-4 text-black" />
                 </span>

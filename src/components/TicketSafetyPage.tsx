@@ -146,7 +146,7 @@ export default function TicketSafetyPage() {
           {SECTIONS.map((s) => (
             <div
               key={s.id}
-              className="py-8 border-b border-[#f2f2f2] last:border-b-0"
+              className="py-8"
             >
               <h2 className="font-display font-bold text-xl leading-tight flex items-center gap-3">
                 <span className="w-9 h-9 bg-[#ffed00] flex items-center justify-center shrink-0">

@@ -37,12 +37,12 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
   return (
     <div 
       onClick={() => onViewDetail?.(event)}
-      className="group bg-white    rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between cursor-pointer"
+      className="group flex h-full flex-col justify-between cursor-pointer"
       id={`event-card-${event.id}`}
     >
       <div className="relative">
         {/* IMAGE CONTAINER */}
-        <div className="aspect-video overflow-hidden relative bg-[#f7f7f7]">
+        <div className="aspect-video overflow-hidden relative rounded-xl bg-[#f7f7f7]">
           <img 
             src={event.image} 
             alt={event.title}
@@ -76,13 +76,13 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
       </div>
 
       {/* METADATA CONTENT */}
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
+      <div className="pt-3 flex-1 flex flex-col justify-between gap-2">
         <div>
-          <h3 className="font-display font-bold text-base text-neutral-800 tracking-tight leading-snug group-hover:text-[#E34718] transition-colors line-clamp-1">
+          <h3 className="font-display font-bold text-base text-neutral-800 tracking-tight leading-snug group-hover:underline line-clamp-2">
             {event.title}
           </h3>
 
-          <div className="mt-3.5 space-y-2">
+          <div className="mt-1.5 space-y-1">
             {/* LOCATION */}
             <div className="flex items-center gap-1.5 text-neutral-500 font-medium text-xs sm:text-[13px]">
               <MapPin className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
@@ -99,14 +99,14 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
 
         {/* INTERACTIVE BOOK BUTTON */}
         {!ticketsOnSale(event) ? (
-        <div className="pt-3.5   flex items-center justify-between">
+        <div className="pt-1 flex items-center justify-between">
           <div>
             <span className="text-[9px] font-semibold text-neutral-400 block text-sentence tracking-wider">Tickets</span>
             <span className="font-display font-black text-neutral-900 text-lg">{salesClosed(event) ? 'Sales closed' : 'On sale soon'}</span>
           </div>
           <button
             onClick={(e) => { e.stopPropagation(); onViewDetail?.(event); }}
-            className="flex items-center gap-1.5 bg-white border border-neutral-900 hover:bg-neutral-100 text-neutral-900 px-4 py-2.5 rounded-full text-xs font-bold tracking-wide transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 bg-[#f2f2f2] hover:bg-[#e8e8e8] text-neutral-900 px-4 py-2.5 rounded-full text-xs font-bold tracking-wide transition-all active:scale-95 cursor-pointer"
             id={`btn-details-${event.id}`}
           >
             View details
@@ -114,7 +114,7 @@ export default function EventCard({ event, onBook, onViewDetail }: EventCardProp
           </button>
         </div>
         ) : (
-        <div className="pt-3.5   flex items-center justify-between">
+        <div className="pt-1 flex items-center justify-between">
           <div>
             <span className="text-[9px] font-semibold text-neutral-400 block text-sentence tracking-wider">Prices from</span>
             <span className="font-display font-black text-neutral-900 text-lg">{formatFrom(eventFromPrice(event), event)}</span>

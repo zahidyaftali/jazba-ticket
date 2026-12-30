@@ -466,6 +466,42 @@ button:active { transform: scale(0.985); }
 @keyframes jzHeroFill { to { transform: scaleX(1); } }
 #hero-section select { border-bottom-color: rgba(255, 255, 255, 0.4) !important; color: #fff; }
 
+/* ---------------------------------------------------------------
+   7c. PUBLIC SITE — clean and soft: few lines, small rounded corners,
+   grey fills instead of outlines. #jazbaticket-root is the public site
+   only; the admin and organiser portals keep their own look.
+   --------------------------------------------------------------- */
+#jazbaticket-root .jz-panel { border: 1px solid #ebebeb; border-radius: 12px; overflow: hidden; }
+#jazbaticket-root .jz-tiles > * { border-radius: 10px; overflow: hidden; }
+#jazbaticket-root .jz-tiles > .bg-white { background: #f7f7f7; }
+#jazbaticket-root .jz-bar { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06) !important; }
+#jazbaticket-root .jz-bar-up { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important; }
+#jazbaticket-root .jz-pop { border-radius: 12px; overflow: hidden auto; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14) !important; }
+#jazbaticket-root .jz-glass, #jazbaticket-root .jz-glass-dark { border: 0; border-radius: 12px; }
+#jazbaticket-root :is(.rounded, .rounded-sm, .rounded-md) { border-radius: 4px !important; }
+#jazbaticket-root :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 10px !important; }
+#jazbaticket-root :is(button, a[class*="bg-"][class*="px-"], a[class*="border"][class*="px-"]) { border-radius: 8px; }
+#jazbaticket-root :is(button, a).rounded-full { border-radius: 8px !important; }
+#jazbaticket-root :is(button, a).rounded-full:not([class*="px-"], .w-full) { border-radius: 9999px !important; }
+#jazbaticket-root #main-navigation-header > * { border-radius: 0; }
+#jazbaticket-root :is(#login-page-root, #signup-page-root) button.bg-white { background-color: #f4f4f4; }
+#jazbaticket-root :is(div, section, main, aside, form).bg-white[class*="rounded"]:not(.border),
+#jazbaticket-root :is(button, a).bg-white[class*="rounded"]:not(.border) { border: 0; }
+#jazbaticket-root div.cursor-pointer.bg-white[class*="rounded"]:hover { transform: none; }
+
+/* Fields: a soft grey box; a dark outline only while typing */
+#jazbaticket-root :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) {
+  background-color: #f4f4f4;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+}
+#jazbaticket-root :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):not([class*="pl-"], [class*="px-3"], [class*="px-4"]) { padding-left: 12px; }
+#jazbaticket-root :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):not([class*="pr-"], [class*="px-3"], [class*="px-4"]) { padding-right: 12px; }
+#jazbaticket-root :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea):focus { border-color: #000 !important; }
+#jazbaticket-root :is(footer, #hero-section, .bg-black) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { background-color: rgba(255, 255, 255, 0.12); }
+#jazbaticket-root :is(footer, #hero-section, .bg-black) :is(input, select, textarea):focus { border-color: rgba(255, 255, 255, 0.7) !important; }
+#jazbaticket-root .bg-black .bg-white :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { background-color: #f4f4f4; }
+
 @media print {
   .jz-reveal { opacity: 1 !important; transform: none !important; }
   .jz-glow, .jz-doodles { display: none !important; }

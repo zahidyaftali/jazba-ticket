@@ -194,8 +194,8 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
       {/* TOP EVENTS */}
       <section className="relative" id="top-events">
       <TicketDoodles />
-      <div className="max-w-7xl mx-auto px-4 py-16 sm:px-6 md:px-8 jz-above">
-        <Reveal className="flex items-end justify-between mb-10">
+      <div className="max-w-7xl mx-auto px-4 py-9 sm:px-6 md:px-8 jz-above">
+        <Reveal className="flex items-end justify-between mb-5">
           <div>
             <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">Featured</span>
             <h2 className="text-3xl md:text-4xl font-display font-bold text-black tracking-tight leading-[0.95] mt-2">Top events</h2>
@@ -217,7 +217,7 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
             <p className="text-xs text-neutral-500 font-bold mt-1">See every upcoming show on the events page.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
             {topEvents.map((evt, i) => (
               <React.Fragment key={evt.id}>
                 <Reveal delay={Math.min(i, 3) * 120}>
@@ -231,7 +231,7 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
       </section>
 
       {!eventsLoaded ? (
-        <section className="max-w-7xl mx-auto px-4 py-16 sm:px-6 md:px-8">
+        <section className="max-w-7xl mx-auto px-4 py-9 sm:px-6 md:px-8">
           <EventGridSkeleton />
         </section>
       ) : (
@@ -240,8 +240,8 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
 
       {/* NEAR BY — hidden while there are no local shows to list */}
       {(!eventsLoaded || nearByEvents.length > 0) && (
-      <section className="max-w-7xl mx-auto px-4 py-16 sm:px-6 md:px-8" id="near-by">
-        <div className="flex items-end justify-between mb-10">
+      <section className="max-w-7xl mx-auto px-4 py-9 sm:px-6 md:px-8" id="near-by">
+        <div className="flex items-end justify-between mb-5">
           <div>
             <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#666]">Close to home</span>
             <h2 className="text-3xl md:text-4xl font-display font-bold text-black tracking-tight leading-[0.95] mt-2">Events near you</h2>
@@ -257,7 +257,7 @@ function HomeView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded:
         {!eventsLoaded ? (
           <EventGridSkeleton />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
             {nearByEvents.map((evt) => (
               <EventCard key={evt.id} event={evt} onBook={goCheckout} onViewDetail={goDetail} />
             ))}

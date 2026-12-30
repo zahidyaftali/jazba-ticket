@@ -52,7 +52,7 @@ export default function PresenterCard({
   const shownBio = profile?.description || (sameAsNamed ? bio : '') || '';
   const shownImage = profile?.logoUrl || (sameAsNamed ? imageUrl : '') || '';
 
-  const card = 'bg-white border border-[#e4e4e4] p-6 sm:p-8';
+  const card = 'bg-[#f7f7f7] rounded-xl p-5 sm:p-6';
 
   // An event run by an organiser account may name someone else: wait for the
   // account's profile rather than flash the wrong name first.
@@ -110,7 +110,7 @@ export default function PresenterCard({
         )}
       </div>
 
-      {shownBio && <p className="text-sm text-[#666] leading-relaxed border-t border-[#f2f2f2] mt-6 pt-5">{shownBio}</p>}
+      {shownBio && <p className="text-sm text-[#666] leading-relaxed mt-5">{shownBio}</p>}
     </div>
   );
 }

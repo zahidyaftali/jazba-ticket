@@ -7,7 +7,7 @@ import { ContentBlock, ContentSection, TextRun } from '../types';
 // ContentBlock in src/types.ts), in the site's own black/white/yellow style.
 
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
-export const sectionHeadingClass = 'font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4';
+export const sectionHeadingClass = 'font-display font-bold text-2xl leading-[0.95]';
 
 /** Text runs with bold, italics and links. "/…" links stay on this site;
  *  web links open in a new tab; mailto:/tel: open the mail or phone app. */
@@ -63,13 +63,13 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
     case 'list':
       if (block.facts) {
         return (
-          <dl className="border-t border-[#f2f2f2]">
+          <dl >
             {block.items.map((runs, i) => {
               const { label, value } = splitFact(runs);
               return (
                 <div
                   key={i}
-                  className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-x-6 gap-y-1 py-3.5 border-b border-[#f2f2f2] text-sm"
+                  className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-x-6 gap-y-1 py-3.5 text-sm"
                 >
                   <dt className={`${overline} text-[#8a8a8a] sm:pt-1`}>{label}</dt>
                   <dd className="text-[#222] leading-relaxed break-words">
@@ -99,7 +99,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
         (_, col) => block.rows.length > 0 && block.rows.every((row) => !row[col] || isNumeric(row[col])),
       );
       return (
-        <div className="overflow-x-auto border border-[#e4e4e4]">
+        <div className="overflow-x-auto jz-panel">
           <table className="w-full text-sm">
             {block.head.length > 0 && (
               <thead>
@@ -114,7 +114,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
             )}
             <tbody>
               {block.rows.map((row, r) => (
-                <tr key={r} className="border-t border-[#f2f2f2] first:border-t-0">
+                <tr key={r} >
                   {row.map((cell, i) => (
                     <td
                       key={i}
@@ -139,7 +139,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
             alt={block.alt}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="w-full h-auto border border-[#e4e4e4] bg-[#f7f7f7]"
+            className="w-full h-auto rounded-xl bg-[#f7f7f7]"
           />
           {block.caption && <figcaption className="text-xs text-[#8a8a8a] mt-2">{block.caption}</figcaption>}
         </figure>
@@ -147,7 +147,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
 
     case 'partners':
       return (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#f2f2f2] border border-[#f2f2f2]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 jz-tiles">
           {block.items.map((partner, i) => (
             <div key={i} className="bg-white p-6 text-center">
               {partner.logo && (
@@ -172,7 +172,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
       return (
         <div>
           {block.lead && <p className="text-base text-[#222] leading-relaxed">{block.lead}</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#e4e4e4] border border-[#e4e4e4] mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 jz-tiles mt-6">
             {block.items.map((pkg, i) => (
               <div key={i} className={`p-6 ${pkg.featured ? 'bg-black text-white' : 'bg-white'}`}>
                 <div className="flex items-start justify-between gap-3">
@@ -215,7 +215,7 @@ export function Block({ block, lineup }: { key?: React.Key; block: ContentBlock;
           href={block.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-between gap-4 border border-black px-5 py-4 text-sm font-bold hover:bg-[#f7f7f7] transition-colors"
+          className="flex items-center justify-between gap-4 bg-[#f2f2f2] px-5 py-4 text-sm font-bold hover:bg-[#e8e8e8] transition-colors"
         >
           <span className="flex items-center gap-3">
             <FileText className="w-5 h-5 shrink-0" /> {block.label}

@@ -337,7 +337,7 @@ export default function TermsOfUsePage({ onBackToHome }: TermsOfUsePageProps) {
       {/* ── INTRO + SECTIONS — white catalogue ────────────────── */}
       <section className="px-4 sm:px-6 md:px-8 pt-14">
         <div className="max-w-4xl mx-auto">
-          <div className="text-sm text-[#444] leading-relaxed border-b border-[#f2f2f2] pb-8">
+          <div className="text-sm text-[#444] leading-relaxed pb-8">
             <p>
               Welcome to Jazba Tickets. These Terms of Use ("Terms") govern your
               access to and use of jazba-ticket.vercel.app and any associated
@@ -354,7 +354,7 @@ export default function TermsOfUsePage({ onBackToHome }: TermsOfUsePageProps) {
           {SECTIONS.map((s) => (
             <div
               key={s.id}
-              className="py-8 border-b border-[#f2f2f2] last:border-b-0"
+              className="py-8"
             >
               <h2 className="font-display font-bold text-xl leading-tight flex items-baseline gap-3">
                 <span className="text-[#8a8a8a] font-bold text-sm shrink-0">

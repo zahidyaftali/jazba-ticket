@@ -25,7 +25,7 @@ const STEPS = [
 export default function HowItWorks() {
   return (
     <SoftBand labelledBy="how-it-works-title">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-14 sm:py-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-10">
         <SectionHead
           id="how-it-works-title"
           eyebrow="New here?"
@@ -47,7 +47,7 @@ export default function HowItWorks() {
           ))}
         </ol>
 
-        <Reveal delay={200} className="mt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-black/10 pt-6">
+        <Reveal delay={200} className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ">
           <p className="text-sm text-[#444]">
             <span className="font-bold text-black">Running an event?</span> Sell tickets, scan at the door and see every sale live.
           </p>

@@ -302,7 +302,7 @@ export default function EventDetailPage({
   const lineupInContent = content.some((section) => section.blocks.some((b) => b.type === 'lineup'));
 
   const lineupGrid = artistsList.length > 0 ? (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#f2f2f2] border border-[#f2f2f2]">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 jz-tiles">
       {artistsList.map((artist, idx) => (
         <div key={idx} className="bg-white p-6 text-center">
           <div className="w-16 h-16 rounded-full overflow-hidden mx-auto bg-[#f2f2f2] flex items-center justify-center">
@@ -331,12 +331,12 @@ export default function EventDetailPage({
       {/* Dates & venues — tours and partner-sold events, one row per city */}
       {shows.length > 0 && (
       <section>
-        <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">
+        <h2 className="font-display font-bold text-2xl leading-[0.95]">
           {shows.length > 1 ? 'Dates & venues' : 'Tickets'}
         </h2>
         <div>
           {shows.map((show, idx) => (
-            <div key={idx} className="py-6 border-b border-[#f2f2f2]">
+            <div key={idx} className="py-3.5">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="min-w-0">
                   {show.when && <span className={`${overline} text-[#8a8a8a]`}>{show.when}</span>}
@@ -359,7 +359,7 @@ export default function EventDetailPage({
               {show.prices.length > 0 && (
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 mt-4">
                   {show.prices.map((p, i) => (
-                    <li key={i} className="flex items-baseline justify-between gap-4 py-3 border-t border-[#f2f2f2] text-sm">
+                    <li key={i} className="flex items-baseline justify-between gap-4 py-3 text-sm">
                       <span className="min-w-0">
                         <span className="font-bold">{p.name}</span>
                         {p.note && <span className="block text-xs text-[#666] mt-0.5">{p.note}</span>}
@@ -378,13 +378,13 @@ export default function EventDetailPage({
       {/* Packages booked by enquiry, e.g. student batches */}
       {enquiryPackages.length > 0 && !eventEnded && (
       <section>
-        <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Group bookings</h2>
+        <h2 className="font-display font-bold text-2xl leading-[0.95]">Group bookings</h2>
         <p className="text-sm text-[#666] leading-relaxed mt-6">
           These packages are booked directly with the Jazba team — get in touch and we'll reserve your places.
         </p>
         <ul className="mt-4">
           {enquiryPackages.map((p, i) => (
-            <li key={i} className="flex items-baseline justify-between gap-4 py-4 border-b border-[#f2f2f2] text-sm">
+            <li key={i} className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
               <span className="min-w-0">
                 <span className="font-bold">{p.name}</span>
                 {p.note && <span className="block text-xs text-[#666] mt-0.5">{p.note}</span>}
@@ -427,7 +427,7 @@ export default function EventDetailPage({
       )}
 
       {/* ── TOP STRIP ─────────────────────────────────────────── */}
-      <div className="border-b border-[#f2f2f2]">
+      <div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 h-14 flex items-center justify-between">
           <button
             onClick={onBack}
@@ -439,7 +439,7 @@ export default function EventDetailPage({
           <div className="flex items-center gap-2">
             <button
               onClick={() => toggleSaved(event.id)}
-              className="w-10 h-10 border border-[#e4e4e4] hover:border-black flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 bg-[#f4f4f4] hover:bg-[#e8e8e8] flex items-center justify-center transition-colors cursor-pointer"
               title={isLiked ? 'Saved — tap to remove' : 'Save event'}
               aria-pressed={isLiked}
             >
@@ -447,7 +447,7 @@ export default function EventDetailPage({
             </button>
             <button
               onClick={handleShare}
-              className="w-10 h-10 border border-[#e4e4e4] hover:border-black flex items-center justify-center transition-colors cursor-pointer relative"
+              className="w-10 h-10 bg-[#f4f4f4] hover:bg-[#e8e8e8] flex items-center justify-center transition-colors cursor-pointer relative"
               title="Share event"
             >
               {shareCopied && (
@@ -475,7 +475,7 @@ export default function EventDetailPage({
         </div>
         <GlowField tone="dark" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-20 sm:py-28 relative z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-10 sm:py-14 relative z-10">
           <span className={`${overline} bg-[#ffed00] text-black px-3 py-1.5 inline-block`}>
             {categoryLabel(event.category)}
           </span>
@@ -489,7 +489,7 @@ export default function EventDetailPage({
             </p>
           )}
 
-          <div className="flex flex-wrap gap-x-8 gap-y-3 border-t border-white/15 mt-10 pt-6 text-sm">
+          <div className="flex flex-wrap gap-x-8 gap-y-3 mt-6 text-sm">
             <span className="flex items-center gap-2"><Calendar className="w-4 h-4 text-[#ffed00]" />{event.fullDate || `${event.date}, ${event.year || '2026'}`}</span>
             <span className="flex items-center gap-2"><Clock className="w-4 h-4 text-[#ffed00]" />{event.time}</span>
             <span className="flex items-center gap-2"><MapPin className="w-4 h-4 text-[#ffed00]" />{event.location}</span>
@@ -505,11 +505,11 @@ export default function EventDetailPage({
       </section>
 
       {/* ── BODY — white catalogue + sticky rail ──────────────── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-14">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
 
           {/* LEFT — content sections */}
-          <div className="lg:col-span-7 space-y-16">
+          <div className="lg:col-span-7 space-y-9">
 
             {content.length > 0 ? (
               // Events from jazbaentertainment.com: the whole post, section by
@@ -530,7 +530,7 @@ export default function EventDetailPage({
             {/* About — only when a description or highlights were added */}
             {(description || highlights.length > 0) && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">About this event</h2>
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">About this event</h2>
               {description && hasFormattedDescription(event.id) && (
                 <div className="space-y-5 mt-6">
                   {descriptionBlocks(description).map((block, idx) => (
@@ -547,9 +547,9 @@ export default function EventDetailPage({
               )}
 
               {highlights.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 border-t border-[#f2f2f2] mt-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 mt-4">
                   {highlights.map((h) => (
-                    <div key={h} className="flex items-center gap-3 py-4 border-b border-[#f2f2f2] text-sm">
+                    <div key={h} className="flex items-center gap-3 py-2.5 text-sm">
                       <Check className="w-4 h-4 shrink-0" />
                       <span>{h}</span>
                     </div>
@@ -567,16 +567,16 @@ export default function EventDetailPage({
             {/* Schedule — only when a running order was added */}
             {agendaSchedule.length > 0 && (
             <section>
-              <div className="flex items-end justify-between border-b border-black pb-4">
+              <div className="flex items-end justify-between">
                 <h2 className="font-display font-bold text-2xl leading-[0.95]">Running order</h2>
                 <span className={`${overline} text-[#8a8a8a]`}>Local time</span>
               </div>
 
-              <div className="border-b border-[#f2f2f2]">
+              <div>
                 {agendaSchedule.map((item) => {
                   const isSelected = selectedAgendaId === item.id;
                   return (
-                    <div key={item.id} className="border-b border-[#f2f2f2] last:border-b-0">
+                    <div key={item.id} >
                       <button
                         onClick={() => setSelectedAgendaId(isSelected ? null : item.id)}
                         className="w-full flex items-center justify-between gap-4 py-5 cursor-pointer text-left group"
@@ -614,19 +614,19 @@ export default function EventDetailPage({
             {/* Lineup — when performers were added and the post didn't already place them */}
             {lineupGrid && !lineupInContent && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">On stage</h2>
-              <div className="mt-8">{lineupGrid}</div>
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">On stage</h2>
+              <div className="mt-4">{lineupGrid}</div>
             </section>
             )}
 
             {/* Stage & venue layout — only when a layout image was added */}
             {event.layoutImage && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Stage &amp; venue layout</h2>
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">Stage &amp; venue layout</h2>
               <button
                 type="button"
                 onClick={() => setZoomImage(event.layoutImage!)}
-                className="group relative block w-full mt-8 overflow-hidden cursor-zoom-in bg-[#f7f7f7] border border-[#f2f2f2]"
+                className="group relative block w-full mt-4 overflow-hidden rounded-xl cursor-zoom-in bg-[#f7f7f7]"
                 title="Tap to enlarge"
               >
                 <img
@@ -645,11 +645,11 @@ export default function EventDetailPage({
             {/* Venue — only when a map, transport or parking info was added */}
             {hasVenueSection && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Getting there</h2>
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">Getting there</h2>
 
               {/* Live Google Map */}
               {mapEmbedSrc && (
-                <div className="relative h-72 overflow-hidden mt-8 border border-[#e4e4e4] bg-[#f7f7f7]">
+                <div className="relative h-72 overflow-hidden rounded-xl mt-4 bg-[#f7f7f7]">
                   <iframe
                     src={mapEmbedSrc}
                     title={`Map — ${event.location}`}
@@ -662,7 +662,7 @@ export default function EventDetailPage({
               )}
 
               {(venueTransport.length > 0 || venueParking.length > 0) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#f2f2f2] border border-[#f2f2f2] mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 jz-tiles mt-6">
                   {venueTransport.length > 0 && (
                     <div className="bg-white p-6">
                       <span className={`${overline} text-[#666]`}>By public transport</span>
@@ -691,8 +691,8 @@ export default function EventDetailPage({
             {/* Organizer and co-presenters — the same card for each */}
             {presenters.length > 0 && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Presented by</h2>
-              <div className="mt-8 space-y-4">
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">Presented by</h2>
+              <div className="mt-4 space-y-4">
                 {presenters.map((p) => (
                   <React.Fragment key={p.name}>
                     <PresenterCard
@@ -713,8 +713,8 @@ export default function EventDetailPage({
             {/* Gallery — only when past-show images were added */}
             {galleryImages.length > 0 && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">From past shows</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-[#f2f2f2] border border-[#f2f2f2] mt-8">
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">From past shows</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 jz-tiles mt-4">
                 {galleryImages.map((img, idx) => (
                   <button
                     key={idx}
@@ -739,12 +739,12 @@ export default function EventDetailPage({
             {/* FAQs — only when questions were added */}
             {faqList.length > 0 && (
             <section>
-              <h2 className="font-display font-bold text-2xl leading-[0.95] border-b border-black pb-4">Good to know</h2>
-              <div className="border-b border-[#f2f2f2] mt-4">
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">Good to know</h2>
+              <div className="mt-4">
                 {faqList.map((item) => {
                   const isOpen = openFaqId === item.id;
                   return (
-                    <div key={item.id} className="border-b border-[#f2f2f2] last:border-b-0">
+                    <div key={item.id} >
                       <button
                         type="button"
                         onClick={() => setOpenFaqId(isOpen ? null : item.id)}
@@ -753,7 +753,7 @@ export default function EventDetailPage({
                         <span className="font-display font-bold text-base group-hover:opacity-70 transition-opacity">
                           {item.question}
                         </span>
-                        <span className="w-8 h-8 border border-[#e4e4e4] flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-full bg-[#f4f4f4] flex items-center justify-center shrink-0">
                           {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                         </span>
                       </button>
@@ -782,7 +782,7 @@ export default function EventDetailPage({
           {/* RIGHT — sticky booking rail (or "event ended" notice) */}
           <div ref={ticketsRef} id="tickets" className="lg:col-span-5 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))] lg:self-start">
             {eventEnded ? (
-            <div className="border border-black p-8">
+            <div className="jz-panel p-8">
               <span className={`${overline} bg-black text-white px-3 py-1.5 inline-block`}>Past event</span>
               <h3 className="font-display font-bold text-2xl leading-[0.95] mt-4">This event has ended</h3>
               <p className="text-sm text-[#666] leading-relaxed mt-3">
@@ -796,7 +796,7 @@ export default function EventDetailPage({
               </button>
             </div>
             ) : allClosed ? (
-            <div className="border border-black p-6 sm:p-8">
+            <div className="jz-panel p-6 sm:p-8">
               <span className={`${overline} bg-black text-[#ffed00] px-3 py-1.5 inline-block`}>
                 {availableTiers.every((t) => stateOf(t).ended) ? 'Sales ended' : 'Sold out'}
               </span>
@@ -809,7 +809,7 @@ export default function EventDetailPage({
               <WaitlistForm eventId={event.id} eventTitle={event.title} compact />
             </div>
             ) : availableTiers.length === 0 ? (
-            <div className="border border-black p-8">
+            <div className="jz-panel p-8">
               <span className={`${overline} bg-[#ffed00] text-black px-3 py-1.5 inline-block`}>
                 {event.externalTicketUrl ? 'Partner tickets' : 'On sale soon'}
               </span>
@@ -840,7 +840,7 @@ export default function EventDetailPage({
               )}
             </div>
             ) : (
-            <div className="border border-black">
+            <div className="jz-panel">
 
               <SaleBanner eventId={event.id} />
               <NewYearBox
@@ -853,12 +853,12 @@ export default function EventDetailPage({
                 }}
               />
 
-              <div className="px-6 py-5 border-b border-[#f2f2f2]">
+              <div className="px-6 py-3">
                 <span className={`${overline} text-[#666]`}>Tickets</span>
               </div>
 
               {/* Tier rows — only the packages this event offers */}
-              <div className="px-6 border-b border-[#f2f2f2]">
+              <div className="px-6">
                 {availableTiers.map((option) => {
                   const { tier, name, note, price, groupSize } = option;
                   const st = stateOf(option);
@@ -874,7 +874,7 @@ export default function EventDetailPage({
                     }}
                     disabled={!st.open}
                     aria-disabled={!st.open}
-                    className={`w-full flex items-center justify-between py-4 border-b border-[#f2f2f2] last:border-b-0 text-left group ${
+                    className={`w-full flex items-center justify-between py-2.5 text-left group ${
                       st.open ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
                     }`}
                   >
@@ -906,7 +906,7 @@ export default function EventDetailPage({
 
               {/* Seats, or the number of tickets */}
               {needsSeats ? (
-              <div className="px-6 py-5 border-b border-[#f2f2f2]">
+              <div className="px-6 py-3">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <span className="font-bold text-sm block">Seats</span>
@@ -917,14 +917,14 @@ export default function EventDetailPage({
                   <button
                     type="button"
                     onClick={() => setPickingSeats(true)}
-                    className="shrink-0 border border-black px-4 h-10 text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                    className="shrink-0 bg-[#f2f2f2] px-4 h-10 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                   >
                     {seats.length ? 'Change' : 'See the plan'}
                   </button>
                 </div>
               </div>
               ) : (
-              <div className="px-6 py-5 border-b border-[#f2f2f2] flex items-center justify-between">
+              <div className="px-6 py-3 flex items-center justify-between">
                 <div>
                   <span className="font-bold text-sm block">Tickets</span>
                 </div>
@@ -932,7 +932,7 @@ export default function EventDetailPage({
                   <button
                     disabled={quantity <= 1}
                     onClick={() => setQuantity((prev) => prev - 1)}
-                    className="w-10 h-10 border border-black flex items-center justify-center cursor-pointer hover:bg-[#f7f7f7] disabled:opacity-30 disabled:hover:bg-white transition-colors"
+                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] disabled:opacity-30 disabled:hover:bg-[#f2f2f2] transition-colors"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -940,7 +940,7 @@ export default function EventDetailPage({
                   <button
                     disabled={quantity >= maxQty}
                     onClick={() => setQuantity((prev) => prev + 1)}
-                    className="w-10 h-10 border border-black flex items-center justify-center cursor-pointer hover:bg-[#f7f7f7] disabled:opacity-30 disabled:hover:bg-white transition-colors"
+                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] disabled:opacity-30 disabled:hover:bg-[#f2f2f2] transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -949,7 +949,7 @@ export default function EventDetailPage({
               )}
 
               {/* Promo */}
-              <form onSubmit={handleApplyPromo} className="px-6 py-5 border-b border-[#f2f2f2]">
+              <form onSubmit={handleApplyPromo} className="px-6 py-3">
                 <label className={`${overline} text-[#666] block mb-2`}>Promo code</label>
                 <div className="flex gap-3">
                   <input
@@ -990,7 +990,7 @@ export default function EventDetailPage({
                       <span>−{formatPrecise(totals.discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between items-baseline border-t border-black mt-4 pt-4">
+                  <div className="flex justify-between items-baseline mt-3 pt-1">
                     <span className="font-display font-bold text-lg">Total</span>
                     <span className="font-display font-bold text-2xl">{formatPrecise(totals.total)}</span>
                   </div>
@@ -1031,8 +1031,8 @@ export default function EventDetailPage({
 
         {/* ── RELATED EVENTS ─────────────────────────────────── */}
         {relatedEvents.length > 0 && (
-        <div className="border-t border-black mt-20 pt-14">
-          <div className="flex items-end justify-between mb-10">
+        <div className="mt-12">
+          <div className="flex items-end justify-between mb-5">
             <div>
               <h3 className="font-display font-bold text-3xl leading-[0.95]">You might also like</h3>
               <p className="text-sm text-[#666] mt-2">More live shows near {event.location.split(',').pop()?.trim() || 'you'}.</p>
@@ -1084,7 +1084,7 @@ export default function EventDetailPage({
       {/* ── PHONE TICKET BAR ──────────────────────────────────── */}
       {onSale && !ticketsInView && (
         <div
-          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-black px-4 pt-3 flex items-center justify-between gap-4"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white jz-bar-up px-4 pt-3 flex items-center justify-between gap-4"
           style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
         >
           <div className="min-w-0">

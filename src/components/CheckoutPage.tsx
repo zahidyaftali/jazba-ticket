@@ -459,7 +459,7 @@ export default function CheckoutPage({
             transfer, we'll email your ticket confirmation to <span className="font-bold text-black break-all">{emailAddress}</span>.
           </p>
 
-          <div className="border border-black text-left mt-8 divide-y divide-[#f2f2f2]">
+          <div className="jz-panel text-left mt-8">
             {[
               ['Reference', epResult.orderRef],
               ['Event', event.title],
@@ -506,7 +506,7 @@ export default function CheckoutPage({
               <>We couldn’t email your tickets just now, but they’re saved under My tickets in your account.</>
             )}
           </p>
-          <div className="border border-black text-left mt-8 divide-y divide-[#f2f2f2]">
+          <div className="jz-panel text-left mt-8">
             {[
               ['Order', freeResult.orderId],
               ['Event', event.title],
@@ -568,7 +568,7 @@ export default function CheckoutPage({
     <div className="jz-page bg-white min-h-screen text-black pb-24" id="checkout-page-root">
 
       {/* ── TOP STRIP ─────────────────────────────────────────── */}
-      <div className="border-b border-[#f2f2f2]">
+      <div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 h-14 flex items-center justify-between">
           <button
             type="button"
@@ -599,7 +599,7 @@ export default function CheckoutPage({
             </p>
 
             {/* Detected location banner */}
-            <div className="flex items-center gap-3 border border-[#e4e4e4] px-5 py-4 mt-8">
+            <div className="flex items-center gap-3 jz-panel px-5 py-4 mt-5">
               <Globe className="w-5 h-5 shrink-0" />
               {isDetecting ? (
                 <span className="text-sm text-[#666] flex items-center gap-2">
@@ -621,7 +621,7 @@ export default function CheckoutPage({
 
             {/* 1 · Your details */}
             <div className="mt-10">
-              <div className="flex items-baseline gap-3 border-b border-black pb-3">
+              <div className="flex items-baseline gap-3">
                 <span className="font-display font-bold text-lg">1</span>
                 <h2 className="font-display font-bold text-xl">Your details</h2>
               </div>
@@ -744,7 +744,7 @@ export default function CheckoutPage({
 
             {/* 2 · Payment */}
             <div className="mt-12" id="payment-system-container">
-              <div className="flex items-baseline gap-3 border-b border-black pb-3">
+              <div className="flex items-baseline gap-3">
                 <span className="font-display font-bold text-lg">2</span>
                 <h2 className="font-display font-bold text-xl">{isFree ? 'Confirm' : 'Payment'}</h2>
               </div>
@@ -846,7 +846,7 @@ export default function CheckoutPage({
                 </button>
 
                 {/* Most declines can be fixed by the buyer, so say how here. */}
-                <div className="flex items-start gap-2.5 bg-white border border-[#e4e4e4] p-3.5 mt-4 text-xs text-[#666] leading-relaxed">
+                <div className="flex items-start gap-2.5 bg-[#f7f7f7] rounded-lg p-3.5 mt-4 text-xs text-[#666] leading-relaxed">
                   <CreditCard className="w-4 h-4 shrink-0 mt-0.5 text-black" />
                   <p>
                     <span className="font-bold text-black">Card declined?</span>{' '}
@@ -867,7 +867,7 @@ export default function CheckoutPage({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e4e4e4] mt-6 pt-5 text-xs text-[#8a8a8a]">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-5 text-xs text-[#8a8a8a]">
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" /> 256-bit SSL encryption
                   </span>
@@ -889,7 +889,7 @@ export default function CheckoutPage({
                 </div>
 
                 {/* The two figures the buyer types into the Easypaisa app */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#e4e4e4] border border-[#e4e4e4] mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 jz-tiles mt-6">
                   {([
                     ['amount', 'Amount to send', easypaisaAmount, easypaisaAmount.replace(/\D/g, '')],
                     ['account', 'Easypaisa account', EASYPAISA_ACCOUNT_DISPLAY, EASYPAISA_ACCOUNT],
@@ -902,7 +902,7 @@ export default function CheckoutPage({
                           type="button"
                           onClick={() => copyValue(key, raw)}
                           aria-label={`Copy ${label.toLowerCase()}`}
-                          className="flex items-center gap-1.5 border border-black px-2.5 py-1.5 text-xs font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors shrink-0"
+                          className="flex items-center gap-1.5 bg-[#f2f2f2] px-2.5 py-1.5 text-xs font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors shrink-0"
                         >
                           {copied === key ? <><Check className="w-3.5 h-3.5" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}
                         </button>
@@ -991,7 +991,7 @@ export default function CheckoutPage({
                     : <><Check className="w-4 h-4" /> I've paid — submit for verification</>}
                 </button>
 
-                <p className="text-xs text-[#8a8a8a] border-t border-[#e4e4e4] mt-6 pt-5 leading-relaxed">
+                <p className="text-xs text-[#8a8a8a] mt-5 leading-relaxed">
                   Your name, phone, email, ticket category and number of tickets are sent with your screenshot.
                   Once we've received your payment, we'll email your ticket confirmation{emailAddress ? <> to <span className="text-black break-all">{emailAddress}</span></> : ''}.
                 </p>
@@ -1006,12 +1006,12 @@ export default function CheckoutPage({
           <div className="lg:col-span-5 lg:sticky lg:top-20 lg:self-start">
             <div className="relative">
             <GlowField tone="light" className="-inset-6" />
-            <div className="border border-black jz-above bg-white/75 backdrop-blur-xl">
+            <div className="jz-panel jz-above bg-white/75 backdrop-blur-xl">
 
               <SaleBanner eventId={event.id} />
 
               {/* Event strip */}
-              <div className="p-6 border-b border-[#f2f2f2]">
+              <div className="px-6 py-3">
                 <span className={`${overline} text-[#666]`}>Your order</span>
                 <div className="flex gap-4 mt-4">
                   <div className="w-20 h-20 overflow-hidden bg-[#f7f7f7] shrink-0">
@@ -1034,7 +1034,7 @@ export default function CheckoutPage({
               </div>
 
               {/* Tier rows */}
-              <div className="p-6 border-b border-[#f2f2f2]">
+              <div className="px-6 py-3">
                 <span className={`${overline} text-[#666] block mb-1`}>Ticket type</span>
                 {availableTiers.filter((t) => !seated || t.tier === ticketTier).map((option) => {
                   const { tier, name, price, groupSize } = option;
@@ -1047,7 +1047,7 @@ export default function CheckoutPage({
                     type="button"
                     onClick={() => st.open && setTicketTier(tier)}
                     disabled={!st.open}
-                    className={`w-full flex items-center justify-between py-4 border-b border-[#f2f2f2] last:border-b-0 text-left group ${st.open ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                    className={`w-full flex items-center justify-between py-2.5 text-left group ${st.open ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <span
@@ -1074,7 +1074,7 @@ export default function CheckoutPage({
 
               {/* Seats, or the number of tickets */}
               {seated ? (
-              <div className="p-6 border-b border-[#f2f2f2] outline-none" id="checkout-seats" tabIndex={-1}>
+              <div className="px-6 py-3 outline-none" id="checkout-seats" tabIndex={-1}>
                 <div className="flex items-start justify-between gap-4 text-sm">
                   <div className="min-w-0">
                     <span className="font-bold block">{ticketCount} {ticketCount === 1 ? 'ticket' : 'tickets'}</span>
@@ -1098,7 +1098,7 @@ export default function CheckoutPage({
                 )}
               </div>
               ) : (
-              <div className="p-6 border-b border-[#f2f2f2] flex items-center justify-between">
+              <div className="px-6 py-3 flex items-center justify-between">
                 <div>
                   <span className="font-bold text-sm block">Tickets</span>
                 </div>
@@ -1106,7 +1106,7 @@ export default function CheckoutPage({
                   <button
                     type="button"
                     onClick={() => setTicketCount(Math.max(1, ticketCount - 1))}
-                    className="w-10 h-10 border border-black flex items-center justify-center cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -1115,7 +1115,7 @@ export default function CheckoutPage({
                     type="button"
                     onClick={() => setTicketCount(Math.min(maxQty, ticketCount + 1))}
                     disabled={ticketCount >= maxQty}
-                    className="w-10 h-10 border border-black flex items-center justify-center cursor-pointer hover:bg-[#f7f7f7] transition-colors disabled:opacity-30"
+                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] transition-colors disabled:opacity-30"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -1124,7 +1124,7 @@ export default function CheckoutPage({
               )}
 
               {/* Promo */}
-              <div className="p-6 border-b border-[#f2f2f2]">
+              <div className="px-6 py-3">
                 <label className={`${overline} text-[#666] block mb-2`}>Promo code</label>
                 <div className="flex gap-3">
                   <input
@@ -1161,7 +1161,7 @@ export default function CheckoutPage({
               </div>
 
               {/* Totals */}
-              <div className="p-6">
+              <div className="px-6 py-3">
                 <div className="space-y-2.5 text-sm">
                   <div className="flex justify-between text-[#666]">
                     <span>Subtotal</span>
@@ -1173,7 +1173,7 @@ export default function CheckoutPage({
                       <span>−{formatMoney(totals.discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between items-baseline border-t border-black mt-4 pt-4">
+                  <div className="flex justify-between items-baseline mt-3 pt-1">
                     <span className="font-display font-bold text-lg">Total</span>
                     <span className="font-display font-bold text-2xl">{formatMoney(totals.total)}</span>
                   </div>

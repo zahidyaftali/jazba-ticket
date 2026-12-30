@@ -69,7 +69,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-[#f2f2f2]" id="main-navigation-header">
+    <header className="sticky top-0 z-50 bg-white jz-bar " id="main-navigation-header">
       <NewYearBar />
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 h-[60px] flex items-center justify-between gap-6">
 
@@ -105,7 +105,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
               {/* Avatar trigger */}
               <button
                 onClick={() => setProfileOpen((v) => !v)}
-                className="w-10 h-10 bg-[#ffed00] border border-black flex items-center justify-center cursor-pointer overflow-hidden hover:opacity-85 transition-opacity"
+                className="w-10 h-10 bg-[#ffed00] rounded-full flex items-center justify-center cursor-pointer overflow-hidden hover:opacity-85 transition-opacity"
                 id="btn-nav-profile"
                 aria-label="Account menu"
                 aria-expanded={profileOpen}
@@ -124,9 +124,9 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
 
               {/* Dropdown panel */}
               {profileOpen && (
-                <div className="absolute right-0 top-[calc(100%+10px)] w-64 bg-white border border-black z-50" id="nav-profile-dropdown">
+                <div className="absolute right-0 top-[calc(100%+10px)] w-64 bg-white jz-pop z-50" id="nav-profile-dropdown">
                   {/* Identity header */}
-                  <div className="flex items-center gap-3 p-4 border-b border-[#f2f2f2]">
+                  <div className="flex items-center gap-3 p-4">
                     <span className="w-10 h-10 bg-[#ffed00] flex items-center justify-center overflow-hidden shrink-0">
                       {currentUser.profileImage ? (
                         <img
@@ -171,7 +171,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
                   {onLogout && (
                     <button
                       onClick={() => { setProfileOpen(false); onLogout(); }}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-black hover:bg-[#f7f7f7] cursor-pointer transition-colors text-left border-t border-[#f2f2f2]"
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-black hover:bg-[#f7f7f7] cursor-pointer transition-colors text-left"
                       id="btn-nav-logout"
                     >
                       <LogOut className="w-4 h-4 text-[#666]" /> Sign out
@@ -184,7 +184,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
             <>
               <button
                 onClick={() => onOpenAuth('login')}
-                className="h-10 px-5 bg-white text-black border border-black text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                className="h-10 px-5 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                 id="btn-login"
               >
                 Sign in
@@ -203,7 +203,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
         {/* MOBILE TOGGLE */}
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="md:hidden w-10 h-10 border border-black flex items-center justify-center cursor-pointer"
+          className="md:hidden w-10 h-10 bg-[#f4f4f4] flex items-center justify-center cursor-pointer"
           aria-label="Menu"
           id="btn-mobile-menu"
         >
@@ -213,13 +213,13 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
 
       {/* MOBILE DRAWER */}
       {isOpen && (
-        <div className="md:hidden absolute top-full left-0 right-0 bg-white border-b border-black max-h-[calc(100vh-60px-var(--promo-h,0px))] overflow-y-auto" id="mobile-navbar-drawer">
-          <div className="border-t border-[#f2f2f2]">
+        <div className="md:hidden absolute top-full left-0 right-0 bg-white jz-pop max-h-[calc(100vh-60px-var(--promo-h,0px))] overflow-y-auto" id="mobile-navbar-drawer">
+          <div>
             {NAV_LINKS.map((link) => (
               <button
                 key={link.id}
                 onClick={() => go(link.id)}
-                className="w-full flex items-center justify-between px-6 py-4 border-b border-[#f2f2f2] text-base font-bold text-black cursor-pointer hover:bg-[#f7f7f7] transition-colors text-left"
+                className="w-full flex items-center justify-between px-6 py-2.5 text-base font-bold text-black cursor-pointer hover:bg-[#f7f7f7] transition-colors text-left"
               >
                 {link.label}
                 <ChevronRight className="w-4 h-4 text-[#8a8a8a]" />
@@ -230,7 +230,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
           <div className="p-6">
             {currentUser ? (
               <div className="space-y-3" id="mobile-nav-user-controls">
-                <div className="flex items-center justify-between text-sm pb-3 border-b border-[#f2f2f2]" id="mobile-nav-profile-info">
+                <div className="flex items-center justify-between text-sm pb-3" id="mobile-nav-profile-info">
                   <span className="text-[#8a8a8a] font-bold uppercase tracking-[0.15em] text-[10px]">Account</span>
                   <span className="font-bold">{currentUser.name}</span>
                 </div>
@@ -244,7 +244,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
                 {onLogout && (
                   <button
                     onClick={() => { onLogout(); setIsOpen(false); }}
-                    className="w-full h-12 bg-white text-black border border-black text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                    className="w-full h-12 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                   >
                     Sign out
                   </button>
@@ -254,7 +254,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => { onOpenAuth('login'); setIsOpen(false); }}
-                  className="h-12 bg-white text-black border border-black text-sm font-bold cursor-pointer hover:bg-[#f7f7f7] transition-colors"
+                  className="h-12 bg-[#f2f2f2] text-black text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                 >
                   Sign in
                 </button>

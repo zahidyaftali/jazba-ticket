@@ -320,7 +320,7 @@ export default function HelpPage({
           </p>
 
           {/* Hero search */}
-          <div className="max-w-xl mt-10 flex items-stretch">
+          <div className="max-w-xl mt-6 flex items-stretch gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/50" />
               <input
@@ -352,7 +352,7 @@ export default function HelpPage({
 
         {/* Topic tabs */}
         {!searchQuery.trim() && (
-          <div className="flex border-b border-[#f2f2f2] mt-8 overflow-x-auto">
+          <div className="flex mt-8 overflow-x-auto">
             {(Object.keys(TAB_LABELS) as Array<keyof typeof TAB_LABELS>).map(
               (tab) => (
                 <button
@@ -375,12 +375,12 @@ export default function HelpPage({
         )}
 
         {/* Article rows */}
-        <div className="border-b border-[#f2f2f2] mt-2">
+        <div className="mt-2">
           {articles.length > 0 ? (
             articles.map((art) => (
               <div
                 key={art.id}
-                className="py-6 border-b border-[#f2f2f2] last:border-b-0"
+                className="py-3.5"
               >
                 <h3 className="font-display font-bold text-lg leading-tight">
                   {art.title}
@@ -403,7 +403,7 @@ export default function HelpPage({
 
       {/* ── STATUS CHECK + CONTACT CHANNELS ───────────────────── */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-[#e4e4e4] border border-[#e4e4e4]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 jz-tiles">
           {/* Status check — white tile */}
           <div className="bg-white p-8 sm:p-10">
             <span className={`${overline} text-[#666]`}>
@@ -476,8 +476,8 @@ export default function HelpPage({
               Real people, quick answers.
             </h3>
 
-            <div className="border-t border-white/15 mt-7">
-              <div className="flex items-center justify-between py-5 border-b border-white/15">
+            <div className="mt-4">
+              <div className="flex items-center justify-between py-3">
                 <span className="flex items-center gap-3 text-sm">
                   <Mail className="w-4 h-4 text-[#ffed00] shrink-0" />
                   <span>
@@ -491,7 +491,7 @@ export default function HelpPage({
                   support@jazbatickets.com
                 </span>
               </div>
-              <div className="flex items-center justify-between py-5 border-b border-white/15">
+              <div className="flex items-center justify-between py-3">
                 <span className="flex items-center gap-3 text-sm">
                   <PhoneCall className="w-4 h-4 text-[#ffed00] shrink-0" />
                   <span>
@@ -537,8 +537,8 @@ export default function HelpPage({
               during support hours — Mon–Fri, 10:30am–5:30pm UK time.
             </p>
 
-            <div className="border-t border-[#f2f2f2] mt-8">
-              <div className="flex items-start gap-3 py-5 border-b border-[#f2f2f2]">
+            <div className="mt-8">
+              <div className="flex items-start gap-3 py-3">
                 <ShieldCheck className="w-5 h-5 shrink-0" />
                 <div>
                   <span className="font-bold text-sm block">
@@ -549,7 +549,7 @@ export default function HelpPage({
                   </span>
                 </div>
               </div>
-              <div className="flex items-start gap-3 py-5 border-b border-[#f2f2f2]">
+              <div className="flex items-start gap-3 py-3">
                 <ShieldCheck className="w-5 h-5 shrink-0" />
                 <div>
                   <span className="font-bold text-sm block">
@@ -564,7 +564,7 @@ export default function HelpPage({
           </div>
 
           <div className="lg:col-span-7">
-            <div className="border border-black p-6 sm:p-8">
+            <div className="jz-panel p-6 sm:p-8">
               {formSubmitted ? (
                 <div className="py-10 text-center">
                   <div className="w-12 h-12 bg-[#ffed00] flex items-center justify-center mx-auto">
@@ -751,7 +751,7 @@ export default function HelpPage({
               ))}
               {isTyping && (
                 <div className="flex justify-start">
-                  <div className="bg-white border border-[#e4e4e4] px-3.5 py-2.5 text-sm text-[#8a8a8a]">
+                  <div className="bg-white jz-panel px-3.5 py-2.5 text-sm text-[#8a8a8a]">
                     Typing…
                   </div>
                 </div>

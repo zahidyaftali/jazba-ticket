@@ -65,13 +65,13 @@ export default function Footer({ onScrollToSection, onSubscribe, onViewRefundPol
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email"
                     required
-                    className="flex-1 bg-black text-white placeholder-white/40 text-sm px-4 py-3 border border-white"
+                    className="flex-1 min-w-0 bg-black text-white placeholder-white/40 text-sm px-4 py-3 border border-white"
                     id="newsletter-email-input"
                   />
                   <button
                     type="submit"
                     disabled={subscribing}
-                    className="shrink-0 bg-[#ffed00] text-black px-6 py-3 text-sm font-bold cursor-pointer ml-4 flex items-center gap-2 disabled:opacity-60"
+                    className="shrink-0 bg-[#ffed00] text-black px-5 py-3 text-sm font-bold cursor-pointer ml-2 flex items-center gap-2 disabled:opacity-60"
                     id="newsletter-btn-subscribe"
                   >
                     {subscribing ? 'Subscribing…' : 'Subscribe'}
