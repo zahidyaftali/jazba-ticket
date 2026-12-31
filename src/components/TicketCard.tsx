@@ -208,29 +208,28 @@ export default function TicketCard(t: TicketCardProps) {
 
           {t.category && <p className="relative mt-6 text-xs text-white/75">{t.category}</p>}
           <h3 className={`relative font-display font-bold text-[22px] leading-tight line-clamp-3 ${t.category ? 'mt-1' : 'mt-6'}`}>{t.title}</h3>
+        </div>
 
-          <div className="relative mt-6 flex items-end justify-between gap-3">
+        {/* The details */}
+        <div className="relative bg-white px-5 pt-5">
+          <div className="mb-5 flex items-end justify-between gap-3">
             <div>
               <p className="font-display text-[32px] font-bold leading-none tracking-tight whitespace-nowrap">{day?.big ?? 'Date'}</p>
-              <p className="mt-2 text-xs text-white/80">{day?.small ?? 'See below'}</p>
+              <p className="mt-2 text-xs text-[#666]">{day?.small ?? 'See below'}</p>
             </div>
             <svg viewBox="0 0 160 52" className="flex-1 min-w-0 max-w-[92px] mb-6 overflow-visible" aria-hidden>
-              <path d={`M${ROUTE.a} Q${ROUTE.c} ${ROUTE.b}`} fill="none" stroke="white" strokeOpacity={0.55} strokeWidth={2} strokeDasharray="0.1 6" strokeLinecap="round" />
-              <motion.path d={`M${ROUTE.a} Q${ROUTE.c} ${ROUTE.b}`} fill="none" stroke="#ffed00" strokeWidth={2.4} strokeLinecap="round" style={{ pathLength: gone, opacity: gone }} />
-              <circle cx={ROUTE.b[0]} cy={ROUTE.b[1]} r={4} fill="none" stroke="white" strokeWidth={2} />
-              <motion.circle r={6} fill="#ffed00" style={{ x: dotX, y: dotY }} />
+              <path d={`M${ROUTE.a} Q${ROUTE.c} ${ROUTE.b}`} fill="none" stroke="#8a8a8a" strokeWidth={2} strokeDasharray="0.1 6" strokeLinecap="round" />
+              <motion.path d={`M${ROUTE.a} Q${ROUTE.c} ${ROUTE.b}`} fill="none" stroke="#ffed00" strokeWidth={3} strokeLinecap="round" style={{ pathLength: gone, opacity: gone }} />
+              <circle cx={ROUTE.b[0]} cy={ROUTE.b[1]} r={4} fill="none" stroke="#000" strokeWidth={2} />
+              <motion.circle r={6} fill="#ffed00" stroke="#000" strokeWidth={1.5} style={{ x: dotX, y: dotY }} />
             </svg>
             <div className="text-right">
               <p className="font-display text-[32px] font-bold leading-none tracking-tight whitespace-nowrap">
                 {clock?.big ?? 'TBA'}{clock?.half && <span className="text-sm ml-1 tracking-normal">{clock.half}</span>}
               </p>
-              <p className="mt-2 text-xs text-white/80">{clock?.small ?? 'Start time'}</p>
+              <p className="mt-2 text-xs text-[#666]">{clock?.small ?? 'Start time'}</p>
             </div>
           </div>
-        </div>
-
-        {/* The details */}
-        <div className="relative bg-white px-5 pt-5">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
             {!day && <Field className="col-span-2" label="Date">{t.date || 'To be announced'}</Field>}
             <Field className="col-span-2" label="Venue">{t.venue || 'To be announced'}</Field>
@@ -256,7 +255,7 @@ export default function TicketCard(t: TicketCardProps) {
                 animate={{ opacity: 1, scale: 1, rotate: -10 }}
                 exit={{ opacity: 0, transition: { duration: 0.15 } }}
                 transition={reduce ? { duration: 0.2 } : { type: 'spring', duration: 0.32, bounce: 0.15, delay: 0.12 }}
-                className="absolute right-5 top-3 bg-[#ffed00] text-black text-sm font-bold px-3 py-1.5 rounded-lg"
+                className="absolute right-5 bottom-[78px] bg-[#ffed00] text-black text-sm font-bold px-3 py-1.5 rounded-lg"
               >
                 Enjoy the show
               </motion.span>

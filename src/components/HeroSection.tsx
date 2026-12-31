@@ -5,6 +5,8 @@ import { EventItem, eventFromPrice, eventPath, isPastEvent, salesClosed, tickets
 import { eventCities, eventEndDay, eventSortTime, eventStartDay } from '../eventDates';
 import { categories } from '../data';
 import { useLocalCurrency } from '../currency';
+import { hasFormattedDescription } from '../../api/_lib/codeEvents';
+import { isHeadingLine } from '../descriptionBlocks';
 import BlindsSlider, { BlindsSlide } from './BlindsSlider';
 import { TicketShape } from './Decor';
 
@@ -25,6 +27,20 @@ const MAX_SLIDES = 6;
 const DAY = 24 * 60 * 60 * 1000;
 const overline = 'text-[10px] font-bold tracking-[0.18em] uppercase';
 const CATEGORY_NAMES = new Map(categories.map((c) => [c.id, c.name]));
+
+/** One or two sentences from the event's description, for the slide. */
+function shortDescription(event: EventItem, max = 170): string {
+  const lines = (event.description || '').split(/\n+/).map((s) => s.trim());
+  // A formatted description opens with a heading: use the text under it.
+  const first = lines.find((s) => s && !(hasFormattedDescription(event.id) && isHeadingLine(s))) || '';
+  const text = first.replace(/\s+/g, ' ');
+  if (!text) return event.location ? `Live at ${event.location}.` : '';
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const sentenceEnd = cut.lastIndexOf('. ');
+  if (sentenceEnd > max * 0.5) return cut.slice(0, sentenceEnd + 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,;:–—-]+$/, '')}…`;
+}
 
 /** "Fri 18 Dec 2026", or "Sat 6 Nov – Sun 8 Nov 2026" for a run of days. */
 function dateLabel(event: EventItem): string {
@@ -91,12 +107,13 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
     kicker: <>{whenLabel(e) || 'Upcoming'}<span className="text-white/75"> · {CATEGORY_NAMES.get(e.category) || e.category}</span></>,
     details: (
       <>
-        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:text-base text-white/90">
+        <p className="text-white/70 text-[15px] sm:text-base leading-relaxed max-w-xl line-clamp-3">{shortDescription(e)}</p>
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/90">
           <li className="inline-flex items-center gap-2"><CalendarDays className="w-4 h-4 text-[#ffed00] shrink-0" /> {dateLabel(e)}</li>
           {e.location && <li className="inline-flex items-center gap-2 min-w-0 max-w-full"><MapPin className="w-4 h-4 text-[#ffed00] shrink-0" /> <span className="truncate">{e.location}</span></li>}
           <li className="inline-flex items-center gap-2"><Ticket className="w-4 h-4 text-[#ffed00] shrink-0" /> {priceLabel(e)}</li>
         </ul>
-        <div className="mt-5 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-wrap gap-3">
           <Link to={eventPath(e)} aria-label={`View details: ${e.title}`} className="jz-cta bg-[#ffed00] text-black font-bold text-sm px-7 py-3.5 hover:bg-[#e6d200] transition-colors inline-flex items-center gap-2">
             View details <ArrowRight className="w-4 h-4 jz-cta-arrow" />
           </Link>
@@ -112,7 +129,7 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
     <section id="hero-section" className="relative -mt-[60px] bg-black text-white overflow-hidden">
       <h1 className="sr-only">Jazba Tickets: concerts, qawwali nights, comedy and festivals in the UK, Pakistan and beyond</h1>
       {items.length > 0 ? (
-        <div className="pt-[60px] lg:pt-0"><React.Fragment key={setKey}><BlindsSlider slides={items} /></React.Fragment></div>
+        <div className="pt-[60px]"><React.Fragment key={setKey}><BlindsSlider slides={items} /></React.Fragment></div>
       ) : loading ? (
         <HeroSkeleton />
       ) : (
@@ -181,15 +198,20 @@ export default function HeroSection({ events = [], loading = false, onSearchSubm
 /** Shown while events load, in the slider's own shape so nothing moves. */
 function HeroSkeleton() {
   return (
-    <div aria-busy="true" className="relative pt-[60px] lg:pt-0 lg:h-[min(calc(100svh-7.5rem),56.25vw)] lg:min-h-[34rem]">
+    <div aria-busy="true" className="pt-[60px]">
       <span className="sr-only">Loading upcoming events</span>
-      <div aria-hidden className="aspect-video bg-white/[0.06] animate-pulse lg:absolute lg:inset-0 lg:aspect-auto" />
-      <div aria-hidden className="lg:absolute lg:inset-x-0 lg:bottom-0 max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-5 pb-7 space-y-4">
-        <div className="h-3 w-40 bg-white/10 animate-pulse" />
-        <div className="h-9 lg:h-14 w-11/12 lg:w-1/2 bg-white/10 animate-pulse" />
-        <div className="h-4 w-4/5 lg:w-1/3 bg-white/10 animate-pulse" />
-        <div className="h-12 w-44 bg-white/10 animate-pulse" />
-        <div className="h-20 lg:h-6" />
+      <div aria-hidden className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-4 sm:pt-6 lg:pt-8 pb-5 lg:pb-7">
+        <div className="grid lg:grid-cols-12 gap-6 lg:gap-12 items-center">
+          <div className="lg:col-span-7 lg:order-2 aspect-video rounded-xl bg-white/[0.06] animate-pulse" />
+          <div className="lg:col-span-5 space-y-4">
+            <div className="h-3 w-40 bg-white/10 animate-pulse" />
+            <div className="h-9 lg:h-12 w-11/12 bg-white/10 animate-pulse" />
+            <div className="h-9 lg:h-12 w-2/3 bg-white/10 animate-pulse" />
+            <div className="h-16 w-full bg-white/[0.07] animate-pulse" />
+            <div className="h-12 w-44 bg-white/10 animate-pulse" />
+          </div>
+        </div>
+        <div className="mt-6 h-11" />
       </div>
     </div>
   );

@@ -5,8 +5,8 @@ import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 // carries a strip of the old picture on its front and of the new one on its
 // back, and they turn one after another from the side the pointer is on.
 // Arrows, swipes, the arrow keys and a timer move it; the yellow line fills
-// as the next slide comes due. On big screens the picture fills the hero with
-// the words over it; on phones the whole picture sits above the words.
+// as the next slide comes due. The words sit beside the picture (under it on
+// phones), never over it: banners carry their own text.
 
 export interface BlindsSlide {
   key: string;
@@ -204,7 +204,7 @@ export default function BlindsSlider({ slides, interval = 7 }: { slides: BlindsS
       role="region"
       aria-roledescription="carousel"
       aria-label="Upcoming events"
-      className="relative select-none lg:h-[min(calc(100svh-7.5rem),56.25vw)] lg:min-h-[34rem]"
+      className="relative select-none"
       style={{ touchAction: 'pan-y' }}
       onPointerEnter={(e) => e.pointerType === 'mouse' && hold(true)}
       onPointerMove={(e) => { if (e.pointerType === 'mouse') s.at = share(e.clientX); }}
@@ -225,23 +225,39 @@ export default function BlindsSlider({ slides, interval = 7 }: { slides: BlindsS
         if (e.key === 'ArrowLeft') go(s.index - 1, 0);
       }}
     >
-      <div ref={frame} className="relative aspect-video overflow-hidden bg-[#111] lg:absolute lg:inset-0 lg:aspect-auto">
-        <img ref={base} src={slides[0].src} alt="" draggable={false} referrerPolicy="no-referrer" fetchPriority="high" className="absolute inset-0 w-full h-full object-cover" />
-        <div ref={stage} aria-hidden className="pointer-events-none absolute inset-0 [perspective:1800px] [transform-style:preserve-3d]" />
-        <div aria-hidden className="pointer-events-none absolute inset-0 hidden lg:block bg-[radial-gradient(ellipse_78%_72%_at_0%_100%,rgba(0,0,0,0.94)_45%,rgba(0,0,0,0)),linear-gradient(0deg,rgba(0,0,0,0.9),rgba(0,0,0,0.3)_28%,rgba(0,0,0,0)_50%),linear-gradient(180deg,rgba(0,0,0,0.6),rgba(0,0,0,0)_18%)]" />
+      {/* The current banner, blurred into the background */}
+      <div aria-hidden className="absolute inset-x-0 -top-[60px] bottom-0 overflow-hidden pointer-events-none">
+        {slides.map((x, i) => (Math.abs(i - index) <= 1 || i === prev?.index) && (
+          <img key={x.key} src={x.src} alt="" referrerPolicy="no-referrer" decoding="async" className={`absolute inset-0 w-full h-full object-cover scale-125 blur-[70px] saturate-150 transition-opacity duration-[1400ms] ease-out ${i === index ? 'opacity-[0.55]' : 'opacity-0'}`} />
+        ))}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/70 to-black" />
       </div>
 
-      <div className="lg:absolute lg:inset-x-0 lg:bottom-0 max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-5 pb-5 lg:pb-7">
-        <div className="lg:flex lg:items-end lg:justify-between lg:gap-10">
-          <div className="min-w-0 lg:max-w-[52rem]">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-4 sm:pt-6 lg:pt-8 pb-5 lg:pb-7">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
+          {/* The banner is shown whole, with nothing over it. */}
+          <div ref={frame} className="lg:col-span-7 lg:order-2 relative aspect-video overflow-hidden rounded-xl bg-[#111]">
+            <img ref={base} src={slides[0].src} alt="" draggable={false} referrerPolicy="no-referrer" fetchPriority="high" className="absolute inset-0 w-full h-full object-cover" />
+            <div ref={stage} aria-hidden className="pointer-events-none absolute inset-0 [perspective:1800px] [transform-style:preserve-3d]" />
+          </div>
+          <div className="min-w-0 lg:col-span-5">
             <Swap index={index} prev={prev} className="text-sm font-bold text-[#ffed00]">{(i) => slides[i].kicker}</Swap>
-            <Swap index={index} prev={prev} words sizers={n} className="font-display font-bold tracking-tight text-[30px] sm:text-[42px] lg:text-[clamp(2.75rem,4.6vw,4.25rem)] leading-[1.02] mt-1.5">
+            <Swap index={index} prev={prev} words sizers={n} className="font-display font-bold tracking-tight text-[30px] sm:text-[42px] xl:text-[50px] leading-[1.02] mt-2">
               {(i) => slides[i].title}
             </Swap>
             <Swap index={index} prev={prev} delay={90} sizers={n} className="mt-3">{(i) => slides[i].details}</Swap>
           </div>
-          {n > 1 && (
-            <div className="flex items-center gap-2.5 shrink-0 mt-5 lg:mt-0">
+        </div>
+        {n > 1 && (
+          <div className="mt-6 lg:mt-8 flex items-center gap-4 sm:gap-6">
+            <div className="flex-1 flex items-center gap-4 text-sm font-bold tabular-nums" aria-hidden>
+              <span className="text-[#ffed00]">{pad(index + 1)}</span>
+              <div className="relative h-0.5 flex-1 bg-white/25 overflow-hidden">
+                <div ref={line} className="absolute inset-0 origin-left scale-x-0 bg-[#ffed00]" />
+              </div>
+              <span className="text-white/75">{pad(n)}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
               {auto && (
                 <button type="button" className={round} aria-label={paused ? 'Play slideshow' : 'Pause slideshow'} onClick={() => { s.stopped = !paused; setPaused(!paused); sync(); }}>
                   {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
@@ -250,15 +266,6 @@ export default function BlindsSlider({ slides, interval = 7 }: { slides: BlindsS
               <button type="button" className={round} aria-label="Previous event" onClick={() => go(s.index - 1)}><ArrowLeft className="w-4 h-4" /></button>
               <button type="button" className={round} aria-label="Next event" onClick={() => go(s.index + 1)}><ArrowRight className="w-4 h-4" /></button>
             </div>
-          )}
-        </div>
-        {n > 1 && (
-          <div className="mt-5 flex items-center gap-4 text-sm font-bold tabular-nums" aria-hidden>
-            <span className="text-[#ffed00]">{pad(index + 1)}</span>
-            <div className="relative h-0.5 flex-1 bg-white/25 overflow-hidden">
-              <div ref={line} className="absolute inset-0 origin-left scale-x-0 bg-[#ffed00]" />
-            </div>
-            <span className="text-white/75">{pad(n)}</span>
           </div>
         )}
       </div>
@@ -269,7 +276,7 @@ export default function BlindsSlider({ slides, interval = 7 }: { slides: BlindsS
 
 /** Old and new words in one place: the old leave and the new arrive in the
  *  direction of travel. With `sizers`, the place keeps the height of the
- *  tallest slide on phones, so nothing below the hero jumps. */
+ *  tallest slide, so nothing below jumps. */
 function Swap({ index, prev, words = false, delay = 0, sizers = 0, className = '', children }: {
   index: number;
   prev: { index: number; dir: number } | null;
@@ -289,7 +296,9 @@ function Swap({ index, prev, words = false, delay = 0, sizers = 0, className = '
             className={`jz-swap ${words ? 'inline-block' : 'block'}`}
             style={{
               ['--dir' as string]: prev?.dir ?? 1,
-              animation: prev ? `${leaving ? 'jzSwapOut' : 'jzSwapIn'} 1s ${EASE} ${delay + w * 45 + (leaving ? 0 : 120)}ms both` : undefined,
+              animation: prev ? words
+                ? `${leaving ? 'jzSwapOut' : 'jzSwapIn'} 1s ${EASE} ${delay + w * 45 + (leaving ? 0 : 120)}ms both`
+                : `${leaving ? 'jzSoftOut 0.35s ease-in' : `jzSoftIn 0.6s ease-out ${delay + 380}ms`} both` : undefined,
             }}
           >
             {piece}
@@ -300,9 +309,9 @@ function Swap({ index, prev, words = false, delay = 0, sizers = 0, className = '
     ));
   };
   return (
-    <div className={`grid grid-cols-[minmax(0,1fr)] items-start lg:items-end ${className}`}>
+    <div className={`grid grid-cols-[minmax(0,1fr)] items-start ${className}`}>
       {Array.from({ length: sizers }, (_, i) => i !== index && (
-        <div key={`size-${i}`} aria-hidden className="invisible pointer-events-none [grid-area:1/1] lg:hidden">{parts(i, false)}</div>
+        <div key={`size-${i}`} aria-hidden className="invisible pointer-events-none [grid-area:1/1]">{parts(i, false)}</div>
       ))}
       {prev && prev.index !== index && (
         <div key={`out-${prev.index}-${index}`} aria-hidden className="jz-swap-out pointer-events-none [grid-area:1/1] min-w-0">{parts(prev.index, true)}</div>

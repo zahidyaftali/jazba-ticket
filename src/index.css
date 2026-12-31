@@ -461,6 +461,8 @@ button:active { transform: scale(0.985); }
 
 /* Home hero slider: words leave and arrive in the direction of travel */
 @keyframes jzSwapIn { from { transform: translateY(calc(var(--dir) * 170%)); } to { transform: none; } }
+@keyframes jzSoftIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes jzSoftOut { from { opacity: 1; } to { opacity: 0; } }
 @keyframes jzSwapOut { from { transform: none; } to { transform: translateY(calc(var(--dir) * -170%)); } }
 #hero-section select { border-bottom-color: rgba(255, 255, 255, 0.4) !important; color: #fff; }
 
