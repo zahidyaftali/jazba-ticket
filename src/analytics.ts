@@ -35,6 +35,28 @@ let lastPage = '';
 const isPrivate = () => /^\/ticket\//.test(location.pathname) || /session_id=/.test(location.search);
 const cleanUrl = () => location.origin + location.pathname;
 
+/** The page statistics may be sent from: set by pageView() and trackStep(). */
+let openPage = '';
+let lastUrl = '';
+/** Where the visitor came from, never a private address of our own. */
+function cameFrom(): string {
+  if (lastUrl) return lastUrl;
+  try {
+    const u = new URL(document.referrer);
+    return u.origin === location.origin ? '' : document.referrer;
+  } catch {
+    return '';
+  }
+}
+const pageInfo = () => ({ page_location: cleanUrl(), page_referrer: cameFrom(), page_title: document.title });
+
+/** Google also reports every address change by itself, with the full address:
+ *  pages would count twice and private ticket links would leave the site. Its
+ *  own off switch is therefore on until we have opened the current page. */
+function guardGoogle(id: string) {
+  Object.defineProperty(window, `ga-disable-${id}`, { configurable: true, get: () => isPrivate() || location.pathname !== openPage });
+}
+
 function script(src: string) {
   const s = document.createElement('script');
   s.async = true;
@@ -53,8 +75,9 @@ async function start(): Promise<boolean> {
     w.dataLayer = w.dataLayer || [];
     // eslint-disable-next-line prefer-rest-params
     w.gtag = function gtag() { w.dataLayer.push(arguments); };
+    guardGoogle(c.ga4);
     w.gtag('js', new Date());
-    w.gtag('config', c.ga4, { send_page_view: false, page_location: cleanUrl() });
+    w.gtag('config', c.ga4, { send_page_view: false, page_location: cleanUrl(), page_referrer: cameFrom() });
     script(`https://www.googletagmanager.com/gtag/js?id=${c.ga4}`);
   }
   if (c.metaPixel) {
@@ -100,9 +123,10 @@ export async function pageView(again = false): Promise<void> {
   if (page === lastPage && !again) return;
   if (!(await start())) return;
   if (page !== location.pathname) return;
-  lastPage = page;
-  w.gtag?.('set', { page_location: cleanUrl(), page_title: document.title });
-  w.gtag?.('event', 'page_view', { page_location: cleanUrl(), page_title: document.title });
+  lastPage = openPage = page;
+  w.gtag?.('set', pageInfo());
+  w.gtag?.('event', 'page_view', pageInfo());
+  lastUrl = cleanUrl();
   w.fbq?.('track', 'PageView');
 }
 
@@ -112,8 +136,13 @@ const META: Record<Step, string> = { view_item: 'ViewContent', begin_checkout: '
 /** A step towards buying. `value` is in US dollars, as prices are stored. */
 export async function trackStep(step: Step, event: Pick<EventItem, 'id' | 'title'>, value: number, quantity = 1, orderId = ''): Promise<void> {
   if (!(await start())) return;
+  // On a page just opened, let Google's own page report be turned away first.
+  if (openPage !== location.pathname) await new Promise((r) => setTimeout(r, 1000));
+  if (isPrivate()) return;
+  openPage = location.pathname;
   const amount = Math.round(value * 100) / 100;
   w.gtag?.('event', step, {
+    ...pageInfo(),
     currency: 'USD', value: amount, ...(orderId ? { transaction_id: orderId } : {}),
     items: [{ item_id: event.id, item_name: event.title, quantity, price: quantity ? Math.round((amount / quantity) * 100) / 100 : amount }],
   });
