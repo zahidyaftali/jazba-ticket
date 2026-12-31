@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChartNoAxesColumn,
   House,
@@ -107,6 +107,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [openInFocus, setOpenInFocus] = useState(false);
   const collapsed = focus ? !openInFocus : pinned;
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Menus open on <body>: the portal's soft look (index.css) covers them too.
+  useLayoutEffect(() => {
+    document.body.classList.add("jz-soft");
+    return () => document.body.classList.remove("jz-soft");
+  }, []);
 
   // Account settings can change the preference — keep in sync.
   useEffect(() => {
@@ -244,7 +250,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             (isCollapsed ? (
               <div className="mx-4 mb-2 h-px bg-white/10" />
             ) : (
-              <span className={`${overline} text-white/60 block px-5 mb-1.5`}>{group.heading}</span>
+              <span className={`${overline} text-white/60 block px-6 mb-1.5`}>{group.heading}</span>
             ))}
           {group.items.map((item) => {
             const active = activeItem === item.id;
@@ -255,8 +261,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <a
                   href={to}
                   onClick={(e) => go(e, to)}
-                  className={`flex items-center gap-3 h-11 text-sm font-bold transition-colors ${
-                    isCollapsed ? "justify-center mx-3" : "px-5"
+                  className={`flex items-center gap-3 h-10 text-sm font-bold rounded-full transition-colors ${
+                    isCollapsed ? "justify-center mx-3" : "px-3 mx-3"
                   } ${
                     active
                       ? "bg-[#ffed00] text-black"
@@ -284,13 +290,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
                 {/* Expanded: the active section shows its sub-pages inline */}
                 {!isCollapsed && active && item.pages.length > 1 && (
-                  <div className="bg-white/[0.04] py-1.5">
+                  <div className="py-1.5">
                     {item.pages.map((c) => (
                       <a
                         key={c.to}
                         href={c.to}
                         onClick={(e) => go(e, c.to)}
-                        className={`flex items-center gap-2 pl-[52px] pr-5 py-2 text-[13px] font-bold transition-colors ${
+                        className={`flex items-center gap-2 pl-[54px] pr-6 py-2 text-[13px] font-bold transition-colors ${
                           isPageActive(c) ? "text-white" : "text-white/70 hover:text-white"
                         }`}
                       >
@@ -342,7 +348,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <a
       href="/admin"
       onClick={(e) => go(e, "/admin")}
-      className={`flex items-center gap-3 h-16 border-b border-white/10 shrink-0 ${isCollapsed ? "justify-center" : "px-5"}`}
+      className={`flex items-center gap-3 h-16 shrink-0 ${isCollapsed ? "justify-center" : "px-5"}`}
     >
       <img src={brandMark} alt="Jazba Tickets" className="w-8 h-8 object-contain shrink-0" />
       {!isCollapsed && (
@@ -358,14 +364,78 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const subTitle = route.sub ? SUB_TITLES[`${route.section}/${route.sub}`] || SUB_TITLES[route.sub] || "" : "";
 
   return (
-    <div className="min-h-screen bg-[#f4f4f4] flex text-black" id="admin-portal-root">
+    <div className="min-h-screen text-black" id="admin-portal-root">
+      <header className="jz-adm-bar sticky top-0 z-50 h-16 flex items-center gap-2 sm:gap-3 pr-3 sm:pr-5 pl-3 lg:pl-0 text-white">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="lg:hidden w-9 h-9 flex items-center justify-center bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
+          aria-label="Open menu"
+        >
+          <Menu className="w-4 h-4" />
+        </button>
+        <div className={`hidden lg:block shrink-0 ${collapsed ? "w-[60px]" : "w-[236px]"} transition-[width] duration-200`}>{brand(collapsed)}</div>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          className="hidden lg:flex w-9 h-9 items-center justify-center text-white/70 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          title={collapsed ? "Expand menu" : "Collapse menu"}
+        >
+          {collapsed ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
+        </button>
+
+        <div className="min-w-0 hidden sm:flex items-center gap-2 text-sm">
+          <span className="hidden sm:inline text-white/70 font-bold">Admin</span>
+          <span className="hidden sm:inline text-white/35">/</span>
+          {subTitle ? (
+            <>
+              <a
+                href={`/admin/${route.section}`}
+                onClick={(e) => go(e, `/admin/${route.section}`)}
+                className="hidden sm:inline text-white/70 font-bold hover:text-white truncate"
+              >
+                {sectionTitle}
+              </a>
+              <span className="hidden sm:inline text-white/35">/</span>
+              <span className="font-bold text-white truncate">{subTitle}</span>
+            </>
+          ) : (
+            <span className="font-bold text-white truncate">{sectionTitle}</span>
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <CurrencyTabs value={currency} onChange={setCurrency} />
+          <button
+            type="button"
+            onClick={() => reload()}
+            disabled={refreshing || loading}
+            className="w-9 h-9 flex items-center justify-center text-white/85 hover:bg-white/10 cursor-pointer disabled:cursor-default"
+            title="Refresh data"
+            aria-label="Refresh data"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing || loading ? "animate-spin" : ""}`} />
+          </button>
+          <NewMenu />
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden md:flex items-center gap-1.5 h-9 px-3 text-xs font-bold text-white/85 hover:bg-white/10"
+          >
+            View site <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <AccountMenu admin={admin} onLogout={onLogout} onSettings={() => navigate("/admin/settings")} />
+        </div>
+      </header>
+      <div className="flex">
       {/* ── Desktop sidebar ───────────────────────────────────────── */}
       <aside
-        className={`hidden lg:flex flex-col bg-black text-white sticky top-0 h-screen shrink-0 z-40 transition-[width] duration-200 ${
+        className={`hidden lg:flex flex-col text-white sticky top-16 h-[calc(100vh-4rem)] shrink-0 z-40 transition-[width] duration-200 ${
           collapsed ? "w-[72px]" : "w-[248px]"
         }`}
       >
-        {brand(collapsed)}
         {renderNav(collapsed)}
         <div className="border-t border-white/10 shrink-0">
           <a
@@ -414,72 +484,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       )}
 
       {/* ── Main column ───────────────────────────────────────────── */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white border-b border-[#e4e4e4] h-16 flex items-center gap-3 px-4 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="lg:hidden w-9 h-9 flex items-center justify-center border border-[#e4e4e4] hover:border-black cursor-pointer"
-            aria-label="Open menu"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            className="hidden lg:flex w-9 h-9 items-center justify-center text-[#666] hover:text-black hover:bg-[#f2f2f2] cursor-pointer"
-            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-            title={collapsed ? "Expand menu" : "Collapse menu"}
-          >
-            {collapsed ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
-          </button>
+      <div className="jz-adm-page flex-1 min-w-0 flex flex-col min-h-[calc(100vh-4rem)]">
 
-          <div className="min-w-0 hidden sm:flex items-center gap-2 text-sm">
-            <span className="hidden sm:inline text-[#6b6b6b] font-bold">Admin</span>
-            <span className="hidden sm:inline text-[#c4c4c4]">/</span>
-            {subTitle ? (
-              <>
-                <a
-                  href={`/admin/${route.section}`}
-                  onClick={(e) => go(e, `/admin/${route.section}`)}
-                  className="hidden sm:inline text-[#6b6b6b] font-bold hover:text-black truncate"
-                >
-                  {sectionTitle}
-                </a>
-                <span className="hidden sm:inline text-[#c4c4c4]">/</span>
-                <span className="font-bold text-black truncate">{subTitle}</span>
-              </>
-            ) : (
-              <span className="font-bold text-black truncate">{sectionTitle}</span>
-            )}
-          </div>
-
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            <CurrencyTabs value={currency} onChange={setCurrency} />
-            <button
-              type="button"
-              onClick={() => reload()}
-              disabled={refreshing || loading}
-              className="w-9 h-9 flex items-center justify-center text-[#333] hover:bg-[#f2f2f2] cursor-pointer disabled:cursor-default"
-              title="Refresh data"
-              aria-label="Refresh data"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing || loading ? "animate-spin" : ""}`} />
-            </button>
-            <NewMenu />
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden md:flex items-center gap-1.5 h-9 px-3 text-xs font-bold text-[#333] hover:bg-[#f2f2f2]"
-            >
-              View site <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <AccountMenu admin={admin} onLogout={onLogout} onSettings={() => navigate("/admin/settings")} />
-          </div>
-        </header>
-
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</main>
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8"><div className="max-w-[1500px] mx-auto">{children}</div></main>
+      </div>
       </div>
 
       {/* ── Toasts ────────────────────────────────────────────────── */}
@@ -591,16 +599,16 @@ function AccountMenu({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 h-9 pl-1 pr-2 hover:bg-[#f2f2f2] cursor-pointer"
+        className="flex items-center gap-2 h-9 pl-1 pr-2 text-white hover:bg-white/10 cursor-pointer"
         aria-expanded={open}
         aria-label="Account menu"
       >
         <Avatar src={admin.photo} name={admin.name} size={28} />
         <span className="hidden md:block text-xs font-bold max-w-[120px] truncate">{admin.name}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-[#666] hidden md:block" />
+        <ChevronDown className="w-3.5 h-3.5 text-white/70 hidden md:block" />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-black z-50 jz-admin-fade">
+        <div className="absolute right-0 top-full mt-1 w-64 bg-white text-black border border-black z-50 jz-admin-fade">
           <div className="px-4 py-3 border-b border-[#efefef] flex items-center gap-3">
             <Avatar src={admin.photo} name={admin.name} size={36} />
             <div className="min-w-0">

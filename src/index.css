@@ -546,3 +546,80 @@ button:active { transform: scale(0.985); }
     margin: 12mm;
   }
 }
+
+/* ---------------------------------------------------------------
+   9. ADMIN PORTAL — a black frame with the page as a soft grey sheet:
+   rounded white cards with a light shadow in place of outlines. Set on
+   <body> by AdminLayout, so only the admin portal looks like this.
+   --------------------------------------------------------------- */
+.jz-soft { --adm-line: #dcdcdc; --adm-card: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08); --adm-pop: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16); }
+.jz-soft #admin-portal-root { background: #111; }
+.jz-adm-bar { background: #111; }
+.jz-adm-page { background: #f1f1f1; border-radius: 16px 0 0 0; }
+/* Keeps the sheet's round corner in place while the page scrolls under it */
+.jz-adm-page::before { content: ''; position: sticky; top: 64px; z-index: 31; width: 16px; height: 16px; margin-bottom: -16px; background: radial-gradient(circle at 100% 100%, transparent 15.5px, #111 16px); pointer-events: none; }
+@media (max-width: 1023px) { .jz-adm-page { border-radius: 16px 16px 0 0; } }
+
+.jz-soft .jz-card,
+.jz-soft :is(section, div, aside, form, article, button, a, li).bg-white.border:not(#print-ticket *) { border-color: transparent; border-radius: 12px; box-shadow: var(--adm-card); }
+.jz-soft .jz-card { transition: box-shadow 0.2s var(--jz-ease), background-color 0.2s var(--jz-ease); }
+.jz-soft button.jz-card:hover { background: #fafafa; }
+.jz-soft button.jz-card-on { box-shadow: 0 0 0 2px #000; }
+.jz-soft :is(section, div).bg-white.border > :is(.overflow-x-auto, ul):last-child,
+.jz-soft :is(section, div).bg-white.border > div:last-child > :is(.overflow-x-auto, ul):last-child { overflow: auto hidden; border-radius: 0 0 12px 12px; }
+.jz-soft :is(section, div).bg-white.border > .overflow-x-auto:first-child { border-radius: 12px 12px 0 0; }
+.jz-soft :is(section, div).bg-white.border > .overflow-x-auto:only-child { border-radius: 12px; }
+.jz-soft button.border.p-5 { border-radius: 12px; }
+.jz-soft main nav.bg-white.border { border-color: transparent; border-radius: 12px; box-shadow: var(--adm-card); overflow: auto hidden; }
+.jz-soft main nav.bg-white.border > button { border-radius: 0; }
+.jz-soft main .bg-black.text-white:has(> .border-b) { border-radius: 12px; overflow: hidden; }
+.jz-soft button > span.w-9.h-9 { border-radius: 8px; }
+.jz-soft .bg-black.p-5, .jz-soft .bg-black.px-5.py-4 { border-radius: 12px; }
+
+/* One size for every page's title */
+.jz-soft main h1 { font-size: 26px; line-height: 1.15; }
+.jz-soft .jz-adm-bar .rounded-full.bg-black { background: #333; }
+
+/* Buttons, menus, dialogs */
+.jz-soft :is(button, a[class*="px-"]):not(.jz-card, .border.p-5, [role="switch"], .rounded-full) { border-radius: 8px; }
+.jz-soft :is(button, a).rounded-full { border-radius: 8px !important; }
+.jz-soft :is(button, a).bg-white.border-black { box-shadow: 0 0 0 1px var(--adm-line), 0 1px 1px rgba(0, 0, 0, 0.06); }
+.jz-soft :is(button, a).bg-white.border-black:hover { box-shadow: 0 0 0 1px #b5b5b5, 0 1px 1px rgba(0, 0, 0, 0.06); }
+.jz-soft [role="switch"], .jz-soft [role="switch"] > span { border-radius: 9999px; }
+.jz-soft div.bg-white.border.border-black:is(.absolute, .fixed) { box-shadow: var(--adm-pop); overflow: hidden; }
+.jz-soft aside.jz-admin-slide { border: 0; border-radius: 16px 0 0 16px; overflow: hidden; }
+.jz-soft [role="dialog"] > .bg-white:not(aside) { border-radius: 14px; }
+.jz-soft [aria-live="polite"] > .jz-admin-fade { border-radius: 10px; box-shadow: var(--adm-pop) !important; }
+.jz-soft .jz-tip { border-radius: 10px; box-shadow: var(--adm-pop); }
+
+/* Joined choices, e.g. Tickets | Money */
+.jz-soft .jz-seg,
+.jz-soft :is([role="group"], [role="radiogroup"]).flex.border { gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: #e6e6e6; }
+.jz-soft :is([role="group"], [role="radiogroup"]).flex.border > button { border-radius: 7px; }
+.jz-soft :is([role="group"], [role="radiogroup"]).flex.border > button.bg-white { background: transparent; }
+.jz-soft .jz-adm-bar [role="radiogroup"].flex.border { background: rgba(255, 255, 255, 0.12); }
+.jz-soft .jz-adm-bar [role="radio"] { height: 28px; color: rgba(255, 255, 255, 0.8); }
+.jz-soft .jz-adm-bar [role="radio"]:hover { color: #fff; background: rgba(255, 255, 255, 0.1) !important; }
+.jz-soft .jz-adm-bar [role="radio"][aria-checked="true"] { background: #fff !important; color: #000; }
+
+/* Fields: a soft box, darker while typing */
+.jz-soft :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):not([class*="!border-0"], .bg-transparent, .bg-black *) { border: 1px solid #cfcfcf !important; border-radius: 8px !important; background-color: #fff; }
+.jz-soft :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):not([class*="!border-0"], .bg-transparent, .bg-black *):focus { border: 1px solid #000 !important; box-shadow: 0 0 0 1px #000 !important; }
+.jz-soft :is(input, select).bg-transparent:not([class*="!border-0"], .bg-black *) { border: 0 !important; border-radius: 8px !important; background-color: #f1f1f1; }
+.jz-soft input.bg-transparent.pl-6:not([class*="!border-0"]) { padding-left: 34px; }
+.jz-soft .relative > svg.left-0 { left: 10px; }
+.jz-soft select.bg-transparent.pl-1 { padding-left: 10px; }
+.jz-soft label.bg-white.border { border-color: #cfcfcf; border-radius: 10px; }
+.jz-soft label.bg-white.border:focus-within { border-color: #000; box-shadow: 0 0 0 1px #000; }
+
+/* Small things: labels, pictures, icon squares, bars, lighter dividers */
+.jz-soft span.inline-flex.px-2.py-1, .jz-soft span.leading-none:not(.block) { border-radius: 6px; }
+.jz-soft img.object-cover:not(.rounded-full) { border-radius: 8px; }
+.jz-soft :is(span, div):is(.w-10, .w-11, .w-12):is([class*="bg-["]):not(.rounded-full) { border-radius: 10px; }
+.jz-soft :is(.h-1\.5, .h-1\.5 > div) { border-radius: 9999px; }
+.jz-soft .h-1\.5 > div { border: 0; }
+.jz-soft :is(.divide-y > *, thead, .border-b) { border-color: #f0f0f0; }
+
+/* The chart draws itself in from the left */
+.jz-draw { animation: jzDraw 0.9s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes jzDraw { from { clip-path: inset(-8px 100% -8px 0); } to { clip-path: inset(-8px -8px -8px 0); } }

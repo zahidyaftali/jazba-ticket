@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Download } from "lucide-react";
 import { useAdmin } from "../AdminContext";
 import { BoxSearch, BoxSelect, DataTable, DateBlock, EmptyRow, PageHeader, Pagination, Panel, SoldBar, StatTile, money, tdCls, thCls, usePaged } from "../ui";
-import SalesChart from "./SalesChart";
+import SalesOverview from "./SalesOverview";
 import { downloadPackageReport } from "./EventReport";
 import { plural, revenueIn, soldOf, ticketLimit, useEventStats } from "./eventStats";
 
@@ -34,7 +34,7 @@ export default function ReportsPage() {
         <StatTile label="Average paid order" value={money(paidOrders ? sum.gross / paidOrders : 0, currency)} sub={plural(paidOrders, "paid order")} />
         <StatTile label="Awaiting payment" value={money(waiting.reduce((n, b) => n + bookingValue(b), 0), currency)} sub={plural(waiting.length, "order")} onClick={() => navigate("/admin/orders?status=pending")} />
       </div>
-      <SalesChart bookings={data.bookings} start="90" />
+      <SalesOverview bookings={data.bookings} start="90" />
 
       <Panel
         title="Sales by event"

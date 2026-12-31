@@ -5,7 +5,7 @@ import { useAdmin, byNewest } from "../AdminContext";
 import SecurityRulesCard from "../SecurityRulesCard";
 import { DateBlock, Panel, SoldBar, StatTile, btnOutline, btnPrimary, money, timeAgo } from "../ui";
 import { OrderStatus } from "./OrdersPage";
-import SalesChart from "./SalesChart";
+import SalesOverview from "./SalesOverview";
 import { eventPhase, plural, revenueIn, soldOf, ticketLimit, useEventStats } from "./eventStats";
 
 const DAY = 86_400_000;
@@ -47,22 +47,24 @@ export default function DashboardPage() {
   const link = "text-[13px] font-bold underline underline-offset-4 cursor-pointer shrink-0";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <SecurityRulesCard />
 
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
-        <h1 className="font-display font-bold text-[32px] sm:text-[44px] leading-[1.05]">Hello, {admin.name.split(" ")[0]}</h1>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className={`${btnOutline} h-12 px-5 !text-sm`} onClick={() => navigate("/admin/tickets/new")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display font-bold text-2xl leading-tight">Hello, {admin.name.split(" ")[0]}</h1>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`${btnOutline} h-10`} onClick={() => navigate("/admin/tickets/new")}>
             <Send className="w-4 h-4" /> Issue a ticket
           </button>
-          <button type="button" className={`${btnPrimary} h-12 px-5 !text-sm`} onClick={() => navigate("/admin/events/new")}>
+          <button type="button" className={`${btnPrimary} h-10`} onClick={() => navigate("/admin/events/new")}>
             <PlusCircle className="w-4 h-4" /> Create event
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <SalesOverview bookings={data.bookings} />
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <Panel title="To do" bodyClassName="">
           {todo.length === 0 ? (
             <p className="flex items-center gap-3 px-5 py-8 text-[15px]"><CheckCircle2 className="w-5 h-5 text-[#3f7a26] shrink-0" /> You’re all caught up.</p>
@@ -111,8 +113,6 @@ export default function DashboardPage() {
         <StatTile label="Tickets sold" value={total.sold.toLocaleString()} sub="Paid and free" onClick={() => navigate("/admin/reports")} />
         <StatTile label="Customers" value={clients.filter((c) => c.orders.length).length.toLocaleString()} sub={`${plural(data.users.length, "account")} on the site`} onClick={() => navigate("/admin/clients")} />
       </div>
-
-      <SalesChart bookings={data.bookings} />
 
       <Panel title="Recent orders" bodyClassName="" action={<button type="button" onClick={() => navigate("/admin/orders")} className={link}>All orders</button>}>
         {recent.length === 0 ? (
