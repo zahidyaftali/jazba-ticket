@@ -510,7 +510,7 @@ export default function EventDetailPage({
         </div>
       </section>
 
-      {/* ── BODY — white catalogue + sticky rail ──────────────── */}
+      {/* ── BODY — white catalogue + booking rail ──────────────── */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
 
@@ -805,8 +805,8 @@ export default function EventDetailPage({
 
           </div>
 
-          {/* RIGHT — sticky booking rail (or "event ended" notice) */}
-          <div ref={ticketsRef} id="tickets" className="lg:col-span-5 lg:sticky lg:top-[calc(80px+var(--promo-h,0px))] lg:self-start">
+          {/* RIGHT — booking rail (or "event ended" notice) */}
+          <div ref={ticketsRef} id="tickets" className="lg:col-span-5 lg:self-start">
             {eventEnded ? (
             <div className="jz-panel p-8">
               <span className={`${overline} bg-black text-white px-3 py-1.5 inline-block`}>Past event</span>
@@ -866,7 +866,7 @@ export default function EventDetailPage({
               )}
             </div>
             ) : (
-            <div className="jz-panel">
+            <div className="jz-panel jz-tickets">
 
               <SaleBanner eventId={event.id} />
               <NewYearBox
@@ -885,7 +885,7 @@ export default function EventDetailPage({
 
               {/* Tier rows — only the packages this event offers */}
               {!event.seating && <TicketTypes event={event} tiers={availableTiers} avail={avail} chosen={picks} onChange={setPicks} format={formatPrecise} />}
-              {event.seating && <div className="px-6">
+              {event.seating && <div className="px-4 sm:px-5 pb-2 space-y-3">
                 {availableTiers.map((option) => {
                   const { tier, name, note, price, groupSize } = option;
                   const st = stateOf(option);
@@ -902,7 +902,7 @@ export default function EventDetailPage({
                     }}
                     disabled={!st.open}
                     aria-disabled={!st.open}
-                    className={`w-full flex items-center justify-between py-2.5 text-left group ${
+                    className={`jz-pack ${selectedTier?.tier === tier ? 'jz-pack-on' : ''} w-full flex items-center justify-between px-4 py-3 text-left group ${
                       st.open ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
                     }`}
                   >

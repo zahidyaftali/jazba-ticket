@@ -472,6 +472,11 @@ button:active { transform: scale(0.985); }
    only; the admin and organiser portals keep their own look.
    --------------------------------------------------------------- */
 #jazbaticket-root .jz-panel { border: 1px solid #ebebeb; border-radius: 12px; overflow: hidden; }
+/* The ticket box lifts off the page, and each package off the box */
+#jazbaticket-root .jz-tickets { background: #fff; border-color: transparent; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.05), 0 14px 36px rgba(0, 0, 0, 0.1); }
+#jazbaticket-root .jz-pack { background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.07); transition: box-shadow 0.25s var(--jz-ease); }
+#jazbaticket-root .jz-pack:hover { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.06), 0 8px 20px rgba(0, 0, 0, 0.1); }
+#jazbaticket-root .jz-pack-on, #jazbaticket-root .jz-pack-on:hover { box-shadow: 0 0 0 1.5px #000, 0 6px 16px rgba(0, 0, 0, 0.1); }
 #jazbaticket-root .jz-tiles > * { border-radius: 10px; overflow: hidden; }
 #jazbaticket-root .jz-tiles > .bg-white { background: #f7f7f7; }
 #jazbaticket-root .jz-bar { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06) !important; }

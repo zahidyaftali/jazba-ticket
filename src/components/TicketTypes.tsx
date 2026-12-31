@@ -30,7 +30,7 @@ export default function TicketTypes({
 }) {
   const btn = 'w-9 h-9 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-[#f2f2f2] transition-colors shrink-0';
   return (
-    <div className="px-6">
+    <div className="px-4 sm:px-5 pb-2 space-y-3">
       {tiers.map((option) => {
         const { tier, name, note, price } = option;
         const st = tierState(option, avail);
@@ -40,7 +40,7 @@ export default function TicketTypes({
         const onSale = !!orderDiscount('', event.id, option).sale;
         const set = (q: number) => onChange({ ...chosen, [tier]: q });
         return (
-          <div key={tier} className={`flex items-center justify-between gap-3 py-2.5 ${st.open ? '' : 'opacity-50'}`} data-tier={tier}>
+          <div key={tier} className={`jz-pack ${n > 0 ? 'jz-pack-on' : ''} flex items-center justify-between gap-3 px-4 py-3 ${st.open ? '' : 'opacity-50'}`} data-tier={tier}>
             <div className="min-w-0">
               <span className="font-bold text-sm block">{name}</span>
               {note && <span className="text-xs text-[#666] block">{note}</span>}
