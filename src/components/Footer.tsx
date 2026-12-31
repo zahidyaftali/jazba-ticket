@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { ArrowRight, Check, AlertCircle, Loader2 } from 'lucide-react';
 import mainLogo from '../../assets/images/Main Logo.png';
 import { sendFormEmail } from '../services/formEmailService';
+import BotTrap from './BotTrap';
 import { GlowField } from './Decor';
+import { CookieSettingsLink } from './CookieBanner';
 
 interface FooterProps {
   onScrollToSection: (id: string) => void;
@@ -12,6 +14,7 @@ interface FooterProps {
 }
 
 export default function Footer({ onScrollToSection, onSubscribe, onViewRefundPolicies, onViewTermsOfUse }: FooterProps) {
+  const [website, setWebsite] = useState('');
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
@@ -22,7 +25,7 @@ export default function Footer({ onScrollToSection, onSubscribe, onViewRefundPol
     if (!email || subscribing) return;
     setSubscribing(true);
     setSubscribeError('');
-    const result = await sendFormEmail({ formName: 'newsletter', email });
+    const result = await sendFormEmail({ formName: 'newsletter', email, website });
     setSubscribing(false);
     if (!result.ok) {
       setSubscribeError(result.error || 'Could not subscribe. Please try again.');
@@ -59,6 +62,7 @@ export default function Footer({ onScrollToSection, onSubscribe, onViewRefundPol
             ) : (
               <div>
                 <form onSubmit={handleSubmit} className="flex items-stretch gap-0">
+                  <BotTrap value={website} onChange={setWebsite} />
                   <input
                     type="email"
                     value={email}
@@ -152,10 +156,11 @@ export default function Footer({ onScrollToSection, onSubscribe, onViewRefundPol
       {/* BOTTOM BAR */}
       <div className="border-t border-white/15">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/50">
-          <p>© 2026 Jazba Tickets · Jazba Entertainment Ltd. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Jazba Tickets · Jazba Entertainment Ltd. All rights reserved.</p>
           <div className="flex items-center gap-5">
             <button onClick={onViewTermsOfUse || (() => onScrollToSection('help'))} className="hover:text-white transition-colors cursor-pointer">Terms</button>
             <button onClick={() => onScrollToSection('privacy')} className="hover:text-white transition-colors cursor-pointer">Privacy</button>
+            <CookieSettingsLink className="hover:text-white transition-colors cursor-pointer" />
           </div>
         </div>
       </div>

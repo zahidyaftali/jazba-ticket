@@ -192,6 +192,14 @@ export interface TicketPass {
   peopleIn?: number;
   /** Each time people came in on this pass. */
   checkIns?: { at: string; by: string; people: number }[];
+  /** Sent to a friend: their email and name. */
+  transferredTo?: string;
+  holderName?: string;
+  holderEmail?: string;
+  /** This pass was replaced by another one (sent on or taken back). */
+  movedTo?: string;
+  /** The pass it was first issued as. */
+  basePass?: string;
 }
 
 export interface PaymentDetails {
@@ -640,6 +648,12 @@ export async function getTickets(userId?: string): Promise<TicketPass[]> {
 
 export async function updateTicketStatus(id: string, status: 'active' | 'cancelled' | 'scanned'): Promise<void> {
   const path = `tickets/${id}`;
+  if (status !== 'cancelled') {
+    // A ticket sent to a friend lives on under a new number: bringing the old
+    // one back would let two people in.
+    const now = await getDoc(doc(db, 'tickets', id)).catch(() => null);
+    if (now?.exists() && now.data().movedTo) throw new Error('This ticket was replaced by another one, so it can’t be used again.');
+  }
   try {
     await updateDoc(doc(db, 'tickets', id), {
       status,

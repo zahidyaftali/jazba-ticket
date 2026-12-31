@@ -17,6 +17,7 @@ import { commitWrites, getDocument, queryDocuments, type DocData } from './fires
 import { isValidEmail, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, layout, para, row } from './organizerEmails.js';
 import { logActivity, type ActivityActor } from './activityLog.js';
+import { refundState, spreadRefund } from './orderLines.js';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** The admin fee kept on a cancellation more than 24 hours after booking
@@ -153,11 +154,12 @@ export async function refundOrder(
   const charge = intent.latest_charge && typeof intent.latest_charge === 'object' ? intent.latest_charge : null;
   if (!charge || intent.status !== 'succeeded') throw new HttpError('This card payment didn’t go through, so there is nothing to refund.');
   const currency = charge.currency.toUpperCase();
-  const before = charge.amount_refunded;
-  const amount = refundAmountMinor(mode, charge.amount, before, req.amount);
-  if (amount === 0 && mode !== 'none' && before < charge.amount) throw new HttpError('There is nothing to refund with that choice.');
+  // Ticket types bought together share one payment: only this one's part.
+  const { paid, refunded: before } = refundState(booking, charge.amount, charge.amount_refunded);
+  const amount = refundAmountMinor(mode, paid, before, req.amount);
+  if (amount === 0 && mode !== 'none' && before < paid) throw new HttpError('There is nothing to refund with that choice.');
   if (amount === 0 && !cancel) throw new HttpError('Choose an amount to refund, or tick “Cancel the tickets”.');
-  if (mode === 'none' && before < charge.amount && !reason) {
+  if (mode === 'none' && before < paid && !reason) {
     throw new HttpError('Say why the order is being cancelled without a refund.');
   }
 
@@ -185,7 +187,7 @@ export async function refundOrder(
   }
 
   const refundedTotal = before + amount;
-  const fullyRefunded = refundedTotal >= charge.amount;
+  const fullyRefunded = refundedTotal >= paid;
   const now = new Date().toISOString();
   const refundFields: Record<string, unknown> = {
     refundStatus: refundedTotal === 0 ? undefined : fullyRefunded ? 'refunded' : 'partially-refunded',
@@ -278,6 +280,72 @@ export async function refundOrder(
   };
 }
 
+/** The same, for a payment that bought several ticket types. */
+async function syncGroupRefund(
+  sa: ServiceAccount,
+  mail: MailConfig | null,
+  bookings: DocData[],
+  charge: Stripe.Charge,
+): Promise<'unchanged' | 'recorded' | 'cancelled'> {
+  const ours = bookings.some((b) => Date.now() - Date.parse(String(b.refundStartedAt || '')) < OWN_REFUND_WINDOW_MS);
+  if (ours) return 'unchanged';
+  bookings.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const changes = spreadRefund(bookings, charge.amount, charge.amount_refunded);
+  if (!changes.length) return 'unchanged';
+  const currency = charge.currency.toUpperCase();
+  const all = charge.refunded || charge.amount_refunded >= charge.amount;
+  const now = new Date().toISOString();
+  let cancelled = false;
+  for (const c of changes) {
+    const booking = bookings.find((b) => b.id === c.id)!;
+    const fields = {
+      refundStatus: c.full ? 'refunded' : 'partially-refunded',
+      refundedMinor: c.refundedMinor,
+      refundCurrency: currency,
+      refundedAt: now,
+      refundedBy: 'Stripe dashboard',
+    };
+    if (all && booking.bookingStatus !== 'cancelled') {
+      await cancelOrderRecords(sa, booking, { ...fields, cancelledAt: now, cancelledBy: 'Stripe refund', cancelReason: 'Refunded in Stripe' });
+      cancelled = true;
+    } else await commitWrites(sa, [{ patch: { path: `bookings/${c.id}`, data: fields } }]);
+  }
+  const main = bookings[0];
+  const eventId = String(main.eventId || '');
+  await logActivity(sa, {
+    by: 'Stripe',
+    actor: 'stripe',
+    action: 'order.refund',
+    summary: `Refund recorded from Stripe: ${formatMinor(charge.amount_refunded, currency)} in total${cancelled ? '; cancelled the tickets' : ''}`,
+    orderId: main.id,
+    eventId,
+    organizerId: await organizerOf(sa, eventId),
+    details: { refundedTotalMinor: charge.amount_refunded, currency, full: all },
+  });
+  if (mail) {
+    await sendEmail(mail, {
+      to: ADMIN_INBOX,
+      subject: `Refund recorded — order ${main.id}${all ? '' : ' (part refund — check the tickets)'}`,
+      html: layout(
+        all ? 'A refund made in Stripe cancelled an order' : 'A part refund was made in Stripe',
+        para(
+          all
+            ? `Order ${main.id} was refunded in full in Stripe, so all its ticket types have been cancelled here too.`
+            : `Order ${main.id} has ${bookings.length} ticket types on one payment and was partly refunded in Stripe. Its tickets are still valid. Please open each one and cancel what was refunded.`,
+        ) +
+          `<table style="border-collapse:collapse;width:100%">${[
+            row('Event', main.eventTitle),
+            row('Orders', bookings.map((b) => `${b.id}: ${b.quantity} × ${b.tierName}`).join('\n')),
+            row('Refunded in total', formatMinor(charge.amount_refunded, currency)),
+            row('Paid', formatMinor(charge.amount, currency)),
+          ].join('')}</table>`,
+        { label: 'Open the order', href: `${SITE}/admin/orders?order=${encodeURIComponent(main.id)}` },
+      ),
+    }).catch((err: any) => console.error('Refund notice failed:', err?.message || err));
+  }
+  return cancelled ? 'cancelled' : 'recorded';
+}
+
 /** Stripe's `charge.refunded` notification. Nothing in the message is
  *  trusted: the charge is read again from Stripe. Returns what happened. */
 export async function syncStripeRefund(
@@ -291,8 +359,10 @@ export async function syncStripeRefund(
   const charge = await stripe.charges.retrieve(chargeId);
   const pi = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id || '';
   if (!pi) return 'no-order';
-  const [booking] = await queryDocuments(sa, 'bookings', [{ field: 'stripeTransactionId', op: 'EQUAL', value: pi }]);
-  if (!booking) return 'no-order';
+  const found = await queryDocuments(sa, 'bookings', [{ field: 'stripeTransactionId', op: 'EQUAL', value: pi }]);
+  if (!found.length) return 'no-order';
+  if (found.length > 1) return syncGroupRefund(sa, mail, found, charge);
+  const [booking] = found;
 
   const refundedTotal = charge.amount_refunded;
   const full = charge.refunded || refundedTotal >= charge.amount;

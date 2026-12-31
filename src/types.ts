@@ -32,6 +32,8 @@ export interface VenueInfo {
   mapUrl?: string; // Google Maps embed URL or a plain venue address
   transport?: string[]; // one line per bullet
   parking?: string[]; // one line per bullet
+  /** Access information, one line each (step-free entry, wheelchair spaces…). */
+  access?: string[];
 }
 
 // Per-package pricing — a package is only offered when its price is set (> 0)

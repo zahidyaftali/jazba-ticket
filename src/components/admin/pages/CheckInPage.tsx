@@ -56,7 +56,7 @@ export function CheckInPage({ eventId }: { eventId?: string }) {
       [b.orderId, b.bookingNumber, b.id, b.barCode, b.qrCode].some((v) => v && String(v).toLowerCase() === c),
     );
     if (booking) {
-      setLookup({ booking, passes: passesFor(booking.id || "") });
+      setLookup({ booking, passes: passesFor(booking.id || "").filter((p) => !p.movedTo) });
       return;
     }
     setLookup(null);
@@ -101,10 +101,12 @@ export function CheckInPage({ eventId }: { eventId?: string }) {
   const rows = useMemo(
     () =>
       data.tickets
-        .filter((t) => !eventId || t.eventId === eventId)
+        // A ticket sent on (or taken back) is listed once, under its new number.
+        .filter((t) => !t.movedTo && (!eventId || t.eventId === eventId))
         .map((t) => {
           const b = bookingById(t.bookingId);
-          return { t, b, info: eventInfo(t.eventId, b), c: b ? customerFor(b) : null };
+          const buyer = b ? customerFor(b) : null;
+          return { t, b, info: eventInfo(t.eventId, b), c: t.transferredTo ? { ...(buyer || {}), name: t.holderName || "Guest", email: t.transferredTo, phone: "" } : buyer };
         })
         .sort((a, b) => (b.b?.createdAt || "").localeCompare(a.b?.createdAt || "") || a.t.ticketNumber.localeCompare(b.t.ticketNumber, undefined, { numeric: true })),
     [data.tickets, bookingById, eventInfo, customerFor, eventId],
@@ -216,6 +218,8 @@ export function CheckInPage({ eventId }: { eventId?: string }) {
                   <span className="font-bold text-sm flex-1 min-w-[140px]">
                     {p.ticketNumber}
                     {peopleOnPass(p).total > 1 && <span className="font-normal text-[#666]"> · admits {peopleOnPass(p).total}</span>}
+                    {p.transferredTo && !p.movedTo && <span className="block text-xs font-normal text-[#666]">Sent to {p.holderName}</span>}
+                    {p.movedTo && <span className="block text-xs font-normal text-[#7a2f2f]">Sent to someone else: this code no longer works</span>}
                   </span>
                   <PassStatus p={p} c={peopleOnPass(p)} />
                   {p.scannedAt && peopleOnPass(p).inside > 0 && (

@@ -28,6 +28,13 @@ import freeOrderRoute from './api/_routes/free-order';
 import adminOrdersRoute from './api/_routes/admin-orders';
 import doorRoute from './api/_routes/door';
 import trackRoute from './api/_routes/track';
+import clientErrorRoute from './api/_routes/client-error';
+import guestSessionRoute from './api/_routes/guest-session';
+import mySettingsRoute from './api/_routes/my-settings';
+import reviewsRoute from './api/_routes/reviews';
+import siteConfigRoute from './api/_routes/site-config';
+import sitemapRoute from './api/_routes/sitemap';
+import ticketRoute from './api/_routes/ticket';
 
 /** Runs a Vercel-style route ((req, res) with res.status().json()) on the
  *  dev server, so newer routes need no hand-written copy here. */
@@ -88,6 +95,13 @@ const devApi = (secrets: { stripeSecretKey: string; mail: MailConfig | null; env
     server.middlewares.use('/api/admin-orders', vercelRoute(adminOrdersRoute));
     server.middlewares.use('/api/door', vercelRoute(doorRoute));
     server.middlewares.use('/api/track', vercelRoute(trackRoute));
+    server.middlewares.use('/api/client-error', vercelRoute(clientErrorRoute));
+    server.middlewares.use('/api/guest-session', vercelRoute(guestSessionRoute));
+    server.middlewares.use('/api/my-settings', vercelRoute(mySettingsRoute));
+    server.middlewares.use('/api/reviews', vercelRoute(reviewsRoute));
+    server.middlewares.use('/api/site-config', vercelRoute(siteConfigRoute));
+    server.middlewares.use('/sitemap.xml', vercelRoute(sitemapRoute));
+    server.middlewares.use('/api/ticket', vercelRoute(ticketRoute));
 
     // Mirrors the vercel.json rewrite: the door scanner app lives at /scan.
     server.middlewares.use((req, _res, next) => {
@@ -422,6 +436,17 @@ export default defineConfig(({mode}) => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           scan: path.resolve(__dirname, 'scan.html'),
+        },
+        output: {
+          // Libraries change far less often than the site, so returning
+          // visitors keep them from one release to the next.
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/[\\/](@firebase|firebase|idb)[\\/]/.test(id)) return 'firebase';
+            if (/[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react';
+            if (/[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion';
+            return undefined;
+          },
         },
       },
     },

@@ -104,7 +104,7 @@ export default function TicketPrintSheet({ ticket }: { ticket: TicketPrintData }
     <div id="print-ticket" className="hidden bg-white text-black">
       <div className="max-w-[720px] mx-auto">
         {/* ── The ticket ─────────────────────────────────────────── */}
-        <div className="relative flex border-2 border-black bg-white" style={{ breakInside: "avoid" }}>
+        <div className="relative flex rounded-[18px] overflow-hidden border border-[#d8d8d8] bg-white" style={{ breakInside: "avoid" }}>
           {/* Main part */}
           <div className="flex-1 min-w-0 flex flex-col">
             {/* Dark event panel with the logo */}
@@ -175,14 +175,14 @@ export default function TicketPrintSheet({ ticket }: { ticket: TicketPrintData }
           </div>
 
           {/* Perforation with notches */}
-          <div className="relative w-0 shrink-0" style={{ borderLeft: "2px dashed #000" }}>
+          <div className="relative w-0 shrink-0" style={{ borderLeft: "3px dotted #cfcfcf" }}>
             <span
               className="absolute bg-white"
-              style={{ width: 22, height: 11, left: -12, top: -2, border: "2px solid #000", borderTop: "none", borderRadius: "0 0 11px 11px" }}
+              style={{ width: 22, height: 11, left: -12, top: -1, border: "1px solid #d8d8d8", borderTop: "none", borderRadius: "0 0 11px 11px" }}
             />
             <span
               className="absolute bg-white"
-              style={{ width: 22, height: 11, left: -12, bottom: -2, border: "2px solid #000", borderBottom: "none", borderRadius: "11px 11px 0 0" }}
+              style={{ width: 22, height: 11, left: -12, bottom: -1, border: "1px solid #d8d8d8", borderBottom: "none", borderRadius: "11px 11px 0 0" }}
             />
           </div>
 
@@ -190,7 +190,7 @@ export default function TicketPrintSheet({ ticket }: { ticket: TicketPrintData }
           <div className="w-[196px] shrink-0 flex flex-col items-center text-center px-4 pt-6 pb-5">
             <img src={brandMark} alt="" className="w-9 h-9 object-contain" />
             <span className="font-display font-bold text-[15px] uppercase tracking-[0.12em] mt-2">{admits}</span>
-            <div className="mt-3 p-1.5 border-2 border-black">
+            <div className="mt-3">
               <QrCode value={ticket.orderId || ticket.code} size={118} />
             </div>
             <span className="font-bold text-[12px] tracking-[0.22em] mt-3">{ticket.code}</span>
@@ -198,7 +198,7 @@ export default function TicketPrintSheet({ ticket }: { ticket: TicketPrintData }
               {ticket.date}
               {ticket.time ? ` · ${ticket.time}` : ""}
             </span>
-            <span className="mt-auto pt-3 w-full border-t border-[#e4e4e4] text-[10px] font-bold tracking-[0.16em] uppercase">
+            <span className="mt-auto pt-3 w-full text-[10px] font-bold tracking-[0.16em] uppercase">
               {tier}
               {ticket.seat && <span className="block text-[#666] tracking-normal normal-case font-medium mt-0.5">{ticket.seat}</span>}
             </span>
@@ -207,15 +207,15 @@ export default function TicketPrintSheet({ ticket }: { ticket: TicketPrintData }
 
         {/* ── Good to know ───────────────────────────────────────── */}
         <div className="grid grid-cols-3 gap-5 mt-6 text-[11px] leading-relaxed text-[#444]">
-          <div className="border-t-2 border-black pt-2.5">
+          <div className="pt-1">
             <span className="font-bold text-black block">At the entrance</span>
             Show this ticket — printed or on your phone. Staff scan the QR code once per visit.
           </div>
-          <div className="border-t-2 border-black pt-2.5">
+          <div className="pt-1">
             <span className="font-bold text-black block">Keep it private</span>
             Don't post photos of your ticket — anyone with a copy of this code could use it.
           </div>
-          <div className="border-t-2 border-black pt-2.5">
+          <div className="pt-1">
             <span className="font-bold text-black block">Need help?</span>
             support@jazbatickets.com · jazbatickets.com — quote order {ticket.orderId}.
           </div>

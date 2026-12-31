@@ -6,6 +6,7 @@ import type Stripe from 'stripe';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { commitWrites, getDocument, patchDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { countPromoUse } from './promoCodes.js';
+import { readPrefs } from './userPrefs.js';
 import { buildAvailability } from './availability.js';
 import { EMAIL_RE, sendEmail, type MailConfig } from './sendEmail.js';
 import { ADMIN_INBOX, SITE, eventDateLine, layout, organizerRecipients, para, row } from './organizerEmails.js';
@@ -28,8 +29,17 @@ export async function afterNewCardOrder(
   order: VerifiedCheckoutSession,
 ): Promise<void> {
   const m = session.metadata || {};
-  if (m.promo) await countPromoUse(sa, m.promo, order.eventId, order.quantity).catch(() => undefined);
-  await emailOrganizerOfOrder(sa, mail, order, paid(session.amount_total, session.currency), m.promo || '');
+  const extra = order.extraLines || [];
+  const discounted = (order.promoApplied ? order.quantity : 0) + extra.reduce((n, l) => n + (l.promo ? l.quantity : 0), 0);
+  if (m.promo && discounted) await countPromoUse(sa, m.promo, order.eventId, discounted).catch(() => undefined);
+  const info: NewOrderInfo = extra.length
+    ? {
+        ...order,
+        quantity: order.quantity + extra.reduce((n, l) => n + l.quantity, 0),
+        tierName: `tickets (${[order, ...extra].map((l) => `${l.quantity} × ${l.tierName}`).join(', ')})`,
+      }
+    : order;
+  await emailOrganizerOfOrder(sa, mail, info, paid(session.amount_total, session.currency), m.promo || '');
 }
 
 /** What the organiser's new-order email needs to know about an order. */
@@ -142,14 +152,16 @@ export async function announceToFollowers(
   ).catch((err) => console.error('Follower notifications not saved:', err?.message || err));
 
   if (!mail) return followerIds.length;
-  const profiles = await Promise.all(followerIds.map((uid) => getDocument(sa, `users/${uid}`).catch(() => null)));
+  const profiles = await Promise.all(
+    followerIds.map(async (uid) => ((await readPrefs(sa, uid)).followedEvents ? getDocument(sa, `users/${uid}`).catch(() => null) : null)),
+  );
   const emails = [...new Set(profiles.map((p) => String(p?.email || '').toLowerCase()).filter((e) => EMAIL_RE.test(e)))];
   const link = `${SITE}/events/${encodeURIComponent(eventId)}`;
   const html = layout(
     `${orgName} just announced a new event`,
     para(`${title} is now on sale on Jazba Tickets.`) + para(eventDateLine(ev)),
     { label: 'See the event', href: link },
-    `You’re receiving this because you follow ${orgName} on Jazba Tickets. To stop, unfollow them on their page: ${SITE}/organizers/${encodeURIComponent(String(org.id))}`,
+    `You’re receiving this because you follow ${orgName} on Jazba Tickets. To stop, turn these emails off in your account settings or unfollow them: ${SITE}/organizers/${encodeURIComponent(String(org.id))}`,
   );
   for (let i = 0; i < emails.length; i += 45) {
     try {

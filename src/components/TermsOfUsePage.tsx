@@ -116,9 +116,10 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
     title: "Ticket Holder Identity",
     body: (
       <p>
-        Tickets are issued to the name and email address of the account holder
-        who completed the purchase. If you buy a ticket for someone else, you
-        remain the account holder of record for that order, and any refund,
+        Tickets are issued to the name and email address given by the person who
+        completed the purchase, with or without an account. If you buy a ticket
+        for someone else, or send one to them through our site, you remain the
+        buyer of record for that order, and any refund,
         complaint, or legal claim relating to that order should be made by you,
         not by the person you gave the ticket to. Where a name provided in
         connection with a complaint, refund request, or claim doesn't match the

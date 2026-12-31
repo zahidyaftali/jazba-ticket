@@ -384,8 +384,15 @@ async function buildView(
   let name = realName(b?.billingName);
   let email = b?.billingEmail || '';
   let phone = b?.billingPhone || '';
+  // Sent by a friend: the person at the door isn't the one who paid.
+  const sent = found.passId && passes[0]?.transferredTo ? passes[0] : null;
+  if (sent) {
+    name = realName(sent.holderName) || 'Guest';
+    email = sent.holderEmail || '';
+    phone = '';
+  }
   const uid = b?.userId || passes[0]?.userId || '';
-  if ((!name || !email) && uid && !staff) {
+  if ((!name || !email) && uid && !staff && !sent && !uid.startsWith('guest-')) {
     const u = await getUserProfile(uid).catch(() => null);
     name = name || realName(u?.name);
     email = email || u?.email || '';
@@ -409,7 +416,13 @@ async function buildView(
 
   let verdict: Verdict = 'valid';
   let reason = '';
-  if (b?.bookingStatus === 'cancelled' || (passes.length > 0 && passes.every((p) => p.status === 'cancelled'))) {
+  if (found.allSent && b?.bookingStatus !== 'cancelled') {
+    verdict = 'used';
+    reason = 'Every ticket in this order was sent to someone else. Ask for the QR code in their own email, and scan that.';
+  } else if (sent?.movedTo || (found.passId && passes[0]?.movedTo)) {
+    verdict = 'cancelled';
+    reason = 'This ticket was sent to someone else, so this QR code no longer works. Do not admit.';
+  } else if (b?.bookingStatus === 'cancelled' || (passes.length > 0 && passes.every((p) => p.status === 'cancelled'))) {
     verdict = 'cancelled';
     reason = 'This order was cancelled. Do not admit.';
   } else if (b?.paymentStatus === 'failed') {
@@ -1386,10 +1399,10 @@ function GuestSearch({
                           ? { text: `${g.inside} of ${g.total} in`, cls: 'text-[#a16207]' }
                           : { text: g.total > 1 ? `Admits ${g.total}` : 'Not in yet', cls: 'text-[#15803d]' };
                   return (
-                    <li key={b.id}>
+                    <li key={g.passId || b.id}>
                       <button
                         type="button"
-                        onClick={() => onPick(b.id!)}
+                        onClick={() => onPick(g.passId || b.id!)}
                         className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[#f7f7f7] cursor-pointer"
                       >
                         <div className="flex-1 min-w-0">

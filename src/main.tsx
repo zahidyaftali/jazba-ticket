@@ -1,11 +1,17 @@
 import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
-import AdminPortal from './components/AdminPortal.tsx';
+import ErrorBoundary, {refreshForNewVersion} from './components/ErrorBoundary.tsx';
 import './index.css';
 
-// The organiser portal loads on its own, so visitors never download it.
+// The portals load on their own, so visitors never download them.
+const AdminPortal = lazy(() => import('./components/AdminPortal.tsx'));
 const OrganizerPortal = lazy(() => import('./components/organizer/OrganizerPortal.tsx'));
+
+// A page file that is gone because a new version went live: refresh once.
+window.addEventListener('vite:preloadError', (e) => {
+  if (refreshForNewVersion('ChunkLoadError')) e.preventDefault();
+});
 
 const path = window.location.pathname;
 const isAdminRoute = path.startsWith('/admin');
@@ -18,8 +24,11 @@ const portalLoading = (
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ErrorBoundary>
     {isAdminRoute ? (
-      <AdminPortal />
+      <Suspense fallback={portalLoading}>
+        <AdminPortal />
+      </Suspense>
     ) : isOrganizerRoute ? (
       <Suspense fallback={portalLoading}>
         <OrganizerPortal />
@@ -27,5 +36,6 @@ createRoot(document.getElementById('root')!).render(
     ) : (
       <App />
     )}
+    </ErrorBoundary>
   </StrictMode>,
 );

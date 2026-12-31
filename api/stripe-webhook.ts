@@ -16,6 +16,7 @@ import { confirmCheckoutSession } from './_lib/orderConfirmation.js';
 import { mailConfigFromEnv } from './_lib/sendEmail.js';
 import { serviceAccountFromEnv } from './_lib/firebaseAuthUsers.js';
 import { syncStripeRefund } from './_lib/refunds.js';
+import { alertTeam } from './_lib/alerts.js';
 
 const HANDLED = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded']);
 
@@ -63,6 +64,7 @@ export default async function handler(req: any, res: any) {
     } catch (err: any) {
       // Stripe tries again later.
       console.error('stripe-webhook refund failed:', err?.message || err);
+      await alertTeam('Stripe refund not recorded', err);
       res.status(500).json({ error: 'Could not record this refund.' });
     }
     return;
@@ -90,6 +92,7 @@ export default async function handler(req: any, res: any) {
     res.status(200).json({ received: true, orderId: order.orderId, paid: order.paid });
   } catch (err: any) {
     console.error('stripe-webhook failed:', err?.message || err);
+    await alertTeam('Stripe payment notice failed', err);
     res.status(500).json({ error: 'Could not process this checkout.' });
   }
 }

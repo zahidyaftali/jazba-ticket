@@ -3,11 +3,12 @@ import { Tag } from "lucide-react";
 import { useAdmin } from "../AdminContext";
 import { DateBlock, EmptyState, PageHeader, btnOutline, btnPrimary } from "../ui";
 import { ShareButtons } from "./EventLinkBar";
+import SiteTracking from "./SiteTracking";
 import { eventPhase } from "./eventStats";
 
 /** Every event on sale, ready to share, with its codes and tracking links. */
 export default function MarketingPage() {
-  const { allEvents, eventInfo, navigate, data } = useAdmin();
+  const { allEvents, eventInfo, navigate, data, canOpen } = useAdmin();
   const live = allEvents
     .map((e) => ({ e, info: eventInfo(e.id) }))
     .filter(({ e, info }) => eventPhase(e, info).id === "live")
@@ -45,6 +46,8 @@ export default function MarketingPage() {
           ))}
         </ul>
       )}
+      {/* Full admins only, like Finance */}
+      {canOpen("payments") && <SiteTracking />}
     </div>
   );
 }

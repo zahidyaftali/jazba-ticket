@@ -1,5 +1,10 @@
 {
+  "crons": [
+    { "path": "/api/cron-daily", "schedule": "0 7 * * *" },
+    { "path": "/api/cron-daily?again=1", "schedule": "0 8 * * *" }
+  ],
   "functions": {
+    "api/cron-daily.ts": { "maxDuration": 60 },
     "api/wp-events.ts": { "maxDuration": 30 },
     "api/create-checkout-session.ts": { "maxDuration": 30 },
     "api/get-checkout-session.ts": { "maxDuration": 30 },
@@ -19,7 +24,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot).*"
         }
       ],
       "destination": "/api/event-share?slug=:slug"
@@ -30,7 +35,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot).*"
         }
       ],
       "destination": "/api/event-share?slug=tyotkarachi"
@@ -41,15 +46,16 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot).*"
         }
       ],
       "destination": "/api/event-share?slug=barakha-birmingham"
     },
     {
-      "source": "/api/:route(admin-artist-drafts|admin-media|admin-orders|admin-payments|admin-promos|admin-seating|admin-security-rules|admin-users|availability|door|door-staff|free-order|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|seats|sync-code-events|track)",
+      "source": "/api/:route(admin-artist-drafts|admin-media|admin-orders|admin-payments|admin-promos|admin-seating|admin-security-rules|admin-users|availability|client-error|door|door-staff|free-order|guest-session|my-settings|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|reviews|seats|site-config|sync-code-events|ticket|track)",
       "destination": "/api/portal?route=:route"
     },
+    { "source": "/sitemap.xml", "destination": "/api/portal?route=sitemap" },
     { "source": "/scan", "destination": "/scan.html" },
     { "source": "/scan/", "destination": "/scan.html" },
     { "source": "/(.*)", "destination": "/index.html" }

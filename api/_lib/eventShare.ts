@@ -1,7 +1,10 @@
 // The .js extension is required: Vercel runs these as native ESM.
 import { FALLBACK_IMAGE, fetchWordPressEventBySlug } from './wordpressEvents.js';
 import { SEED_EVENT_PREVIEWS } from './seedEvents.js';
-import { eventIdForSlug, hasFormattedDescription } from './codeEvents.js';
+import { CODE_EVENTS, eventIdForSlug, hasFormattedDescription } from './codeEvents.js';
+import { eventJsonLd, jsonLdText } from './eventSchema.js';
+import { fromFirestoreFields } from './firestoreAdmin.js';
+import { slugifyTitle, whereWhen } from './publicEvents.js';
 
 // ── Link previews for event pages ──────────────────────────────────────────
 // This site is a single-page app: every URL is answered with the same
@@ -17,9 +20,10 @@ export const SITE_URL = 'https://jazbatickets.com';
 const SITE_IMAGE = `${SITE_URL}/og-image.png`;
 const FETCH_TIMEOUT_MS = 10000;
 
-/** Link-preview crawlers. Keep in step with the user-agent rule in vercel.json. */
+/** Link-preview crawlers, and search engines (they get the event's details
+ *  as structured data too). Keep in step with the user-agent rule in vercel.json. */
 export const SHARE_BOT_UA =
-  /facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon/;
+  /facebookexternalhit|Facebot|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Discordbot|Pinterest|redditbot|SkypeUriPreview|MicrosoftPreview|Snap URL Preview|vkShare|Embedly|Iframely|Bluesky|Mastodon|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot/;
 
 // Public Firebase web config (same values shipped in the frontend bundle).
 const FIREBASE = {
@@ -33,22 +37,13 @@ interface SharePreview {
   description: string;
   image: string;
   url: string;
+  /** Structured data for search engines (schema.org/Event). */
+  schema?: Record<string, unknown> | null;
+  /** Only people with the link should find it. */
+  hidden?: boolean;
 }
 
 // ── Finding the event ──────────────────────────────────────────────────────
-
-/** Same as slugifyTitle() in src/types.ts. */
-function slugifyTitle(title: string): string {
-  return title
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
-    .replace(/-+$/, '');
-}
 
 /** Every URL a Firestore event can live at. withEventSlugs() in src/types.ts
  *  gives it its title slug, plus a short id suffix if that slug is taken; the
@@ -75,7 +70,7 @@ function shareImage(src: string): string {
 
 /** A published event created on this site (Firestore), matched by URL slug. */
 async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, 'url'> | null> {
-  const fields = ['title', 'slug', 'image', 'bannerImage', 'description', 'date', 'fullDate', 'location', 'venue', 'city'];
+  const fields = ['title', 'slug', 'image', 'bannerImage', 'description', 'date', 'fullDate', 'year', 'time', 'startTime', 'endsOn', 'location', 'venue', 'city', 'category', 'ticketOptions', 'tierPrices', 'price', 'priceCurrency', 'lineup', 'organizerName', 'visibility', 'whereWhenEditedAt'];
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}` +
       `/databases/${FIREBASE.databaseId}/documents:runQuery?key=${FIREBASE.apiKey}`,
@@ -108,6 +103,8 @@ async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, '
       title: str('title') || 'Event',
       description: describe(str('fullDate') || str('date'), location, about),
       image: shareImage(str('image') || str('bannerImage')),
+      schema: eventJsonLd(whereWhen({ ...fromFirestoreFields(doc.fields || {}), id }), `${SITE_URL}/events/${encodeURIComponent(slug)}`),
+      hidden: str('visibility') === 'link',
     };
   }
   return null;
@@ -117,7 +114,13 @@ async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, '
 function fetchSeedEventPreview(slug: string): Omit<SharePreview, 'url'> | null {
   const event = SEED_EVENT_PREVIEWS.find((e) => e.slug === slug);
   if (!event) return null;
-  return { title: event.title, description: event.description, image: shareImage(event.image) };
+  const code = CODE_EVENTS.find((e) => e.slug === slug);
+  return {
+    title: event.title,
+    description: event.description,
+    image: shareImage(event.image),
+    schema: code ? eventJsonLd(code, `${SITE_URL}/events/${encodeURIComponent(slug)}`) : null,
+  };
 }
 
 /** The event at /events/<slug>, or null if there is none. Throws when a
@@ -133,6 +136,7 @@ async function fetchSharePreview(slug: string): Promise<SharePreview | null> {
       description: describe(event.fullDate, event.location, event.description || ''),
       image: shareImage(event.image),
       url,
+      schema: eventJsonLd(event, url),
     };
   }
   if (fs.status === 'fulfilled' && fs.value) return { ...fs.value, url };
@@ -170,6 +174,7 @@ function withSharePreview(html: string, p: SharePreview): string {
     `<meta name="twitter:title" content="${title}" />`,
     `<meta name="twitter:description" content="${description}" />`,
     `<meta name="twitter:image" content="${image}" />`,
+    ...(p.hidden ? ['<meta name="robots" content="noindex, nofollow" />'] : p.schema ? [`<script type="application/ld+json" id="event-schema">${jsonLdText(p.schema)}</script>`] : []),
   ];
   return html
     .replace(/<title>[\s\S]*?<\/title>\s*/i, '')

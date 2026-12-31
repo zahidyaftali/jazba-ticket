@@ -253,7 +253,7 @@ export default function EventsExplorerPage({
         >
           <span className="flex items-center gap-2.5">
             <Heart className={`w-4 h-4 ${showOnlyLiked ? 'fill-black' : ''}`} />
-            Saved events only ({likedEventIds.length})
+            {`Saved events only (${likedEventIds.length})`}
           </span>
           {showOnlyLiked && <Check className="w-4 h-4" />}
         </button>
@@ -503,10 +503,10 @@ export default function EventsExplorerPage({
 
             <div className="flex items-center justify-between mb-4">
               <span className={`${overline} text-[#666]`}>
-                {filteredEvents.length} {timeFilter === 'past' ? 'past ' : ''}event{filteredEvents.length !== 1 ? 's' : ''} found
+                {`${filteredEvents.length} ${timeFilter === 'past' ? 'past ' : ''}event${filteredEvents.length !== 1 ? 's' : ''} found`}
               </span>
               <span className="text-sm text-[#8a8a8a]">
-                Showing {displayedEvents.length} of {filteredEvents.length}
+                {`Showing ${displayedEvents.length} of ${filteredEvents.length}`}
               </span>
             </div>
 
@@ -732,7 +732,7 @@ export default function EventsExplorerPage({
                   onClick={() => setIsSidebarOpenMobile(false)}
                   className="w-full bg-[#ffed00] text-black py-4 text-sm font-bold cursor-pointer hover:bg-[#e6d200] transition-colors"
                 >
-                  Show {filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''}
+                  {`Show ${filteredEvents.length} event${filteredEvents.length !== 1 ? 's' : ''}`}
                 </button>
               </div>
             </motion.div>

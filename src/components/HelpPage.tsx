@@ -15,6 +15,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { sendFormEmail } from "../services/formEmailService";
+import BotTrap from "./BotTrap";
 import { useTwoStepOnForSite } from "../twoStepSite";
 
 interface HelpPageProps {
@@ -33,6 +34,7 @@ export default function HelpPage({
   }, []);
 
   // Knowledgebase
+  const [website, setWebsite] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<
     "tickets" | "organisers" | "artists" | "tech"
@@ -96,7 +98,7 @@ export default function HelpPage({
       {
         id: 5,
         title: "What should I do if I don't receive my ticket after booking?",
-        desc: "First check your spam/junk folder. If it's still not there, log in to your Jazba Tickets account and go to My Passes, or contact support@jazbatickets.com with your order reference and we'll resend it.",
+        desc: "First check your spam/junk folder. If it's still not there, look under My tickets in your account, or contact support@jazbatickets.com with your order reference and we'll resend it.",
       },
     ],
     organisers: [
@@ -239,6 +241,7 @@ export default function HelpPage({
       email: contactForm.email,
       subject: contactForm.subject,
       message: contactForm.message,
+      website,
     });
     setFormSending(false);
     if (!result.ok) {
@@ -580,6 +583,7 @@ export default function HelpPage({
                 </div>
               ) : (
                 <form onSubmit={handleContactSubmit} className="space-y-6">
+                  <BotTrap value={website} onChange={setWebsite} />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div>
                       <label className={`${overline} text-[#666] block mb-2`}>

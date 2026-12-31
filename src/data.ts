@@ -343,13 +343,13 @@ export const faqs: FAQItem[] = [
     id: 'faq-1',
     question: 'How do I buy tickets?',
     answer:
-      'Open the event, choose your ticket type and how many you need, then pay by card on Stripe\'s secure page. If you\'re in Pakistan you can also pay by Easypaisa. You\'ll need a free Jazba account, so your tickets are always saved for you.',
+      'Open the event, choose your ticket type and how many you need, then pay by card on Stripe\'s secure page. If you\'re in Pakistan you can also pay by Easypaisa. You don\'t need an account, but a free one keeps all your tickets in one place.',
   },
   {
     id: 'faq-2',
     question: 'Where do I find my tickets?',
     answer:
-      'We email your e-ticket, with a PDF attached, as soon as you\'ve paid. It\'s also under My tickets in your account, where you can download it again any time. Show the QR code at the door on your phone or printed.',
+      'We email your e-ticket, with a PDF attached, as soon as you\'ve paid. If you have an account, it\'s also under My tickets, where you can download it again or send it to a friend. Show the QR code at the door on your phone or printed.',
   },
   {
     id: 'faq-3',
@@ -373,7 +373,7 @@ export const faqs: FAQItem[] = [
     id: 'faq-6',
     question: 'My ticket email hasn\'t arrived.',
     answer:
-      'Check your spam or promotions folder first. Your tickets are also in your account under My tickets. Still nothing? Email info@jazbatickets.com with your order number and we\'ll sort it out.',
+      'Check your spam or promotions folder first. If you booked with an account, your tickets are also under My tickets. Still nothing? Email info@jazbatickets.com with your order number and we\'ll sort it out.',
   },
 ];
 

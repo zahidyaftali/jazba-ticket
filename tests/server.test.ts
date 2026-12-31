@@ -1,0 +1,139 @@
+// Dates, reminders, search engine data, settings, limits.
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { createVerify, createPublicKey } from 'node:crypto';
+import { faultKey } from '../api/_lib/alerts';
+import { sendDailyEmails } from '../api/_lib/dailyEmails';
+import { clockTime, daysUntil, parseDay } from '../api/_lib/eventDay';
+import { eventJsonLd, jsonLdText } from '../api/_lib/eventSchema';
+import { limitRequests, overLimit } from '../api/_lib/guard';
+import { guestCustomToken } from '../api/_lib/guest';
+import { linesFromMetadata, linesToMetadata, readLines } from '../api/_lib/orderLines';
+import { toPublicEvents } from '../api/_lib/publicEvents';
+import { cleanConfig } from '../api/_lib/siteConfig';
+import { googleWalletUrl } from '../api/_lib/wallet';
+import { PROMO_CODES as SERVER_CODES, SALES as SERVER_SALES, computeTotalUsd, promoRate } from '../api/_lib/stripePayment';
+import { CODE_EVENTS } from '../api/_lib/codeEvents';
+import { SALES, computeOrderTotals, promoRate as siteRate } from '../src/types';
+import { docs, list, put, sa, startFakes } from './fakes';
+
+let stop = () => {};
+before(async () => void (stop = await startFakes()));
+after(() => stop());
+beforeEach(() => docs.clear());
+
+test('dates', () => {
+  assert.equal(parseDay('16 January 2027'), '2027-01-16');
+  assert.equal(parseDay('Sat 5 Feb 2027'), '2027-02-05');
+  assert.equal(parseDay('TBA', '2 Mar 2027'), '2027-03-02');
+  assert.equal(parseDay('Date TBA'), '');
+  assert.equal(clockTime('Doors 7:30 PM'), '19:30');
+  assert.equal(clockTime('Time to be announced'), '');
+  // 22:00 in London on the 14th is already the 15th in Karachi.
+  const now = new Date('2027-01-14T22:00:00Z');
+  assert.equal(daysUntil('2027-01-16', 'Asia/Karachi', now), 1);
+  assert.equal(daysUntil('2027-01-16', 'Europe/London', now), 2);
+  assert.ok(Number.isNaN(daysUntil('', 'Europe/London', now)));
+});
+
+const EV: any = { id: 'ev1', slug: 'test-night', title: 'Test Night', image: '', firstDay: '2027-01-16', lastDay: '2027-01-16', place: 'Hall, Karachi', time: '19:00', dateText: '16 January 2027', organizerId: '', linkOnly: false };
+const booking = (id: string, over: any = {}) => put(`bookings/${id}`, { eventId: 'ev1', paymentStatus: 'paid', bookingStatus: 'active', billingEmail: `${id}@example.com`, billingName: 'Ayesha Khan', quantity: 2, tierName: 'Silver', userId: `u-${id}`, ...over });
+
+test('reminders: once each, to valid ticket holders only', async () => {
+  booking('a');
+  booking('b', { bookingStatus: 'cancelled' });
+  booking('c', { paymentStatus: 'pending' });
+  booking('d');
+  booking('e', { billingEmail: 'a@example.com', quantity: 1 });
+  put('userPrefs/u-d', { eventReminders: false });
+  put('tickets/a-T1', { bookingId: 'a', eventId: 'ev1', status: 'cancelled' });
+  put('tickets/a-T1-X', { bookingId: 'a', eventId: 'ev1', status: 'active', transferredTo: 'f@example.com', holderEmail: 'f@example.com', holderName: 'Fatima' });
+  put('tickets/a-T2', { bookingId: 'a', eventId: 'ev1', status: 'active' });
+  const sent: any[] = [];
+  const run = (now: string) => sendDailyEmails(sa, [EV], async (m) => void sent.push(m), { now: new Date(now) });
+  await run('2027-01-14T07:00:00Z');
+  assert.equal(sent.length, 0);
+  await run('2027-01-15T07:00:00Z');
+  assert.deepEqual(sent.map((m) => m.to).sort(), ['a@example.com', 'f@example.com']);
+  assert.match(sent.find((m) => m.to === 'a@example.com').html, /1 × Silver<br\/>1 × Silver/);
+  await run('2027-01-15T08:00:00Z');
+  assert.equal(sent.length, 2);
+  await run('2027-01-17T07:00:00Z'); // reviews: buyers, not friends
+  assert.deepEqual(sent.slice(2).map((m) => m.to).sort(), ['a@example.com', 'd@example.com']);
+});
+
+test('a reminder that failed goes out on the next run', async () => {
+  booking('a');
+  let fail = true;
+  let ok = 0;
+  const send = async () => {
+    if (fail) throw new Error('mailbox down');
+    ok++;
+  };
+  const now = new Date('2027-01-15T07:00:00Z');
+  assert.equal((await sendDailyEmails(sa, [EV], send, { now })).failed, 1);
+  assert.equal(list('mailLog').length, 0);
+  fail = false;
+  await sendDailyEmails(sa, [EV], send, { now });
+  assert.equal(ok, 1);
+});
+
+test('event details for Google', () => {
+  const ld: any = eventJsonLd(CODE_EVENTS[0], 'https://jazbatickets.com/events/x');
+  assert.equal(ld.startDate, '2027-01-16'); // no made-up time
+  assert.equal(ld.offers.priceCurrency, 'PKR');
+  assert.equal(ld.offers.lowPrice, 2350);
+  assert.equal(ld.location.address.addressCountry, 'PK');
+  assert.equal(eventJsonLd({ title: 'X', location: 'London', date: 'TBA' }, ''), null);
+  assert.equal((eventJsonLd({ title: 'X', location: 'Hall, London', fullDate: '1 July 2027', time: '19:30', price: 10 }, '') as any).startDate, '2027-07-01T19:30:00+01:00');
+  assert.ok(!jsonLdText({ a: '</script>' }).includes('</script>'));
+});
+
+test('public event list', () => {
+  const out = toPublicEvents([[{ id: 'wp-1', title: 'One', slug: 'one' }], [{ id: 'abc123', title: 'one' }, { id: 'abc999', title: 'Òne!' }, { id: CODE_EVENTS[0].id, title: CODE_EVENTS[0].title, date: '1 Feb', location: 'London' }]]);
+  assert.deepEqual(out.map((e) => e.slug), ['shaam-e-jazba-mehak-ali-karachi', 'one', 'one-abc999']);
+  assert.equal(out[0].firstDay, '2027-01-16'); // the code's own date wins
+});
+
+test('site prices match what the server charges', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(SERVER_SALES)), SALES.map(({ endsLabel: _e, ...s }: any) => s));
+  const now = Date.now();
+  for (const code of SERVER_CODES.keys()) {
+    for (const e of CODE_EVENTS) for (const o of e.ticketOptions!) assert.equal(promoRate(code, e.id, o.id, o.price, now), siteRate(code, e.id, o.id, o.price), `${code} ${e.id} ${o.id}`);
+  }
+  assert.equal(computeTotalUsd(8.39, 3, 0.3), computeOrderTotals(8.39, 3, 0.3).total);
+});
+
+test('ticket types in one order survive Stripe', () => {
+  const lines = [{ tier: 'gold', tierName: 'Gold “VIP”', quantity: 2, amountUsd: 12.3457, amountMinor: 963, promo: true }];
+  assert.deepEqual(linesFromMetadata(linesToMetadata(lines)), lines);
+  assert.equal(readLines([{ tier: 'a', quantity: 11 }]), null);
+  assert.equal(readLines([{ tier: 'A B', quantity: 1 }]), null);
+  assert.ok(JSON.stringify(linesToMetadata([{ ...lines[0], tier: 'x'.repeat(64), tierName: 'é'.repeat(80) }])).length < 500);
+});
+
+test('settings only accept real ids', () => {
+  assert.equal(cleanConfig({ ga4: 'g-ab12cd34' }).ga4, 'G-AB12CD34');
+  assert.equal(cleanConfig({ metaPixel: '1"><script>' }).metaPixel, '');
+  assert.throws(() => cleanConfig({ ga4: 'UA-1' }, true), /Google Analytics/);
+});
+
+test('limits', () => {
+  const req = { headers: { 'x-real-ip': '1.2.3.4' } };
+  for (let i = 0; i < 3; i++) limitRequests(req, 't', 3);
+  assert.throws(() => limitRequests(req, 't', 3), /Too many/);
+  limitRequests({ headers: { 'x-real-ip': '5.6.7.8' } }, 't', 3);
+  assert.equal(overLimit('k', 1, 1000, 0), false);
+  assert.equal(overLimit('k', 1, 1000, 10), true);
+  assert.equal(overLimit('k', 1, 1000, 1000), false);
+  assert.equal(faultKey('a', 'Order TT-AB12 failed 3'), faultKey('a', 'Order TT-ZZ99 failed 4'));
+});
+
+test('signed tokens', () => {
+  const pub = createPublicKey(sa.private_key);
+  for (const jwt of [guestCustomToken(sa, 'guest-1'), googleWalletUrl(sa, '3388000000012345678', { code: 'TT-1', eventId: 'ev', eventTitle: 'E', date: '16 January 2027', time: '19:00', venue: 'Hall, Karachi', holderName: 'A', tierName: 'Gold', seat: '' }).split('/save/')[1]]) {
+    const [h, b, s] = jwt.split('.');
+    assert.ok(createVerify('RSA-SHA256').update(`${h}.${b}`).verify(pub, Buffer.from(s, 'base64url')));
+  }
+  assert.equal(googleWalletUrl(sa, '', {} as any), '');
+});

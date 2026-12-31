@@ -14,6 +14,8 @@ import {
 import { MAX_ORDER_PLACES } from './seatMap.js';
 import { CODE_EVENTS, packageSalesEnd } from './codeEvents.js';
 import { cleanRef } from './refCode.js';
+import { isGuestUid } from './guest.js';
+import { linesFromMetadata, linesToMetadata, readLines, type OrderLine } from './orderLines.js';
 
 // Shared by the Vercel serverless functions (api/create-checkout-session.ts,
 // api/get-checkout-session.ts) and the Vite dev-server middleware
@@ -392,6 +394,10 @@ export interface PricedOrder {
   selected: EventPricing['tiers'][string];
   discount: { rate: number; code: string; sale: number };
   amountUsd: number;
+  /** The database code behind the discount, if any. */
+  stored: DbPromo | null;
+  /** Tickets left in the whole event (null: no limit, or not checked). */
+  eventLeft: number | null;
 }
 
 /** Everything the server checks before taking money for an order: the
@@ -418,9 +424,11 @@ export async function priceOrder(input: {
   }
   if (salesHaveEnded(selected.salesEnd, now)) throw new PaymentError(`Sales for ${selected.name} tickets have ended.`, 409);
 
+  let eventLeft: number | null = null;
   const limited = !!event.capacity || Object.values(event.tiers).some((t) => (t.capacity || 0) > 0);
   if (limited && !input.eventId.startsWith(WP_EVENT_PREFIX)) {
     const avail = await availabilityForCheckout(input.eventId);
+    eventLeft = avail ? avail.left : null;
     const left = avail ? (avail.tiers[input.tier]?.left ?? avail.left) : null;
     if (left !== null && input.quantity > left) {
       throw new PaymentError(
@@ -455,7 +463,45 @@ export async function priceOrder(input: {
   }
   const discount = orderDiscountRate(input.promoCode, input.eventId, input.tier, selected, now, stored, Math.max(now, Date.now()));
   const amountUsd = computeTotalUsd(selected.price, input.quantity, discount.rate);
-  return { event, selected, discount, amountUsd };
+  return { event, selected, discount, amountUsd, stored, eventLeft };
+}
+
+/** Several ticket types in one order: each is checked and priced on its own,
+ *  then together against the event's capacity and the code's own limits. */
+export async function priceLines(input: {
+  eventId: string;
+  lines: { tier: string; quantity: number }[];
+  promoCode: string;
+  idToken: string;
+}): Promise<PricedOrder[]> {
+  const priced: PricedOrder[] = [];
+  for (const l of input.lines) {
+    priced.push(await priceOrder({ eventId: input.eventId, tier: l.tier, quantity: l.quantity, promoCode: input.promoCode, idToken: input.idToken }));
+  }
+  checkLinesTogether(input.lines, priced);
+  return priced;
+}
+
+export function checkLinesTogether(lines: { quantity: number }[], priced: Pick<PricedOrder, 'eventLeft' | 'stored' | 'discount'>[]): void {
+  const total = lines.reduce((n, l) => n + l.quantity, 0);
+  const left = priced[0].eventLeft;
+  if (left !== null && total > left) {
+    throw new PaymentError(`Only ${left} ticket${left === 1 ? '' : 's'} left for this event — please choose fewer.`, 409);
+  }
+  const stored = priced[0].stored;
+  if (stored) {
+    const discounted = lines.reduce((n, l, i) => n + (priced[i].discount.code ? l.quantity : 0), 0);
+    const problem = promoQuantityProblem(stored, discounted);
+    if (problem) throw new PaymentError(problem, 409);
+  }
+}
+
+/** Where a buyer's ticket goes. A guest has no account email to fall back
+ *  on, so theirs has to be a real address. */
+export function ticketEmailFor(user: { uid: string; email: string }, typed: string): string {
+  if (EMAIL_RE.test(typed)) return typed;
+  if (isGuestUid(user.uid) || !user.email) throw new PaymentError('Please enter a valid email address. Your tickets are sent there.');
+  return user.email;
 }
 
 /** Compute the USD total exactly like the checkout page displays it —
@@ -495,6 +541,8 @@ export interface CreateCheckoutSessionBody {
   ref?: unknown;
   /** Seat ids, for an event with a seating layout. */
   seats?: unknown;
+  /** Several ticket types: [{ tier, quantity }]. Replaces tier and quantity. */
+  lines?: unknown;
 }
 
 /** The seat ids an order asks for ([] when it names none). */
@@ -537,8 +585,10 @@ export async function createCheckoutSession(
   origin: string,
 ): Promise<{ url: string }> {
   const eventId = typeof body.eventId === 'string' ? body.eventId : '';
-  const tier = typeof body.tier === 'string' ? body.tier : '';
-  const quantity = Number(body.quantity);
+  const asked = Array.isArray(body.lines) && body.lines.length ? readLines(body.lines) : null;
+  if (Array.isArray(body.lines) && body.lines.length && !asked) throw new PaymentError('Please choose up to 10 tickets.');
+  const tier = asked ? asked[0].tier : typeof body.tier === 'string' ? body.tier : '';
+  const quantity = asked ? asked[0].quantity : Number(body.quantity);
   const promoCode = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
   const currency = typeof body.currency === 'string' ? body.currency.toUpperCase() : '';
   const idToken = typeof body.idToken === 'string' ? body.idToken : '';
@@ -553,22 +603,34 @@ export async function createCheckoutSession(
   if (body.acceptedTerms !== true) throw new PaymentError('Please confirm you accept the terms and refund policy.');
 
   const user = await verifyFirebaseUser(idToken);
-  const { event, selected, discount, amountUsd } = await priceOrder({ eventId, tier, quantity, promoCode, idToken });
-  const promoApplied = discount.code !== '';
+  const wanted = asked || [{ tier, quantity }];
+  const priced = await priceLines({ eventId, lines: wanted, promoCode, idToken });
+  const { event, selected, discount } = priced[0];
+  if (event.seating && priced.length > 1) throw new PaymentError('This event has numbered seats: please book one ticket type at a time.');
+  const amountUsd = priced.reduce((n, p) => n + p.amountUsd, 0);
+  const promoApplied = priced.some((p) => p.discount.code !== '');
   const salePercent = discount.sale ? `${Math.round(discount.sale * 100)}%` : '';
   if (amountUsd === 0 && promoApplied) throw new PaymentError('Your code covers the whole price — choose “Get free tickets” instead.');
   if (amountUsd <= 0 || amountUsd > 10000) throw new PaymentError('Invalid payment amount.');
   // An event priced in pounds is charged in pounds, whatever the page sent:
   // a £10 ticket costs exactly £10.
   const chargeCurrency = event.priceCurrency === 'GBP' ? 'GBP' : currency;
-  if (toChargeAmount(amountUsd, chargeCurrency) < MIN_CHARGE_MINOR[chargeCurrency]) {
+  const lines: OrderLine[] = priced.map((p, i) => ({
+    tier: wanted[i].tier,
+    tierName: p.selected.name,
+    quantity: wanted[i].quantity,
+    amountUsd: p.amountUsd,
+    amountMinor: toChargeAmount(p.amountUsd, chargeCurrency),
+    promo: p.discount.code !== '',
+  }));
+  if (lines.reduce((n, l) => n + l.amountMinor, 0) < MIN_CHARGE_MINOR[chargeCurrency]) {
     throw new PaymentError('After the discount the total is below the smallest card payment we can take. Add a ticket or use a different code.');
   }
   const consent = readConsent(body.marketing, event.organizerId || '', event.organizerName || '');
 
   // The e-ticket goes to the email typed at checkout (it starts out as the
   // login email); the login email gets a copy when the two differ.
-  const ticketEmail = EMAIL_RE.test(typedEmail) ? typedEmail : user.email;
+  const ticketEmail = ticketEmailFor(user, typedEmail);
 
   // A stable, human-readable order number, later reused as the Firestore
   // booking doc id — so a refreshed success page overwrites the same
@@ -597,19 +659,17 @@ export async function createCheckoutSession(
     mode: 'payment',
     ...(assigned ? { expires_at: Math.floor(Date.now() / 1000) + CARD_SESSION_MINUTES * 60 } : {}),
     payment_method_types: ['card'],
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency: chargeCurrency.toLowerCase(),
-          unit_amount: toChargeAmount(amountUsd, chargeCurrency),
-          product_data: {
-            name: `${event.title} — ${tierLabel} × ${quantity}`,
-            description: `${assigned ? `${assigned.label} — ` : ''}Jazba Tickets order${promoApplied ? ' — promo applied' : salePercent ? ` — ${salePercent} off sale` : ''}`,
-          },
+    line_items: lines.map((l) => ({
+      quantity: 1,
+      price_data: {
+        currency: chargeCurrency.toLowerCase(),
+        unit_amount: l.amountMinor,
+        product_data: {
+          name: `${event.title} — ${l.tierName} × ${l.quantity}`,
+          description: `${assigned ? `${assigned.label} — ` : ''}Jazba Tickets order${l.promo ? ' — promo applied' : salePercent ? ` — ${salePercent} off sale` : ''}`,
         },
       },
-    ],
+    })),
     customer_email: ticketEmail || undefined,
     success_url: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}${event.path}`,
@@ -621,7 +681,8 @@ export async function createCheckoutSession(
       quantity: String(quantity),
       promo: promoApplied ? promoCode : '',
       sale: salePercent,
-      amount_usd: amountUsd.toFixed(2),
+      amount_usd: lines[0].amountUsd.toFixed(2),
+      ...(lines.length > 1 ? { amount_minor: String(lines[0].amountMinor), promo_first: lines[0].promo ? '1' : '0', ...linesToMetadata(lines.slice(1)) } : {}),
       buyer_uid: user.uid,
       buyer_email: user.email,
       buyer_name: fullName,
@@ -680,6 +741,9 @@ export interface VerifiedCheckoutSession {
   buyerName: string;
   amountUsd: number;
   promoApplied: boolean;
+  /** An order with several ticket types: what this one cost, and the rest. */
+  amountMinor?: number;
+  extraLines?: OrderLine[];
 }
 
 /** Order details from a Checkout Session's metadata. */
@@ -687,6 +751,7 @@ export function readCheckoutSession(session: Stripe.Checkout.Session): VerifiedC
   const m = session.metadata || {};
   const tier = /^[a-z0-9-]{1,64}$/.test(m.tier || '') ? m.tier : 'general';
   const buyerEmail = m.buyer_email || session.customer_details?.email || '';
+  const extraLines = linesFromMetadata(m);
   return {
     paid: session.payment_status === 'paid',
     orderId: m.order_id || session.id,
@@ -701,7 +766,8 @@ export function readCheckoutSession(session: Stripe.Checkout.Session): VerifiedC
     ticketEmail: m.ticket_email || buyerEmail,
     buyerName: m.buyer_name || '',
     amountUsd: Number(m.amount_usd) || 0,
-    promoApplied: !!m.promo,
+    promoApplied: extraLines.length ? m.promo_first === '1' : !!m.promo,
+    ...(extraLines.length ? { extraLines, amountMinor: Number(m.amount_minor) || 0 } : {}),
   };
 }
 

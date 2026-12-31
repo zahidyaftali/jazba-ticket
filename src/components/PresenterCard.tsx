@@ -95,7 +95,7 @@ export default function PresenterCard({
               <Check className="w-3.5 h-3.5 text-black" />
             </span>
           </h4>
-          {upcoming > 0 && <p className="mt-1.5 text-sm text-[#666]">{upcoming} more upcoming</p>}
+          {upcoming > 0 && <p className="mt-1.5 text-sm text-[#666]">{`${upcoming} more upcoming`}</p>}
         </div>
 
         {profileUrl && (

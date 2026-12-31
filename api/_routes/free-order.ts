@@ -6,6 +6,7 @@ import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
 import { createFreeOrder } from '../_lib/freeOrder.js';
 import { mailConfigFromEnv } from '../_lib/sendEmail.js';
 import { getOrigin } from '../_lib/stripePayment.js';
+import { limitRequests } from '../_lib/guard.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -15,6 +16,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    limitRequests(req, 'free', 15);
     const result = await createFreeOrder(serviceAccountFromEnv(process.env), mailConfigFromEnv(process.env), body, getOrigin(req));
     res.status(200).json(result);
   } catch (err: any) {

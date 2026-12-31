@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { shareOrCopy } from '../share';
 import { sendFormEmail } from '../services/formEmailService';
+import BotTrap from './BotTrap';
 import {
   Check,
   X,
@@ -40,6 +41,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
 
   // About first: who the artist is, then their dates.
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'about'>('about');
+  const [website, setWebsite] = useState('');
   const [showContactModal, setShowContactModal] = useState(false);
   const [contactEmail, setContactEmail] = useState('');
   const [contactName, setContactName] = useState('');
@@ -109,6 +111,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
       email: contactEmail,
       message: contactMessage,
       artistName: artist.name,
+      website,
     });
     setIsSending(false);
     if (!result.ok) {
@@ -477,6 +480,7 @@ export default function ArtistDetailPage({ artist, allEvents, onBack, onViewShow
                 </div>
               ) : (
                 <form onSubmit={handleContactSubmit} className="mt-6 space-y-5">
+                  <BotTrap value={website} onChange={setWebsite} />
                   <div>
                     <label className={`${overline} text-[#666] block mb-2`}>Your name</label>
                     <input

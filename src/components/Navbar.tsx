@@ -254,7 +254,7 @@ export default function Navbar({ onScrollToSection, onOpenAuth, currentUser, onG
                 className="w-full flex items-center justify-between px-6 py-2.5 text-base font-bold text-black cursor-pointer hover:bg-[#f7f7f7] transition-colors text-left"
               >
                 {link.label}
-                <ChevronRight className="w-4 h-4 text-[#8a8a8a]" />
+                <ChevronRight className="w-4 h-4 text-[#8a8a8a] rtl:rotate-180" />
               </button>
             ))}
           </div>

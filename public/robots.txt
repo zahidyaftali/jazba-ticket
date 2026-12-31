@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /organizer/
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /ticket/
+Disallow: /scan
+
+Sitemap: https://jazbatickets.com/sitemap.xml

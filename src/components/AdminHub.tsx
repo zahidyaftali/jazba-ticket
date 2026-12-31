@@ -7,6 +7,7 @@ import BookingDrawer from "./admin/BookingDrawer";
 import DashboardPage from "./admin/pages/DashboardPage";
 import { CheckInPage } from "./admin/pages/CheckInPage";
 import ManageEventPage from "./admin/pages/ManageEventPage";
+import ReviewsPage from "./admin/pages/ReviewsPage";
 import MarketingPage from "./admin/pages/MarketingPage";
 import OrdersPage from "./admin/pages/OrdersPage";
 import ReportsPage from "./admin/pages/ReportsPage";
@@ -101,6 +102,9 @@ function AdminShell() {
       break;
     case "marketing":
       page = <MarketingPage />;
+      break;
+    case "reviews":
+      page = <ReviewsPage />;
       break;
     case "payments":
       page = <PaymentsPage />;

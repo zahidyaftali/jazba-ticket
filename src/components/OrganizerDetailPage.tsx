@@ -11,6 +11,7 @@ import { getOrganizerById, OrganizerProfile } from '../services/backendService';
 import { useFollow } from '../useFollow';
 import { findOrganizerBySlug, namedOnEvent, organizerSlug } from '../organizerLookup';
 import { GlowField } from './Decor';
+import EventReviews from './EventReviews';
 
 interface OrganizerDetailPageProps {
   allEvents: EventItem[];
@@ -335,6 +336,8 @@ export default function OrganizerDetailPage({ allEvents, onRequireLogin }: Organ
                 </div>
               )}
             </section>
+
+            <EventReviews organizerId={shownOrg.id} />
 
             {/* Past events — their track record */}
             {pastEvents.length > 0 && (

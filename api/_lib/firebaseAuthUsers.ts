@@ -124,6 +124,8 @@ export async function listAuthUsers(sa: ServiceAccount): Promise<AuthUserInfo[]>
       );
     }
     for (const u of data.users || []) {
+      // One-off logins for buying without an account (api/_lib/guest.ts).
+      if (String(u.localId || '').startsWith('guest-')) continue;
       const providers: any[] = Array.isArray(u.providerUserInfo) ? u.providerUserInfo : [];
       out.push({
         uid: String(u.localId || ''),

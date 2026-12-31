@@ -24,6 +24,13 @@ import organizerNotify from './_routes/organizer-notify.js';
 import organizerPortal from './_routes/organizer-portal.js';
 import seats from './_routes/seats.js';
 import syncCodeEvents from './_routes/sync-code-events.js';
+import clientError from './_routes/client-error.js';
+import guestSession from './_routes/guest-session.js';
+import mySettings from './_routes/my-settings.js';
+import reviews from './_routes/reviews.js';
+import siteConfig from './_routes/site-config.js';
+import sitemap from './_routes/sitemap.js';
+import ticket from './_routes/ticket.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-artist-drafts': adminArtistDrafts,
@@ -46,6 +53,13 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'organizer-portal': organizerPortal,
   seats,
   'sync-code-events': syncCodeEvents,
+  'client-error': clientError,
+  'guest-session': guestSession,
+  'my-settings': mySettings,
+  reviews,
+  'site-config': siteConfig,
+  sitemap,
+  ticket,
 };
 
 /** The route name from ?route=, or else from the request path (/api/<name>). */

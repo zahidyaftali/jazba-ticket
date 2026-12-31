@@ -18,26 +18,26 @@ const HOW_IT_WORKS = [
   {
     step: '01',
     icon: UserPlus,
-    title: 'Sign up',
-    body: 'Create a free affiliate account — it takes a couple of minutes and there\'s nothing to pay.',
+    title: 'Get in touch',
+    body: 'Email us about your audience and the events you\'d like to promote. There\'s nothing to pay.',
   },
   {
     step: '02',
     icon: Share2,
     title: 'Share your link',
-    body: 'Promote a specific event, an artist\'s page, or the whole platform with your unique referral link.',
+    body: 'Promote a specific event, an artist\'s page, or the whole platform with the personal link we make for you.',
   },
   {
     step: '03',
     icon: Percent,
     title: 'Earn commission',
-    body: 'Earn a commission on the ticket value of every sale made through your link — tracked automatically.',
+    body: 'We count the sales made through your link. The commission rate is agreed with you before you start.',
   },
   {
     step: '04',
     icon: Banknote,
-    title: 'Get paid monthly',
-    body: 'Once your balance reaches the payout threshold, we pay you monthly — direct to your bank account or PayPal.',
+    title: 'Get paid',
+    body: 'We go through your sales with you after each event, then pay what you\'ve earned.',
   },
 ];
 
@@ -75,7 +75,7 @@ export default function AffiliatePage() {
             Earn commission promoting <span className="text-[#ffed00]">Jazba Tickets events.</span>
           </h1>
           <p className="text-neutral-300 font-normal text-sm sm:text-base md:text-lg max-w-2xl leading-relaxed">
-            Join the Jazba Tickets Affiliate Programme and earn a commission on every ticket sold through your unique referral link — whether you're a blogger, influencer, community organiser, or run an events-focused page.
+            Join the Jazba Tickets Affiliate Programme and earn a commission on tickets sold through your own link, whether you're a blogger, influencer, community organiser, or run an events-focused page.
           </p>
           <a
             href="mailto:info@jazbatickets.com"

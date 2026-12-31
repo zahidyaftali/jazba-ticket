@@ -9,6 +9,7 @@ import type { ServiceAccount } from './firebaseAuthUsers.js';
 import type { VerifiedCheckoutSession } from './stripePayment.js';
 import { consentFromMetadata } from './consent.js';
 import { cleanRef } from './refCode.js';
+import { lineOrderId, type OrderLine } from './orderLines.js';
 
 const VALID_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -29,10 +30,13 @@ export async function saveCardOrder(
   const quantity = Math.max(1, Math.min(10, order.quantity));
   const consent = consentFromMetadata(m);
 
+  const groupSize = 1 + (order.extraLines?.length || 0);
   const booking: Record<string, unknown> = {
     id,
     bookingNumber: id,
     orderId: id,
+    // Ticket types bought together share one payment (orderLines.ts).
+    orderGroup: groupSize > 1 ? id : undefined,
     eventId: order.eventId,
     eventTitle: m.event_title || undefined,
     eventDate: m.event_date || undefined,
@@ -50,7 +54,7 @@ export async function saveCardOrder(
     amount: order.amountUsd,
     pricePaid: order.amountUsd,
     currency: (session.currency || 'usd').toUpperCase(),
-    amountLocal: typeof session.amount_total === 'number' ? session.amount_total / 100 : undefined,
+    amountLocal: groupSize > 1 ? (order.amountMinor || 0) / 100 : typeof session.amount_total === 'number' ? session.amount_total / 100 : undefined,
     paymentStatus: 'paid',
     bookingStatus: 'active',
     paymentMethod: 'stripe',
@@ -70,6 +74,27 @@ export async function saveCardOrder(
     bookingDate: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
   };
 
+  const more = (order.extraLines || []).flatMap((l: OrderLine, i) => {
+    const lineId = lineOrderId(id, i + 1);
+    const count = Math.max(1, Math.min(10, l.quantity));
+    return [
+      {
+        path: `bookings/${lineId}`,
+        data: {
+          ...booking,
+          id: lineId, bookingNumber: lineId, orderId: lineId, qrCode: lineId, barCode: lineId,
+          ticketType: l.tier, tier: l.tier, tierName: l.tierName, quantity: count, seat: '',
+          amount: l.amountUsd, pricePaid: l.amountUsd, amountLocal: l.amountMinor / 100,
+          promoApplied: l.promo, promoCode: l.promo ? String(m.promo || '') : '',
+        },
+      },
+      ...Array.from({ length: count }, (_, n) => {
+        const ticketNumber = `${lineId}-T${n + 1}`;
+        return { path: `tickets/${ticketNumber}`, data: { id: ticketNumber, ticketNumber, bookingId: lineId, userId: order.buyerUid, eventId: order.eventId, qrCode: ticketNumber, status: 'active' } };
+      }),
+    ];
+  });
+
   const passes = Array.from({ length: quantity }, (_, i) => {
     const ticketNumber = `${id}-T${i + 1}`;
     return {
@@ -82,6 +107,7 @@ export async function saveCardOrder(
   return createDocuments(sa, [
     { path: `bookings/${id}`, data: booking },
     ...passes,
+    ...more,
     {
       path: `notifications/${noticeId}`,
       data: {

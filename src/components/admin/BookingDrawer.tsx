@@ -407,6 +407,11 @@ export default function BookingDrawer() {
                     {p.ticketNumber}
                     {c.total > 1 && <span className="font-normal text-[#666]"> · admits {c.total}</span>}
                   </p>
+                  {p.movedTo ? (
+                    <p className="text-xs text-[#6b6b6b]">Replaced by another ticket</p>
+                  ) : (
+                    p.transferredTo && <p className="text-xs text-[#6b6b6b] break-words">Sent to {p.holderName} ({p.transferredTo})</p>
+                  )}
                   {p.scannedAt && c.inside > 0 && (
                     <p className="text-xs text-[#6b6b6b]">
                       {c.total > 1 ? `${c.inside} of ${c.total} in · last ` : "Checked in "}
@@ -430,7 +435,7 @@ export default function BookingDrawer() {
                     ))}
                   </select>
                 )}
-                {busyPass === p.id ? (
+                {p.movedTo ? null : busyPass === p.id ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : p.status === "active" ? (
                   <button

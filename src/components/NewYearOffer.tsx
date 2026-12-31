@@ -41,7 +41,7 @@ export function NewYearBar() {
       id="new-year-bar"
       className="h-10 px-3 bg-[#ffed00] text-black flex items-center justify-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold whitespace-nowrap hover:bg-[#e6d200] transition-colors"
     >
-      <span><span className="hidden sm:inline">New Year offer: </span>{PERCENT} off Mehak Ali Live</span>
+      <span><span className="hidden sm:inline">New Year offer: </span>{`${PERCENT} off Mehak Ali Live`}</span>
       <span className="bg-black text-[#ffed00] px-2 py-1 leading-none tracking-wider">{CODE}</span>
       <span className="hidden sm:inline font-medium">Ends 1 January, 11:59 PM (PKT)</span>
     </Link>

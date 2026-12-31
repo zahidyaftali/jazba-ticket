@@ -9,7 +9,7 @@ import { descriptionBlocks } from '../descriptionBlocks';
 import { eventVideo, hasFormattedDescription } from '../../api/_lib/codeEvents';
 import EventVideoSection from './EventVideo';
 import {
-  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoPackagesNote, promoTimingReason,
+  EventItem, TicketTier, defaultTier, getAvailableTiers, isPastEvent, findPromo, promoTimingReason,
   orderDiscount, salePrice, salePriceLabel, eventFromPrice, salesClosed, ticketsOnSale,
 } from '../types';
 import { NewYearBox } from './NewYearOffer';
@@ -19,7 +19,7 @@ import type { OrganizerProfile } from '../services/backendService';
 import { resolveEventOrganizer, sameOrganizerName } from '../organizerLookup';
 import PresenterCard from './PresenterCard';
 import { shareOrCopy } from '../share';
-import { useLocalCurrency } from '../currency';
+import { currencyCodeFor, regionForEvent, useLocalCurrency } from '../currency';
 import { useSavedEvents } from '../savedEvents';
 import { eventCities, eventSortTime, eventTimeZone } from '../eventDates';
 import { AddToCalendar, DirectionsLink } from './AddToCalendar';
@@ -29,13 +29,16 @@ import { checkPromoCode } from '../services/organizerToolsService';
 import SeatPicker, { pickLabel, useSeatPlan } from './seating/SeatPicker';
 import { GlowField } from './Decor';
 import { categoryLabel } from '../data';
+import TicketTypes from './TicketTypes';
+import EventReviews from './EventReviews';
+import { Chosen, OrderLineInput, priceChosen, settle, toLines } from '../orderLines';
 
 interface EventDetailPageProps {
   event: EventItem;
   allEvents: EventItem[];
   onBack: () => void;
   /** promo: the code applied on this page ('' when none), kept at checkout. */
-  onBook: (event: EventItem, quantity: number, tier: TicketTier, promo: string, seats?: string[]) => void;
+  onBook: (event: EventItem, quantity: number, tier: TicketTier, promo: string, seats?: string[], lines?: OrderLineInput[]) => void;
   onSelectRelatedEvent: (event: EventItem) => void;
   onRequireLogin: () => void;
   /** A draft or event in review, seen by its organiser or an admin: shown
@@ -57,13 +60,14 @@ export default function EventDetailPage({
   const { isSaved, toggleSaved } = useSavedEvents();
   const isLiked = isSaved(event.id);
   const [shareCopied, setShareCopied] = useState(false);
-  const { format, formatFrom } = useLocalCurrency();
+  const { format, formatFrom, region } = useLocalCurrency();
   const formatPrecise = (usd: number) => format(usd, { precise: true }, event);
   const eventEnded = isPastEvent(event);
 
   // Booking rail
   const [ticketTier, setTicketTier] = useState<TicketTier>('general');
-  const [stepQuantity, setQuantity] = useState(1);
+  // How many of each type. (With a seating plan the seats decide instead.)
+  const [picks, setPicks] = useState<Chosen>({});
   // Seats chosen on the seating plan ("a2.*" is a standing place).
   const [seats, setSeats] = useState<string[]>([]);
   const [pickingSeats, setPickingSeats] = useState(false);
@@ -93,10 +97,11 @@ export default function EventDetailPage({
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    setQuantity(1);
+    const first = defaultTier(getAvailableTiers(event));
+    setPicks({ [first]: 1 });
     setSeats([]);
     setPickingSeats(false);
-    setTicketTier(defaultTier(getAvailableTiers(event)));
+    setTicketTier(first);
     setAppliedPromo('');
     setPromoCode('');
     setPromoError('');
@@ -113,25 +118,23 @@ export default function EventDetailPage({
   const allClosed = availableTiers.length > 0 && openTiers.length === 0;
   const chosen = availableTiers.find((t) => t.tier === ticketTier);
   const selectedTier = chosen && stateOf(chosen).open ? chosen : openTiers[0] || availableTiers[0];
-  const selectedState = selectedTier ? stateOf(selectedTier) : null;
-  const maxQty = Math.max(1, Math.min(10, selectedState?.left ?? 10));
   useEffect(() => {
-    if (stepQuantity > maxQty) setQuantity(maxQty);
-  }, [maxQty, stepQuantity]);
+    setPicks((p) => settle(availableTiers, stateOf, avail?.left ?? null, p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avail, event]);
   // With a seating plan, the seats chosen decide how many tickets. A package
   // that isn't on the plan is sold by number as usual.
   const plan = useSeatPlan(event.id, !!event.seating && !eventEnded, preview, pickingSeats);
   const needsSeats = !!event.seating && (!plan.data || plan.tiers.has(selectedTier?.tier ?? ''));
-  const quantity = needsSeats ? Math.floor(seats.length / Math.max(1, selectedTier?.groupSize || 1)) : stepQuantity;
-  // A code can be accepted yet give no discount on the chosen package; the
-  // note then names the packages it does cover.
-  // A running sale and a promo code don't add up: the bigger one applies.
+  const seatedQuantity = needsSeats ? Math.floor(seats.length / Math.max(1, selectedTier?.groupSize || 1)) : picks[selectedTier?.tier ?? ''] || 0;
+  // One type at a time with numbered seats; otherwise any mix. A running sale
+  // and a promo code don't add up: the bigger one applies, type by type.
+  const chosenTickets: Chosen = event.seating ? { [selectedTier?.tier ?? '']: seatedQuantity } : picks;
+  const priced = priceChosen(event, availableTiers, chosenTickets, appliedPromo, currencyCodeFor(regionForEvent(event, region)) as 'PKR' | 'GBP' | 'USD');
+  const quantity = priced.count;
   const codeAccepted = appliedPromo !== '';
   const discount = orderDiscount(appliedPromo, event.id, selectedTier);
-  const discountRate = discount.rate;
-  const promoApplied = discount.usesCode;
-  const promoNote = promoPackagesNote(appliedPromo, event, selectedTier?.tier ?? '') || (codeAccepted ? discount.note : '');
-  const totals = computeOrderTotals(selectedTier?.price ?? 0, quantity, discountRate);
+  const promoApplied = priced.usesCode;
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,6 +184,7 @@ export default function EventDetailPage({
   const agendaSchedule = (event.agenda || []).map((item, idx) => ({ ...item, id: idx }));
   const venueTransport = event.venueInfo?.transport?.length ? event.venueInfo.transport : [];
   const venueParking = event.venueInfo?.parking?.length ? event.venueInfo.parking : [];
+  const venueAccess = event.venueInfo?.access?.length ? event.venueInfo.access : [];
   const mapUrl = event.venueInfo?.mapUrl?.trim() || '';
   const galleryImages = event.gallery?.length ? event.gallery : [];
   const faqList = (event.faqs || []).map((f, idx) => ({ ...f, id: idx }));
@@ -688,6 +692,22 @@ export default function EventDetailPage({
             </section>
             )}
 
+            {/* Access — what the organiser has told us; otherwise how to ask */}
+            {!eventEnded && availableTiers.length > 0 && (
+            <section>
+              <h2 className="font-display font-bold text-2xl leading-[0.95]">Access</h2>
+              {venueAccess.length > 0 && (
+                <ul className="text-sm text-[#222] leading-relaxed mt-4 space-y-2">
+                  {venueAccess.map((line, idx) => <li key={idx}>{line}</li>)}
+                </ul>
+              )}
+              <p className="text-sm text-[#666] leading-relaxed mt-3">
+                Need step-free entry, a wheelchair space, a companion seat or other help on the day?{' '}
+                <Link to="/contact" className="font-bold text-black underline underline-offset-2">Tell us before you book</Link> and we’ll check with the venue.
+              </p>
+            </section>
+            )}
+
             {/* Organizer and co-presenters — the same card for each */}
             {presenters.length > 0 && (
             <section>
@@ -709,6 +729,9 @@ export default function EventDetailPage({
               </div>
             </section>
             )}
+
+            {/* What people who had a ticket said; nothing until there is a review */}
+            {eventEnded || !organizerUserId ? <EventReviews eventId={event.id} /> : <EventReviews organizerId={organizerUserId} />}
 
             {/* Gallery — only when past-show images were added */}
             {galleryImages.length > 0 && (
@@ -858,7 +881,8 @@ export default function EventDetailPage({
               </div>
 
               {/* Tier rows — only the packages this event offers */}
-              <div className="px-6">
+              {!event.seating && <TicketTypes event={event} tiers={availableTiers} avail={avail} chosen={picks} onChange={setPicks} format={formatPrecise} />}
+              {event.seating && <div className="px-6">
                 {availableTiers.map((option) => {
                   const { tier, name, note, price, groupSize } = option;
                   const st = stateOf(option);
@@ -870,6 +894,7 @@ export default function EventDetailPage({
                     onClick={() => {
                       if (!st.open || tier === selectedTier?.tier) return;
                       setTicketTier(tier);
+                      setPicks({ [tier]: 1 });
                       setSeats([]);
                     }}
                     disabled={!st.open}
@@ -902,7 +927,7 @@ export default function EventDetailPage({
                   </button>
                   );
                 })}
-              </div>
+              </div>}
 
               {/* Seats, or the number of tickets */}
               {needsSeats ? (
@@ -923,23 +948,25 @@ export default function EventDetailPage({
                   </button>
                 </div>
               </div>
-              ) : (
+              ) : event.seating && (
               <div className="px-6 py-3 flex items-center justify-between">
                 <div>
                   <span className="font-bold text-sm block">Tickets</span>
                 </div>
                 <div className="flex items-center gap-4">
                   <button
+                    aria-label="One ticket fewer"
                     disabled={quantity <= 1}
-                    onClick={() => setQuantity((prev) => prev - 1)}
+                    onClick={() => setPicks({ ...picks, [selectedTier!.tier]: quantity - 1 })}
                     className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] disabled:opacity-30 disabled:hover:bg-[#f2f2f2] transition-colors"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
                   <span className="font-display font-bold text-xl min-w-[24px] text-center">{quantity}</span>
                   <button
-                    disabled={quantity >= maxQty}
-                    onClick={() => setQuantity((prev) => prev + 1)}
+                    aria-label="One ticket more"
+                    disabled={quantity >= Math.min(10, (selectedTier && stateOf(selectedTier).left) ?? 10)}
+                    onClick={() => setPicks({ ...picks, [selectedTier!.tier]: quantity + 1 })}
                     className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] disabled:opacity-30 disabled:hover:bg-[#f2f2f2] transition-colors"
                   >
                     <Plus className="w-4 h-4" />
@@ -970,29 +997,31 @@ export default function EventDetailPage({
                 </div>
                 {promoApplied && (
                   <span className="flex items-center gap-1.5 text-sm font-bold mt-3">
-                    <Check className="w-4 h-4" /> {discount.codeLabel} applied
+                    <Check className="w-4 h-4" /> {priced.codeLine?.codeLabel} applied
                   </span>
                 )}
-                {promoNote && <span className="block text-sm text-[#666] mt-3">{promoNote}</span>}
+                {priced.note && <span className="block text-sm text-[#666] mt-3">{priced.note}</span>}
                 {promoError && <span className="block text-sm text-[#be6464] mt-3">{promoError}</span>}
               </form>
 
               {/* Totals + CTA */}
               <div className="px-6 py-6">
                 <div className="space-y-2.5 text-sm">
-                  <div className="flex justify-between gap-4 text-[#666]">
-                    <span>Subtotal ({quantity} × {selectedTier?.name})</span>
-                    <span className="shrink-0">{formatPrecise(totals.subtotal)}</span>
-                  </div>
-                  {discountRate > 0 && (
+                  {(priced.lines.length ? priced.lines : []).map((l) => (
+                    <div key={l.option.tier} className="flex justify-between gap-4 text-[#666]">
+                      <span>{l.quantity} × {l.option.name}</span>
+                      <span className="shrink-0">{formatPrecise(l.subtotal)}</span>
+                    </div>
+                  ))}
+                  {priced.discount > 0.001 && (
                     <div className="flex justify-between text-[#666]">
-                      <span>{promoApplied ? `Discount (${discount.codeShort})` : 'Sale discount'}</span>
-                      <span>−{formatPrecise(totals.discount)}</span>
+                      <span>{promoApplied ? `Discount${priced.lines.length === 1 ? ` (${priced.codeLine?.codeShort})` : ''}` : 'Sale discount'}</span>
+                      <span>−{formatPrecise(priced.discount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between items-baseline mt-3 pt-1">
                     <span className="font-display font-bold text-lg">Total</span>
-                    <span className="font-display font-bold text-2xl">{formatPrecise(totals.total)}</span>
+                    <span className="font-display font-bold text-2xl">{formatPrecise(priced.total)}</span>
                   </div>
                 </div>
 
@@ -1009,13 +1038,16 @@ export default function EventDetailPage({
                   <button
                     onClick={() => {
                       if (!selectedTier) return;
-                      if (needsSeats && !quantity) setPickingSeats(true);
-                      else onBook(event, quantity, selectedTier.tier, appliedPromo, event.seating ? (needsSeats ? seats : []) : undefined);
+                      if (needsSeats && !quantity) return setPickingSeats(true);
+                      const lines = toLines(availableTiers, chosenTickets);
+                      if (!lines.length) return;
+                      onBook(event, lines[0].quantity, lines[0].tier, appliedPromo, event.seating ? (needsSeats ? seats : []) : undefined, lines);
                     }}
-                    className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2"
+                    disabled={!needsSeats && !quantity}
+                    className="jz-cta jz-cta-pulse w-full bg-[#ffed00] text-black py-4 mt-6 font-bold text-sm cursor-pointer hover:bg-[#e6d200] transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     id="btn-confirm-reserve"
                   >
-                    <Ticket className="w-4 h-4 jz-cta-icon" /> {needsSeats && !quantity ? 'Choose seats' : 'Get tickets'} <ArrowRight className="w-4 h-4 jz-cta-arrow" />
+                    <Ticket className="w-4 h-4 jz-cta-icon" /> {quantity ? 'Get tickets' : needsSeats ? 'Choose seats' : 'Choose your tickets'} <ArrowRight className="w-4 h-4 jz-cta-arrow" />
                   </button>
                 )}
 

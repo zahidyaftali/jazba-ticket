@@ -8,7 +8,7 @@ import {
 const baseBtn = 'inline-flex items-center justify-center gap-2 text-sm font-bold px-4 py-2.5 cursor-pointer transition-colors';
 const tone = {
   dark: 'border border-white/40 text-white hover:border-white hover:bg-white/10',
-  light: 'border border-black text-black bg-white hover:bg-[#f7f7f7]',
+  light: 'text-black bg-[#f2f2f2] hover:bg-[#e8e8e8]',
 };
 
 /** "Add to calendar" with Google, Outlook.com and an .ics file (Apple / Outlook). */
@@ -47,7 +47,7 @@ export function AddToCalendar({
         <CalendarPlus className="w-4 h-4" /> Add to calendar <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-1 z-40 min-w-full w-56 bg-white border border-black shadow-lg">
+        <div role="menu" className="absolute left-0 top-full mt-1 z-40 min-w-full w-56 jz-pop bg-white shadow-lg">
           <a role="menuitem" className={item} href={googleCalendarUrl(event, extras)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             Google Calendar
           </a>

@@ -10,6 +10,8 @@ export interface FormEmailPayload {
   subject?: string;
   message?: string;
   artistName?: string;
+  /** Filled in only by robots (BotTrap.tsx). */
+  website?: string;
 }
 
 /** Posts the form to the server and returns true on success, false on failure. */

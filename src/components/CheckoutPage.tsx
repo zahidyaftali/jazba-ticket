@@ -2,15 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, MapPin, Clock, Check,
-  ShieldCheck, Globe, Calendar, Loader2, Minus, Plus, AlertCircle, Lock,
+  ShieldCheck, Globe, Calendar, Loader2, AlertCircle, Lock,
   Copy, ImageUp, Smartphone, CreditCard,
 } from 'lucide-react';
 import {
-  EventItem, TicketTier, computeOrderTotals, defaultTier, getAvailableTiers, findPromo, promoPackagesNote, promoTimingReason,
-  orderDiscount, salePrice, promoQuantityNote,
+  EventItem, TicketTier, defaultTier, getAvailableTiers, findPromo, promoTimingReason, orderDiscount, salePrice,
 } from '../types';
 import { SaleBanner } from './SaleBadge';
 import { auth } from '../firebase';
+import { buyerToken } from '../buyer';
+import { Chosen, OrderLineInput, priceChosen, settle, toLines } from '../orderLines';
+import { trackStep } from '../analytics';
+import TicketTypes from './TicketTypes';
 import { formatMoney as formatLocalMoney, regionForEvent } from '../currency';
 import {
   EASYPAISA_ACCOUNT, EASYPAISA_ACCOUNT_DISPLAY, PreparedScreenshot,
@@ -19,7 +22,7 @@ import {
 import { GlowField } from './Decor';
 import { tierState, useAvailability } from '../useAvailability';
 import { checkPromoCode } from '../services/organizerToolsService';
-import { MIN_CHARGE_MINOR, USD_RATES } from '../../api/_lib/currencyRates';
+import { MIN_CHARGE_MINOR } from '../../api/_lib/currencyRates';
 import { consentWording } from '../../api/_lib/consent';
 import { refForEvent } from '../tracking';
 import { useSeatHold } from './seating/useSeatHold';
@@ -28,11 +31,15 @@ interface CheckoutPageProps {
   event: EventItem;
   initialQuantity?: number;
   initialTier?: TicketTier;
+  /** Every type chosen on the event page, when there is more than one. */
+  initialLines?: OrderLineInput[];
   /** A code applied on the event page; used only if it still works. */
   initialPromo?: string;
   /** Seats chosen on the event page, for an event with a seating plan. */
   seats?: string[];
   onChangeSeats?: () => void;
+  /** Buying without an account: offer to sign in, keeping the order. */
+  onSignIn: (lines: OrderLineInput[], promo: string) => void;
   onBack: () => void;
 }
 
@@ -63,9 +70,11 @@ export default function CheckoutPage({
   event,
   initialQuantity = 1,
   initialTier = 'general',
+  initialLines,
   initialPromo = '',
   seats,
   onChangeSeats,
+  onSignIn,
   onBack,
 }: CheckoutPageProps) {
   // The chosen seats are kept for this buyer from the moment the checkout
@@ -75,18 +84,19 @@ export default function CheckoutPage({
   const orderSeats = seated ? seatHold.seats || seats || [] : undefined;
   const [redirecting, setRedirecting] = useState(false);
   const [payError, setPayError] = useState('');
-  const [ticketCount, setTicketCount] = useState(initialQuantity);
   // Only packages the event offers are shown; fall back to the default pick
   // if the requested tier isn't available for this event.
   const availableTiers = getAvailableTiers(event);
-  const [ticketTier, setTicketTier] = useState<TicketTier>(
-    availableTiers.some((t) => t.tier === initialTier) ? initialTier : defaultTier(availableTiers)
-  );
-  // Checkout is login-gated, so prefill from the signed-in account.
+  const [picks, setPicks] = useState<Chosen>(() => {
+    const wanted = (initialLines?.length ? initialLines : [{ tier: initialTier, quantity: initialQuantity }]).filter((l) => availableTiers.some((t) => t.tier === l.tier));
+    return wanted.length ? Object.fromEntries(wanted.map((l) => [l.tier, l.quantity])) : { [defaultTier(availableTiers)]: initialQuantity };
+  });
+  // No account needed: a guest's tickets go to the email typed here.
+  const guest = !auth.currentUser;
   const [fullName, setFullName] = useState(auth.currentUser?.displayName || '');
   const [emailAddress, setEmailAddress] = useState(auth.currentUser?.email || '');
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const [pickedMethod, setPaymentMethod] = useState<PaymentMethod>('card');
 
   // Easypaisa — phone + receipt screenshot, sent to the team for verification
   const [phone, setPhone] = useState('');
@@ -113,7 +123,8 @@ export default function CheckoutPage({
   // A code that covers the whole price: tickets are issued without a payment.
   const [freeSubmitting, setFreeSubmitting] = useState(false);
   const [freeError, setFreeError] = useState('');
-  const [freeResult, setFreeResult] = useState<{ orderId: string; emailedTo: string } | null>(null);
+  const [emailError, setEmailError] = useState(false);
+  const [freeResult, setFreeResult] = useState<{ orderId: string; emailedTo: string; ticketUrl: string } | null>(null);
   const navigate = useNavigate();
 
   // Promo — appliedPromo is the code that passed the check ('' when none)
@@ -124,19 +135,12 @@ export default function CheckoutPage({
 
   // Tickets left per type (site events). The payment server checks again.
   const avail = useAvailability(event);
-  const currentTier = availableTiers.find((t) => t.tier === ticketTier);
-  const currentState = currentTier ? tierState(currentTier, avail) : null;
-  const maxQty = Math.max(1, Math.min(10, currentState?.left ?? 10));
   useEffect(() => {
     // Seats already chosen: their number and package don't change here.
     if (seated) return;
-    if (ticketCount > maxQty) setTicketCount(maxQty);
-    // A type that sold out or closed while the page was open: pick another.
-    if (currentTier && currentState && !currentState.open) {
-      const next = availableTiers.find((t) => tierState(t, avail).open);
-      if (next && next.tier !== ticketTier) setTicketTier(next.tier);
-    }
-  }, [seated, maxQty, ticketCount, currentTier, currentState, avail, availableTiers, ticketTier]);
+    setPicks((p) => settle(availableTiers, (t) => tierState(t, avail), avail?.left ?? null, p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seated, avail]);
 
   // Region is resolved from the visitor's IP — the checkout adapts automatically.
   const [paymentRegion, setPaymentRegion] = useState<Region>('US');
@@ -175,24 +179,26 @@ export default function CheckoutPage({
   // payment server enforces the same); other events follow the visitor.
   const poundsOnly = event.priceCurrency === 'GBP';
   const chargeRegion = regionForEvent(event, paymentRegion);
-  const methods = poundsOnly ? PAYMENT_METHODS.filter((m) => m.id === 'card') : PAYMENT_METHODS;
+  // Easypaisa transfers are checked by hand, one ticket type at a time.
+  const mixed = availableTiers.filter((t) => picks[t.tier] > 0).length > 1;
+  const methods = poundsOnly || mixed ? PAYMENT_METHODS.filter((m) => m.id === 'card') : PAYMENT_METHODS;
+  const paymentMethod: PaymentMethod = mixed ? 'card' : pickedMethod;
   const profile = REGION_PROFILES[chargeRegion];
   const currency = chargeRegion === 'PK' ? 'PKR' : chargeRegion === 'UK' ? 'GBP' : 'USD';
 
   // Same maths as the payment server, so the total shown is the amount charged.
-  const unitPrice = availableTiers.find((t) => t.tier === ticketTier)?.price ?? 0;
-  // A code can be accepted yet give no discount on the chosen package; the
-  // note then names the packages it does cover. A running sale and a code
-  // don't add up: the bigger one applies.
-  const discount = orderDiscount(appliedPromo, event.id, availableTiers.find((t) => t.tier === ticketTier));
-  const discountRate = discount.rate;
-  const promoNote = promoPackagesNote(appliedPromo, event, ticketTier) || (appliedPromo ? discount.note : '');
-  const totals = computeOrderTotals(unitPrice, ticketCount, discountRate);
+  // A running sale and a code don't add up: the bigger one applies.
+  const priced = priceChosen(event, availableTiers, picks, appliedPromo, currency);
+  const totals = priced;
+  const ticketCount = priced.count;
+  const ticketTier = priced.lines[0]?.option.tier || defaultTier(availableTiers);
+  const discount = orderDiscount(appliedPromo, event.id, priced.lines[0]?.option);
+  const promoNote = priced.note;
   // A code limited to a few tickets per order, or with few discounted tickets left.
-  const promoLimit = discount.usesCode ? promoQuantityNote(appliedPromo, event.id, ticketCount) : '';
+  const promoLimit = priced.limit;
   // Same rounding as the payment server (toChargeAmount): what a card would be charged.
-  const chargeMinor = currency === 'PKR' ? Math.round(totals.total * USD_RATES.PKR) * 100 : Math.round(totals.total * USD_RATES[currency] * 100);
-  const isFree = discount.usesCode && totals.total === 0;
+  const chargeMinor = priced.totalMinor;
+  const isFree = priced.usesCode && ticketCount > 0 && totals.total === 0;
   // Someone who has already sent an Easypaisa transfer can always submit it:
   // if their seats went meanwhile, the team agrees others with them.
   const seatsReady = !seated || seatHold.state === 'ok' || (paymentMethod === 'easypaisa' && !isFree && !!screenshot && seatHold.state !== 'loading');
@@ -253,8 +259,18 @@ export default function CheckoutPage({
       focus('checkout-seats');
       return false;
     }
-    if (!fullName.trim() || !emailAddress.trim()) {
+    if (!ticketCount) {
+      focus('checkout-types');
+      return false;
+    }
+    if (!fullName.trim()) {
       focus('checkout-name-input');
+      return false;
+    }
+    // The same check as the server's: the tickets go to this address.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailAddress.trim())) {
+      setEmailError(true);
+      focus('checkout-email-input');
       return false;
     }
     if (promoLimit) {
@@ -279,15 +295,14 @@ export default function CheckoutPage({
 
   const handleFreeOrder = async () => {
     if (!checkDetails()) return;
-    const user = auth.currentUser;
-    if (!user) {
-      setFreeError('You need to be signed in to get tickets. Please log in and try again.');
+    if (mixed) {
+      setFreeError('Free tickets are given out one type at a time. Set the other types to 0, then come back for them after this order.');
       return;
     }
     setFreeError('');
     setFreeSubmitting(true);
     try {
-      const idToken = await user.getIdToken();
+      const idToken = await buyerToken();
       const res = await fetch('/api/free-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -307,7 +322,7 @@ export default function CheckoutPage({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.orderId) throw new Error(data.error || 'Your tickets couldn’t be issued. Please try again.');
-      setFreeResult({ orderId: data.orderId, emailedTo: data.emailedTo || '' });
+      setFreeResult({ orderId: data.orderId, emailedTo: data.emailedTo || '', ticketUrl: data.ticketUrl || '' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       setFreeError(err?.message || 'Your tickets couldn’t be issued. Please try again.');
@@ -323,23 +338,18 @@ export default function CheckoutPage({
       document.getElementById('checkout-minimum-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    const user = auth.currentUser;
-    if (!user) {
-      setPayError('You need to be signed in to pay. Please log in and try again.');
-      return;
-    }
 
     setPayError('');
     setRedirecting(true);
     try {
-      const idToken = await user.getIdToken();
+      void trackStep('begin_checkout', event, totals.total, ticketCount);
+      const idToken = await buyerToken();
       const res = await fetch('/api/create-checkout-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           eventId: event.id,
-          tier: ticketTier,
-          quantity: ticketCount,
+          lines: toLines(availableTiers, picks),
           seats: orderSeats,
           promoCode: appliedPromo,
           currency,
@@ -409,16 +419,11 @@ export default function CheckoutPage({
       focusField('checkout-screenshot-drop');
       return;
     }
-    const user = auth.currentUser;
-    if (!user) {
-      setEpError('You need to be signed in to buy tickets. Please log in and try again.');
-      return;
-    }
 
     setEpError('');
     setEpSubmitting(true);
     try {
-      const idToken = await user.getIdToken();
+      const idToken = await buyerToken();
       const result = await submitEasypaisaOrder({
         eventId: event.id,
         tier: ticketTier,
@@ -503,7 +508,9 @@ export default function CheckoutPage({
             {freeResult.emailedTo ? (
               <>Your tickets are on their way to <span className="font-bold text-black break-all">{freeResult.emailedTo}</span>.</>
             ) : (
-              <>We couldn’t email your tickets just now, but they’re saved under My tickets in your account.</>
+              freeResult.ticketUrl
+                ? <>We couldn’t email your tickets just now. Open them below and keep the page’s link.</>
+                : <>We couldn’t email your tickets just now, but they’re saved under My tickets in your account.</>
             )}
           </p>
           <div className="jz-panel text-left mt-8">
@@ -522,7 +529,7 @@ export default function CheckoutPage({
           </div>
           <button
             type="button"
-            onClick={() => navigate('/dashboard?tab=passes')}
+            onClick={() => (freeResult.ticketUrl ? window.location.assign(new URL(freeResult.ticketUrl).pathname + new URL(freeResult.ticketUrl).search) : navigate('/dashboard?tab=passes'))}
             className="w-full bg-black text-white py-4 mt-8 font-bold text-sm cursor-pointer hover:bg-neutral-800 transition-colors"
           >
             See my tickets
@@ -595,7 +602,9 @@ export default function CheckoutPage({
 
             <h1 className="font-display font-bold text-3xl sm:text-4xl leading-[0.95]">Checkout</h1>
             <p className="text-[#666] text-sm mt-3 max-w-lg">
-              Confirm your details, then pay by card on Stripe's secure checkout page or send the total by Easypaisa — your tickets arrive by email.
+              {poundsOnly || mixed
+                ? 'Confirm your details, then pay by card on Stripe’s secure checkout page. Your tickets arrive by email.'
+                : 'Confirm your details, then pay by card on Stripe’s secure checkout page or send the total by Easypaisa. Your tickets arrive by email.'}
             </p>
 
             {/* Detected location banner */}
@@ -625,32 +634,46 @@ export default function CheckoutPage({
                 <span className="font-display font-bold text-lg">1</span>
                 <h2 className="font-display font-bold text-xl">Your details</h2>
               </div>
+              {guest && (
+                <p className="text-sm text-[#666] mt-3">
+                  No account needed. Have one?{' '}
+                  <button type="button" onClick={() => onSignIn(toLines(availableTiers, picks), appliedPromo)} className="font-bold text-black underline underline-offset-2 cursor-pointer hover:opacity-60">Sign in</button>{' '}
+                  to keep these tickets in it.
+                </p>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6 pt-6">
                 <div>
-                  <label className={`${overline} text-[#666] block mb-2`}>Full name</label>
+                  <label htmlFor="checkout-name-input" className={`${overline} text-[#666] block mb-2`}>Full name</label>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Liam Hall"
+                    autoComplete="name"
                     required
                     className="w-full bg-white px-0 py-3 text-base text-black placeholder-[#8a8a8a]"
                     id="checkout-name-input"
                   />
                 </div>
                 <div>
-                  <label className={`${overline} text-[#666] block mb-2`}>Email address</label>
+                  <label htmlFor="checkout-email-input" className={`${overline} text-[#666] block mb-2`}>Email address</label>
                   <input
                     type="email"
                     value={emailAddress}
-                    onChange={(e) => setEmailAddress(e.target.value)}
+                    onChange={(e) => {
+                      setEmailAddress(e.target.value);
+                      setEmailError(false);
+                    }}
+                    autoComplete="email"
+                    aria-invalid={emailError}
+                    aria-describedby="checkout-email-note"
                     placeholder="you@example.com"
                     required
                     className="w-full bg-white px-0 py-3 text-base text-black placeholder-[#8a8a8a]"
                     id="checkout-email-input"
                   />
-                  <p className="text-xs text-[#8a8a8a] mt-2">Tickets are delivered to this address.</p>
+                  <p id="checkout-email-note" className={`text-xs mt-2 ${emailError ? 'font-bold text-[#be6464]' : 'text-[#8a8a8a]'}`}>{emailError ? 'Please enter a valid email address. Your tickets are sent there.' : 'Tickets are delivered to this address.'}</p>
                 </div>
               </div>
 
@@ -806,6 +829,8 @@ export default function CheckoutPage({
                 ))}
               </div>
 
+              {mixed && !poundsOnly && <p className="text-xs text-[#666] mt-3">Paying by Easypaisa? Book one ticket type at a time.</p>}
+
               {paymentMethod === 'card' ? (
               <div className="bg-[#f7f7f7] p-6 sm:p-8 mt-6" id="stripe-checkout-gate">
                 <div className="flex items-center justify-between gap-4">
@@ -850,7 +875,7 @@ export default function CheckoutPage({
                   <CreditCard className="w-4 h-4 shrink-0 mt-0.5 text-black" />
                   <p>
                     <span className="font-bold text-black">Card declined?</span>{' '}
-                    {poundsOnly ? (
+                    {poundsOnly || mixed ? (
                       <>Turn on online payments in your banking app, or try another card.</>
                     ) : (
                       <>
@@ -1034,46 +1059,27 @@ export default function CheckoutPage({
               </div>
 
               {/* Tier rows */}
-              <div className="px-6 py-3">
-                <span className={`${overline} text-[#666] block mb-1`}>Ticket type</span>
-                {availableTiers.filter((t) => !seated || t.tier === ticketTier).map((option) => {
-                  const { tier, name, price, groupSize } = option;
-                  // This buyer's own seats can be the last ones.
-                  const st = seated ? { ended: false, soldOut: false, left: null, open: true } : tierState(option, avail);
-                  const label = st.ended ? 'Sales ended' : st.soldOut ? 'Sold out' : st.left !== null && st.left <= 10 ? `Only ${st.left} left` : '';
-                  return (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => st.open && setTicketTier(tier)}
-                    disabled={!st.open}
-                    className={`w-full flex items-center justify-between py-2.5 text-left group ${st.open ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <span
-                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
-                          ticketTier === tier ? 'border-black bg-black' : 'border-[#c4c4c4] group-hover:border-black'
-                        }`}
-                      >
-                        {ticketTier === tier && <span className="w-2 h-2 rounded-full bg-[#ffed00]" />}
-                      </span>
+              <div className="py-3 outline-none" id="checkout-types" tabIndex={-1}>
+                <span className={`${overline} text-[#666] block mb-1 px-6`}>Tickets</span>
+                {seated ? (
+                  priced.lines.map(({ option }) => (
+                    <div key={option.tier} className="flex items-center justify-between py-2.5 px-6">
                       <div className="min-w-0">
-                        <span className="font-bold text-sm block">{name}</span>
-                        {!!groupSize && <span className="text-xs text-[#666] block">Number of people: {groupSize}</span>}
+                        <span className="font-bold text-sm block">{option.name}</span>
+                        {!!option.groupSize && <span className="text-xs text-[#666] block">Number of people: {option.groupSize}</span>}
                       </div>
+                      <span className="text-right shrink-0 pl-3">
+                        {discount.sale && <span className="text-xs text-[#8a8a8a] line-through block">{formatMoney(option.price)}</span>}
+                        <span className="font-display font-bold text-base block">{formatMoney(salePrice(event.id, option))}</span>
+                      </span>
                     </div>
-                    <span className="text-right shrink-0 pl-3">
-                      {discount.sale && <span className="text-xs text-[#8a8a8a] line-through block">{formatMoney(price)}</span>}
-                      <span className="font-display font-bold text-base block">{formatMoney(salePrice(event.id, option))}</span>
-                      {label && <span className={`${overline} block mt-0.5 ${st.open ? 'text-[#b45309]' : 'text-[#8a8a8a]'}`}>{label}</span>}
-                    </span>
-                  </button>
-                  );
-                })}
+                  ))
+                ) : (
+                  <TicketTypes event={event} tiers={availableTiers} avail={avail} chosen={picks} onChange={setPicks} format={formatMoney} />
+                )}
               </div>
 
-              {/* Seats, or the number of tickets */}
-              {seated ? (
+              {seated && (
               <div className="px-6 py-3 outline-none" id="checkout-seats" tabIndex={-1}>
                 <div className="flex items-start justify-between gap-4 text-sm">
                   <div className="min-w-0">
@@ -1096,30 +1102,6 @@ export default function CheckoutPage({
                     <button type="button" onClick={onChangeSeats || onBack} className="mt-3 bg-black text-white px-5 py-3 font-bold cursor-pointer hover:bg-neutral-800">Choose seats</button>
                   </div>
                 )}
-              </div>
-              ) : (
-              <div className="px-6 py-3 flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-sm block">Tickets</span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setTicketCount(Math.max(1, ticketCount - 1))}
-                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] transition-colors"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span className="font-display font-bold text-xl min-w-[24px] text-center">{ticketCount}</span>
-                  <button
-                    type="button"
-                    onClick={() => setTicketCount(Math.min(maxQty, ticketCount + 1))}
-                    disabled={ticketCount >= maxQty}
-                    className="w-10 h-10 bg-[#f2f2f2] flex items-center justify-center cursor-pointer hover:bg-[#e8e8e8] transition-colors disabled:opacity-30"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
               )}
 
@@ -1144,9 +1126,9 @@ export default function CheckoutPage({
                     {promoChecking ? 'Checking…' : 'Apply'}
                   </button>
                 </div>
-                {discount.usesCode && (
+                {priced.usesCode && (
                   <span className="flex items-center gap-1.5 text-sm font-bold mt-3">
-                    <Check className="w-4 h-4" /> {discount.codeLabel} applied
+                    <Check className="w-4 h-4" /> {priced.codeLine?.codeLabel} applied
                   </span>
                 )}
                 {promoNote && (
@@ -1163,13 +1145,15 @@ export default function CheckoutPage({
               {/* Totals */}
               <div className="px-6 py-3">
                 <div className="space-y-2.5 text-sm">
-                  <div className="flex justify-between text-[#666]">
-                    <span>Subtotal</span>
-                    <span>{formatMoney(totals.subtotal)}</span>
-                  </div>
-                  {discountRate > 0 && (
+                  {priced.lines.map((l) => (
+                    <div key={l.option.tier} className="flex justify-between gap-4 text-[#666]">
+                      <span>{l.quantity} × {l.option.name}</span>
+                      <span className="shrink-0">{formatMoney(l.subtotal)}</span>
+                    </div>
+                  ))}
+                  {totals.discount > 0.001 && (
                     <div className="flex justify-between text-[#666]">
-                      <span>{discount.usesCode ? `Discount (${discount.codeShort})` : 'Sale discount'}</span>
+                      <span>{priced.usesCode ? `Discount${priced.lines.length === 1 ? ` (${discount.codeShort})` : ''}` : 'Sale discount'}</span>
                       <span>−{formatMoney(totals.discount)}</span>
                     </div>
                   )}

@@ -31,6 +31,18 @@ export interface OrderLookup {
   passes: TicketPass[];
   /** Set when the code was one pass's own code rather than the order's. */
   passId?: string;
+  /** Every ticket in the order was sent to someone else. */
+  allSent?: boolean;
+}
+
+/** The buyer's own passes: ones sent to a friend have their own QR code, and
+ *  the numbers they replaced no longer count. */
+function ofOrder(booking: Booking, all: TicketPass[]): OrderLookup {
+  const current = all.filter((p) => !p.movedTo);
+  const own = current.filter((p) => !p.transferredTo);
+  const allSent = !own.length && current.some((p) => p.status !== 'cancelled');
+  // All sent, or all cancelled with the order: still show the tickets.
+  return { booking, passes: own.length ? own : current.length ? current : all, ...(allSent ? { allSent } : {}) };
 }
 
 const byTicketNumber = (a: TicketPass, b: TicketPass) =>
@@ -91,7 +103,7 @@ export async function lookupCode(raw: string, events?: string[]): Promise<OrderL
   // The QR on every ticket is the order number, which is also the booking's id.
   for (const v of variants) {
     const booking = await bookingById(v, !!scope);
-    if (booking) return { booking, passes: await passesOf(booking) };
+    if (booking) return ofOrder(booking, await passesOf(booking));
   }
 
   // Older orders, and codes typed from elsewhere on the ticket.
@@ -100,7 +112,7 @@ export async function lookupCode(raw: string, events?: string[]): Promise<OrderL
     Promise.all(variants.flatMap((v) => ['ticketNumber', 'qrCode'].map((f) => firstWhere<TicketPass>('tickets', f, v, scope)))),
   ]);
   const booking = bookingHits.find(Boolean);
-  if (booking) return { booking, passes: await passesOf(booking) };
+  if (booking) return ofOrder(booking, await passesOf(booking));
 
   // One admission pass's own code: just that pass.
   const pass = passHits.find(Boolean);
@@ -263,6 +275,8 @@ export function watchEventCheckIns(
 /** An order found by name, email, phone or order number on the door's guest list. */
 export interface GuestMatch {
   booking: Booking;
+  /** Set for someone who was sent one ticket: open that, not the order. */
+  passId?: string;
   name: string;
   /** People in so far, and in total (cancelled passes left out). */
   inside: number;
@@ -282,7 +296,9 @@ export function findGuests(text: string, orders: Booking[], passes: TicketPass[]
     const phone = String(b.billingPhone || '').replace(/[^\d+]/g, '');
     const hay = [b.billingName, b.billingEmail, b.billingPhone, phone, b.id, b.orderId, b.bookingNumber].filter(Boolean).join(' ').toLowerCase();
     if (!words.every((w) => hay.includes(w))) continue;
-    const list = byOrder.get(b.id || '') || [];
+    const list = (byOrder.get(b.id || '') || []).filter((p) => !p.movedTo && !p.transferredTo);
+    // Everyone in it has their own ticket: they are listed by their names below.
+    if (!list.length && byOrder.has(b.id || '')) continue;
     const per = peoplePerPass(b, event);
     let total = 0;
     let inside = 0;
@@ -299,6 +315,24 @@ export function findGuests(text: string, orders: Booking[], passes: TicketPass[]
       inside,
       total,
       cancelled: b.bookingStatus === 'cancelled' || (list.length > 0 && list.every((p) => p.status === 'cancelled')),
+      paid: b.paymentStatus === 'paid' || b.paymentMethod === 'complimentary',
+    });
+  }
+  // People who were sent a ticket by a friend.
+  const orderOf = new Map(orders.map((b) => [b.id || '', b]));
+  for (const p of passes) {
+    if (!p.transferredTo || p.movedTo) continue;
+    const b = orderOf.get(p.bookingId);
+    const hay = [p.holderName, p.holderEmail, p.id, p.ticketNumber].filter(Boolean).join(' ').toLowerCase();
+    if (!b || !words.every((w) => hay.includes(w))) continue;
+    const c = passPeople(p, peoplePerPass(b, event));
+    out.push({
+      booking: b,
+      passId: p.id,
+      name: p.holderName || 'Guest',
+      inside: p.status === 'cancelled' ? 0 : c.inside,
+      total: p.status === 'cancelled' ? 0 : c.total,
+      cancelled: b.bookingStatus === 'cancelled' || p.status === 'cancelled',
       paid: b.paymentStatus === 'paid' || b.paymentMethod === 'complimentary',
     });
   }

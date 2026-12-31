@@ -21,6 +21,7 @@ import {
   ArrowRight,
   Share2,
   Download,
+  Send,
 } from "lucide-react";
 import { EventItem, isListed, isPastEvent, tierDisplayName, ticketSeat, seatText, eventFromPrice } from "../types";
 import { TwoStepSettings, isTwoStepCancel, useTwoStepGate, useTwoStepShown } from "./TwoStep";
@@ -41,14 +42,15 @@ import {
   SystemNotification,
 } from "../services/backendService";
 import ArtistHub from "./ArtistHub";
-import TicketPrintSheet, { QrCode, TicketPrintData, printWhenReady } from "./TicketPrintSheet";
-import brandMark from "../../assets/images/Favicon.png";
+import TicketPrintSheet, { TicketPrintData, printWhenReady } from "./TicketPrintSheet";
+import TicketCard from "./TicketCard";
 import { shareOrCopy } from "../share";
 import { useLocalCurrency } from "../currency";
 import { useSavedEvents } from "../savedEvents";
 import { eventCities, eventSortTime } from "../eventDates";
 import { AddToCalendar, DirectionsLink } from "./AddToCalendar";
 import { downloadMyTicket } from "../services/organizerToolsService";
+import { EmailPrefs, loadPrefs, savePrefs } from "../services/prefsService";
 import { GlowField } from './Decor';
 import { categoryLabel } from "../data";
 
@@ -166,9 +168,31 @@ export default function UserDashboardPage({
   const [saveError, setSaveError] = useState("");
 
   // Notification preferences
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [smsAlerts, setSmsAlerts] = useState(false);
-  const [artistUpdates, setArtistUpdates] = useState(true);
+  const [prefs, setPrefs] = useState<EmailPrefs | null>(null);
+  const [prefsError, setPrefsError] = useState("");
+  useEffect(() => {
+    let on = true;
+    void auth.authStateReady().then(() => {
+      if (auth.currentUser) loadPrefs().then((p) => on && setPrefs(p), () => on && setPrefsError("Your choices couldn’t be loaded. Refresh the page to try again."));
+    });
+    return () => {
+      on = false;
+    };
+  }, [currentUser?.email]);
+  // Saved as soon as it's changed.
+  const changePref = async (key: keyof EmailPrefs) => {
+    if (!prefs) return;
+    const before = prefs;
+    const next = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    setPrefsError("");
+    try {
+      await savePrefs(next);
+    } catch {
+      setPrefs(before);
+      setPrefsError("That wasn’t saved. Please try again.");
+    }
+  };
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState("");
@@ -597,7 +621,7 @@ export default function UserDashboardPage({
   ];
 
   const sectionHead = (title: string, sub: string) => (
-    <div className="border-b border-black pb-4 mb-8">
+    <div className="mb-6">
       <h2 className="font-display font-bold text-2xl leading-[0.95]">
         {title}
       </h2>
@@ -644,7 +668,7 @@ export default function UserDashboardPage({
             <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={onBackToHome}
-                className="h-12 px-6 bg-black text-white border border-white text-sm font-bold cursor-pointer hover:bg-white/10 transition-colors"
+                className="h-12 px-6 bg-white/15 text-white text-sm font-bold cursor-pointer hover:bg-white/25 transition-colors"
               >
                 Browse events
               </button>
@@ -738,7 +762,7 @@ export default function UserDashboardPage({
                   <div className="space-y-12">
                     {/* Next event / empty state */}
                     {nextBooking ? (
-                      <div className="bg-black text-white p-8">
+                      <div className="bg-black text-white rounded-xl p-6 sm:p-8">
                         <span className={`${overline} text-[#ffed00]`}>
                           Your next event
                         </span>
@@ -748,7 +772,7 @@ export default function UserDashboardPage({
                               src={nextBooking.event.image}
                               alt={nextBooking.event.title}
                               referrerPolicy="no-referrer"
-                              className="w-20 h-20 object-cover shrink-0"
+                              className="w-20 h-20 object-cover rounded-lg shrink-0"
                             />
                             <div className="min-w-0">
                               <h3 className="font-display font-bold text-2xl leading-[0.95] truncate">
@@ -824,7 +848,7 @@ export default function UserDashboardPage({
                             key={n.key}
                             className="flex items-start gap-4 py-3"
                           >
-                            <div className="w-10 h-10 bg-[#f7f7f7] flex items-center justify-center shrink-0">
+                            <div className="w-10 h-10 bg-[#f7f7f7] rounded-lg flex items-center justify-center shrink-0">
                               <n.icon className="w-4.5 h-4.5" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -874,7 +898,7 @@ export default function UserDashboardPage({
                               src={evt.image}
                               alt={evt.title}
                               referrerPolicy="no-referrer"
-                              className="w-16 h-16 object-cover shrink-0"
+                              className="w-16 h-16 object-cover rounded-lg shrink-0"
                             />
                             <div className="min-w-0 flex-1">
                               <span className={`${overline} text-[#8a8a8a]`}>
@@ -911,7 +935,7 @@ export default function UserDashboardPage({
                     )}
 
                     {userBookings.length > 0 && (
-                      <div className="flex border border-black w-fit mb-8">
+                      <div className="flex gap-1 bg-[#f2f2f2] rounded-xl p-1 w-fit mb-8">
                         {([
                           { id: "upcoming", label: `Upcoming (${upcomingPasses.length})` },
                           { id: "past", label: `Past (${pastPasses.length})` },
@@ -920,7 +944,7 @@ export default function UserDashboardPage({
                             key={t.id}
                             onClick={() => setTicketView(t.id)}
                             className={`px-5 py-2.5 text-sm font-bold cursor-pointer transition-colors ${
-                              ticketView === t.id ? "bg-black text-[#ffed00]" : "bg-white text-black hover:bg-[#f7f7f7]"
+                              ticketView === t.id ? "bg-black text-[#ffed00]" : "text-black hover:bg-white/70"
                             }`}
                           >
                             {t.label}
@@ -937,174 +961,70 @@ export default function UserDashboardPage({
                           : "No past tickets yet."}
                       </div>
                       ) : (
-                      <div className="space-y-8">
+                      <div className="grid gap-x-8 gap-y-12 md:grid-cols-2">
                         {shownPasses.map((pass) => (
-                          <div
-                            key={pass.id}
-                            className="border-2 border-black flex flex-col md:flex-row"
-                          >
-                            {/* ── Main stub ── */}
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-3 bg-black text-white px-6 py-3.5 flex-wrap">
-                                <span className="flex items-center gap-2.5">
-                                  <img
-                                    src={brandMark}
-                                    alt=""
-                                    className="w-7 h-7 object-contain"
-                                  />
-                                  <span className="font-display font-bold text-sm tracking-[0.22em]">
-                                    JAZBA TICKETS
-                                  </span>
-                                </span>
-                                <span
-                                  className={`${overline} bg-[#ffed00] text-black px-3 py-1.5`}
-                                >
-                                  {tierDisplayName(pass.tier, pass.event)}
-                                </span>
-                              </div>
-
-                              <div className="p-6">
-                                <span className={`${overline} text-[#8a8a8a]`}>
-                                  {categoryLabel(pass.event.category)} · Order {pass.orderId}
-                                </span>
-                                <h4 className="font-display font-bold text-2xl leading-[0.95] mt-2 truncate">
-                                  {pass.event.title}
-                                </h4>
-
-                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 mt-5 text-sm">
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      Date
-                                    </span>
-                                    <span className="font-bold mt-1 block">
-                                      {pass.event.fullDate ||
-                                        `${pass.event.date}, ${pass.event.year || "2026"}`}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      Time
-                                    </span>
-                                    <span className="font-bold mt-1 block">
-                                      {pass.event.time}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      Venue
-                                    </span>
-                                    <span
-                                      className="font-bold mt-1 block truncate"
-                                      title={pass.event.location}
-                                    >
-                                      {pass.event.location}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      Ticket holder
-                                    </span>
-                                    <span className="font-bold mt-1 block truncate">
-                                      {profileName}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      Email
-                                    </span>
-                                    <span
-                                      className="font-bold mt-1 block truncate"
-                                      title={profileEmail}
-                                    >
-                                      {profileEmail}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span
-                                      className={`${overline} text-[#8a8a8a] block`}
-                                    >
-                                      {pass.seat ? "Seats" : "Admits"}
-                                    </span>
-                                    <span className="font-bold mt-1 block">
-                                      {pass.seat
-                                        ? `${seatText(pass.seat)} · ${pass.quantity}×`
-                                        : `${pass.quantity}× · Standing`}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <div className="flex flex-wrap gap-3 mt-6">
-                                  <button
-                                    onClick={() => handleDownload(pass)}
-                                    disabled={downloading === pass.orderId}
-                                    className="jz-cta flex items-center gap-2 bg-black text-white px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors disabled:opacity-60"
-                                  >
-                                    <Download className="w-4 h-4 jz-cta-icon text-[#ffed00]" />
-                                    {downloading === pass.orderId ? "Preparing…" : "Download PDF"}
-                                  </button>
-                                  <button
-                                    onClick={() => handlePrintTicket(pass)}
-                                    className="flex items-center gap-2 bg-[#f2f2f2] text-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
-                                  >
-                                    <Printer className="w-4 h-4" /> Print
-                                  </button>
-                                  <button
-                                    onClick={async () => {
-                                      const result = await shareOrCopy({
-                                        title: pass.event.title,
-                                        text: `${pass.event.title} — ${pass.event.fullDate || pass.event.date}, ${pass.event.time} at ${pass.event.location}. Order ${pass.orderId}.`,
-                                      });
-                                      if (result === "copied")
-                                        alert(
-                                          "Ticket link copied to clipboard.",
-                                        );
-                                    }}
-                                    className="flex items-center gap-2 bg-[#f2f2f2] text-black px-5 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
-                                  >
-                                    <Share2 className="w-4 h-4" /> Share
-                                  </button>
-                                  {!isPastEvent(pass.event) && pass.event.id !== "unknown" && (
-                                    <>
-                                      <AddToCalendar event={pass.event} extras={{ orderId: pass.orderId }} />
-                                      <DirectionsLink event={pass.event} />
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* ── Tear-off stub with the QR code the door scanner reads (the order number) ── */}
-                            <div className="md:w-56 shrink-0 border-t-2 md:border-t-0 md:border-l-2 border-dashed border-black bg-[#f7f7f7] p-6 flex flex-row md:flex-col items-center justify-center gap-5 text-center">
-                              <div className="bg-white p-2 border border-[#e4e4e4] shrink-0">
-                                <QrCode value={pass.orderId} size={128} />
-                              </div>
-                              <div>
-                                <span className="font-bold text-xs tracking-[0.2em] block">
-                                  {pass.orderId}
-                                </span>
-                                <span
-                                  className={`${overline} text-[#666] mt-2 flex items-center justify-center gap-1`}
-                                >
-                                  <CheckCircle className="w-3.5 h-3.5" /> Valid
-                                  for entry
-                                </span>
-                                <span
-                                  className={`${overline} text-black bg-[#ffed00] px-2.5 py-1 inline-block mt-3`}
-                                >
-                                  Admit {pass.quantity}
-                                </span>
-                              </div>
-                            </div>
+                          <div key={pass.id} className="w-full max-w-[380px] mx-auto md:mx-0">
+                            <TicketCard
+                              code={pass.orderId}
+                              title={pass.event.title}
+                              category={categoryLabel(pass.event.category)}
+                              image={pass.event.image}
+                              date={pass.event.fullDate || `${pass.event.date}, ${pass.event.year || "2026"}`}
+                              time={pass.event.time}
+                              venue={pass.event.location}
+                              tierName={tierDisplayName(pass.tier, pass.event)}
+                              holderName={profileName}
+                              holderEmail={profileEmail}
+                              quantity={pass.quantity}
+                              seat={pass.seat ? seatText(pass.seat) : ""}
+                              entry={pass.seat ? undefined : "Standing"}
+                              status={isPastEvent(pass.event) ? "Event over" : undefined}
+                            />
+                          <div className="flex flex-wrap gap-2 mt-5">
+                            <button
+                              onClick={() => handleDownload(pass)}
+                              disabled={downloading === pass.orderId}
+                              className="jz-cta flex items-center gap-2 bg-black text-white px-4 py-2.5 text-sm font-bold cursor-pointer hover:bg-neutral-800 transition-colors disabled:opacity-60"
+                            >
+                              <Download className="w-4 h-4 jz-cta-icon text-[#ffed00]" />
+                              {downloading === pass.orderId ? "Preparing…" : "Download PDF"}
+                            </button>
+                            <button
+                              onClick={() => handlePrintTicket(pass)}
+                              className="flex items-center gap-2 bg-[#f2f2f2] text-black px-4 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
+                            >
+                              <Printer className="w-4 h-4" /> Print
+                            </button>
+                            {!isPastEvent(pass.event) && (
+                              <a
+                                href={`/ticket/${encodeURIComponent(pass.orderId)}`}
+                                className="flex items-center gap-2 bg-[#f2f2f2] text-black px-4 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
+                              >
+                                <Send className="w-4 h-4" /> Send to a friend
+                              </a>
+                            )}
+                            <button
+                              onClick={async () => {
+                                const result = await shareOrCopy({
+                                  title: pass.event.title,
+                                  text: `${pass.event.title} — ${pass.event.fullDate || pass.event.date}, ${pass.event.time} at ${pass.event.location}. Order ${pass.orderId}.`,
+                                });
+                                if (result === "copied")
+                                  alert(
+                                    "Ticket link copied to clipboard.",
+                                  );
+                              }}
+                              className="flex items-center gap-2 bg-[#f2f2f2] text-black px-4 py-2.5 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
+                            >
+                              <Share2 className="w-4 h-4" /> Share
+                            </button>
+                            {!isPastEvent(pass.event) && pass.event.id !== "unknown" && (
+                              <>
+                                <AddToCalendar event={pass.event} extras={{ orderId: pass.orderId }} />
+                                <DirectionsLink event={pass.event} />
+                              </>
+                            )}
+                          </div>
                           </div>
                         ))}
                       </div>
@@ -1142,7 +1062,7 @@ export default function UserDashboardPage({
                               src={show.image}
                               alt={show.title}
                               referrerPolicy="no-referrer"
-                              className="w-16 h-16 object-cover shrink-0"
+                              className="w-16 h-16 object-cover rounded-lg shrink-0"
                             />
                             <div className="min-w-0 flex-1">
                               <span className={`${overline} text-[#8a8a8a]`}>
@@ -1166,7 +1086,7 @@ export default function UserDashboardPage({
                                 onClick={() =>
                                   handleRemoveFromWatchlist(show.id)
                                 }
-                                className="bg-white text-black border border-[#e4e4e4] px-4 py-2 text-sm font-bold cursor-pointer hover:border-black transition-colors"
+                                className="bg-[#f2f2f2] text-black px-4 py-2 text-sm font-bold cursor-pointer hover:bg-[#e8e8e8] transition-colors"
                               >
                                 Remove
                               </button>
@@ -1202,10 +1122,10 @@ export default function UserDashboardPage({
                       "Every order with its receipt — UK bookings include 20% VAT.",
                     )}
 
-                    <div className="overflow-x-auto border border-[#e4e4e4]">
+                    <div className="overflow-x-auto [&_th:first-child]:rounded-l-lg [&_th:last-child]:rounded-r-lg">
                       <table className="w-full text-left text-sm">
                         <thead>
-                          <tr className="border-b border-black">
+                          <tr className="bg-[#f7f7f7]">
                             <th className={`${overline} text-[#666] py-4 px-5`}>
                               Order
                             </th>
@@ -1259,7 +1179,7 @@ export default function UserDashboardPage({
                                   {bk.paidLabel}
                                 </td>
                                 <td className="py-4 px-5 text-center">
-                                  <span className="inline-block text-xs font-bold border border-[#e4e4e4] px-2.5 py-1">
+                                  <span className="inline-block text-xs font-bold bg-[#eaf5e4] text-[#2f6b1a] rounded px-2.5 py-1">
                                     Paid
                                   </span>
                                 </td>
@@ -1283,7 +1203,7 @@ export default function UserDashboardPage({
                       </table>
                     </div>
 
-                    <div className="bg-[#f7f7f7] p-5 mt-6">
+                    <div className="bg-[#f7f7f7] rounded-xl p-5 mt-6">
                       <span className={`${overline} text-[#666]`}>
                         Billing notes
                       </span>
@@ -1310,13 +1230,13 @@ export default function UserDashboardPage({
 
                       <form onSubmit={handleProfileSave}>
                         {saveSuccess && (
-                          <div className="flex items-center gap-2 bg-[#f7f7f7] border border-[#e4e4e4] p-4 text-sm font-bold mb-6">
+                          <div className="flex items-center gap-2 bg-[#f7f7f7] rounded-lg p-4 text-sm font-bold mb-6">
                             <CheckCircle className="w-4 h-4 shrink-0" /> Profile
                             saved.
                           </div>
                         )}
                         {saveError && (
-                          <div className="flex items-center gap-2 border border-[#be6464] text-[#be6464] p-4 text-sm font-bold mb-6">
+                          <div className="flex items-center gap-2 bg-[#f7ecec] rounded-lg text-[#a34747] p-4 text-sm font-bold mb-6">
                             <Info className="w-4 h-4 shrink-0" /> {saveError}
                           </div>
                         )}
@@ -1379,37 +1299,23 @@ export default function UserDashboardPage({
                         {/* Notifications */}
                         <div className="mt-8">
                           <h3 className="font-display font-bold text-lg">
-                            Notifications
+                            Emails
                           </h3>
                           <div className="mt-5 space-y-5">
-                            {[
-                              {
-                                label: "Order confirmations & receipts",
-                                note: "Email your tickets and receipt after every booking.",
-                                checked: emailAlerts,
-                                set: setEmailAlerts,
-                              },
-                              {
-                                label: "SMS event reminders",
-                                note: "A text when doors open on show day.",
-                                checked: smsAlerts,
-                                set: setSmsAlerts,
-                              },
-                              {
-                                label: "Artist announcements",
-                                note: "New tour dates from artists you follow.",
-                                checked: artistUpdates,
-                                set: setArtistUpdates,
-                              },
-                            ].map((p) => (
+                            {([
+                              { key: "eventReminders", label: "Reminder the day before", note: "Time, venue and your ticket, the day before an event." },
+                              { key: "followedEvents", label: "New events", note: "When an organiser you follow puts a new event on sale." },
+                              { key: "reviewRequests", label: "Ask me how it was", note: "One email after an event, so you can review it." },
+                            ] as const).map((p) => (
                               <label
                                 key={p.label}
                                 className="flex items-start gap-3 cursor-pointer"
                               >
                                 <input
                                   type="checkbox"
-                                  checked={p.checked}
-                                  onChange={() => p.set(!p.checked)}
+                                  checked={prefs ? prefs[p.key] : false}
+                                  disabled={!prefs}
+                                  onChange={() => void changePref(p.key)}
                                   className="w-4 h-4 mt-0.5"
                                 />
                                 <span>
@@ -1422,6 +1328,8 @@ export default function UserDashboardPage({
                                 </span>
                               </label>
                             ))}
+                            <p className="text-sm text-[#666]">Tickets, refunds and changes to your events are always emailed.</p>
+                            {prefsError && <p className="text-sm font-bold text-[#be6464]">{prefsError}</p>}
                           </div>
                         </div>
 
@@ -1443,13 +1351,13 @@ export default function UserDashboardPage({
 
                       <form onSubmit={handlePasswordResetSubmit}>
                         {passwordSuccess && (
-                          <div className="flex items-center gap-2 bg-[#f7f7f7] border border-[#e4e4e4] p-4 text-sm font-bold mb-6">
+                          <div className="flex items-center gap-2 bg-[#f7f7f7] rounded-lg p-4 text-sm font-bold mb-6">
                             <CheckCircle className="w-4 h-4 shrink-0" />{" "}
                             Password changed.
                           </div>
                         )}
                         {passwordError && (
-                          <div className="flex items-center gap-2 border border-[#be6464] text-[#be6464] p-4 text-sm font-bold mb-6">
+                          <div className="flex items-center gap-2 bg-[#f7ecec] rounded-lg text-[#a34747] p-4 text-sm font-bold mb-6">
                             <Info className="w-4 h-4 shrink-0" />{" "}
                             {passwordError}
                           </div>

@@ -16,6 +16,10 @@ const {
   rectangle,
   clip,
   endPath,
+  moveTo,
+  lineTo,
+  appendBezierCurve,
+  closePath,
   setCharacterSpacing,
 } = pdfLib;
 type PDFPage = import('pdf-lib').PDFPage;
@@ -234,7 +238,26 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   const CT = 16;
   const CB = H - 16;
   page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAGE_BG });
-  page.drawRectangle({ x: CX, y: Y(CB), width: CW, height: CB - CT, color: WHITE, borderColor: BLACK, borderWidth: 1.5 });
+  // Rounded corners: the card's shape clips everything drawn on it.
+  const R = 20;
+  const K = R * 0.4477; // Bézier handle for a quarter circle
+  const [x0, x1, y0, y1] = [CX, CX + CW, Y(CB), Y(CT)];
+  page.pushOperators(
+    pushGraphicsState(),
+    moveTo(x0 + R, y0),
+    lineTo(x1 - R, y0),
+    appendBezierCurve(x1 - K, y0, x1, y0 + K, x1, y0 + R),
+    lineTo(x1, y1 - R),
+    appendBezierCurve(x1, y1 - K, x1 - K, y1, x1 - R, y1),
+    lineTo(x0 + R, y1),
+    appendBezierCurve(x0 + K, y1, x0, y1 - K, x0, y1 - R),
+    lineTo(x0, y0 + R),
+    appendBezierCurve(x0, y0 + K, x0 + K, y0, x0 + R, y0),
+    closePath(),
+    clip(),
+    endPath(),
+  );
+  page.drawRectangle({ x: CX, y: Y(CB), width: CW, height: CB - CT, color: WHITE });
 
   // ── Black event panel ──
   const PANEL_H = 232;
@@ -312,11 +335,9 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
 
   // ── Perforation with notches ──
   const perfY = top - 4;
-  page.drawLine({ start: { x: CX + 14, y: Y(perfY) }, end: { x: CX + CW - 14, y: Y(perfY) }, thickness: 1.2, color: BLACK, dashArray: [4, 3] });
+  for (let px = CX + 18; px <= CX + CW - 18; px += 9) page.drawCircle({ x: px, y: Y(perfY), size: 2, color: PAGE_BG });
   for (const side of [CX, CX + CW]) {
-    page.drawCircle({ x: side, y: Y(perfY), size: 10, color: PAGE_BG, borderColor: BLACK, borderWidth: 1.5 });
-    const coverX = side === CX ? side - 12 : side;
-    page.drawRectangle({ x: coverX, y: Y(perfY) - 10.8, width: 12, height: 21.6, color: PAGE_BG });
+    page.drawCircle({ x: side, y: Y(perfY), size: 11, color: PAGE_BG });
   }
 
   // ── Stub: mark, admits, QR, code ──
@@ -331,7 +352,6 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   const qr = qrPath(t.orderId);
   const unit = qrSize / (qr.n + 6); // 3-module quiet zone each side
   const qrX = (W - qrSize) / 2;
-  page.drawRectangle({ x: qrX - 4, y: Y(st + qrSize + 4), width: qrSize + 8, height: qrSize + 8, color: WHITE, borderColor: BLACK, borderWidth: 1.5 });
   page.drawSvgPath(qr.d, { x: qrX + 3 * unit, y: Y(st + 3 * unit), scale: unit, color: BLACK, borderWidth: 0 });
   st += qrSize + 22;
   centered(t.code, st, 11, bold, BLACK, 3);
@@ -342,6 +362,7 @@ export async function buildTicketPdf(t: TicketFields): Promise<Uint8Array> {
   centered('Show this ticket at the entrance — on your phone or printed.', CB - 26, 7.5, regular, GREY);
   centered('jazbatickets.com  ·  support@jazbatickets.com', CB - 14, 7.5, bold, BLACK);
 
+  page.pushOperators(popGraphicsState());
   return pdf.save();
 }
 
@@ -358,6 +379,10 @@ function detail(label: string, value: string): string {
     </td>`;
 }
 
+/** Our own private ticket links in a message (already escaped) as links. */
+const linkTickets = (html: string) =>
+  html.replace(/https:\/\/jazbatickets\.com\/ticket\/[A-Za-z0-9_-]+\?k=[A-Za-z0-9_-]{24}/g, (u) => `<a href="${u}" style="color:#000;font-weight:700">Open your ticket</a>`);
+
 /** Render the e-ticket email (no sending). The QR code travels inside the
  *  email (cid:); the logo is loaded from the website, so mail apps don't
  *  list it as a second attachment next to the PDF ticket. */
@@ -372,7 +397,7 @@ export function buildTicketEmail(t: TicketFields): { to: string; subject: string
 <body style="margin:0;padding:0;background:#f2f2f2">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f2f2">
 <tr><td align="center" style="padding:24px 12px">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border:2px solid #000000;font-family:Arial,Helvetica,sans-serif;color:#000000">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000000">
     <tr><td style="background:#000000;padding:16px 24px">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
         <td valign="middle">
@@ -390,7 +415,7 @@ export function buildTicketEmail(t: TicketFields): { to: string; subject: string
     </td></tr>
 
     ${t.message ? `<tr><td style="padding:18px 24px 0">
-      <div style="border-left:3px solid #ffed00;background:#f7f7f7;padding:12px 14px;font-size:14px;line-height:1.55;color:#222222;white-space:pre-line">${escapeHtml(t.message)}</div>
+      <div style="border-left:3px solid #ffed00;background:#f7f7f7;padding:12px 14px;font-size:14px;line-height:1.55;color:#222222;white-space:pre-line">${linkTickets(escapeHtml(t.message))}</div>
     </td></tr>` : ''}
 
     <tr><td style="padding:26px 24px 0">
@@ -399,16 +424,16 @@ export function buildTicketEmail(t: TicketFields): { to: string; subject: string
     </td></tr>
 
     <tr><td style="padding:18px 24px 26px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:2px solid #000000">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #ececec">
         <tr>${detail('Date', t.date)}${detail('Time', t.time)}</tr>
         <tr>${detail('Venue', t.venue)}${detail('Admits', `${t.quantity} × ${t.tierName}${t.seat ? ` · ${t.seat}` : ''}`)}</tr>
         <tr>${detail('Ticket holder', t.holderName)}${detail(t.amount ? 'Paid' : 'Email', t.amount || t.to)}</tr>
       </table>
     </td></tr>
 
-    <tr><td align="center" style="border-top:2px dashed #000000;padding:24px 24px 22px">
+    <tr><td align="center" style="border-top:3px dotted #d8d8d8;padding:24px 24px 22px">
       <div style="font-size:13px;font-weight:700;letter-spacing:3px;margin-bottom:12px">${escapeHtml(admitsLabel(t.quantity))}</div>
-      <img src="cid:ticket-qr" width="180" height="180" alt="QR code ${escapeHtml(t.code)}" style="display:block;margin:0 auto;border:2px solid #000000">
+      <img src="cid:ticket-qr" width="180" height="180" alt="QR code ${escapeHtml(t.code)}" style="display:block;margin:0 auto;border:0">
       <div style="font-size:13px;font-weight:700;letter-spacing:5px;margin-top:12px;color:#000000">${escapeHtml(t.code)}</div>
       <div style="font-size:11px;color:#666666;margin-top:8px">Show this QR code at the entrance to be admitted.</div>
     </td></tr>

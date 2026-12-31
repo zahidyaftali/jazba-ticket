@@ -37,8 +37,8 @@ const SECTIONS: Array<{
       <ul className="list-disc pl-5 space-y-2.5">
         <li>
           You'll always receive your ticket by email from an
-          @jazbatickets.com address, and it's also available in My Passes
-          in your account.
+          @jazbatickets.com address. If you have an account, it's also under My
+          tickets.
         </li>
         <li>
           Genuine tickets carry a unique QR code tied to your order — this is
@@ -57,11 +57,12 @@ const SECTIONS: Array<{
     title: "Reselling Tickets",
     body: (
       <p>
-        If you can no longer attend an event, please use our Refund Policy or
-        transfer options rather than reselling on third-party sites — tickets
+        If you can no longer attend an event, please use our Refund Policy or send
+        your ticket to a friend rather than reselling on third-party sites — tickets
         resold above face value, or through unofficial channels, are not
-        guaranteed and may be refused entry. Where an event allows it, official
-        ticket transfer is available through My Passes.
+        guaranteed and may be refused entry. To send a ticket
+        on, open it under My tickets or from the link in your email and choose
+        Send to a friend: they get their own QR code, and yours stops working.
       </p>
     ),
   },

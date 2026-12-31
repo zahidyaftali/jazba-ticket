@@ -3,8 +3,7 @@
 // emailed): only for an order on their own account.
 import { HttpError, verifyAccount } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
-import { getDocument } from '../_lib/firestoreAdmin.js';
-import { buildTicketPdf, parseTicket } from '../_lib/ticketEmail.js';
+import { openTicket, ticketPdf } from '../_lib/ticketPage.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -19,34 +18,8 @@ export default async function handler(req: any, res: any) {
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(orderId)) throw new HttpError('Unknown order.');
     const sa = serviceAccountFromEnv(process.env);
     if (!sa) throw new HttpError('Downloads aren’t set up on the server yet.', 503);
-    const b = await getDocument(sa, `bookings/${orderId}`);
-    if (!b || (b.userId !== account.uid && !account.isAdmin)) throw new HttpError('That ticket isn’t on your account.', 404);
-    if (b.bookingStatus === 'cancelled') throw new HttpError('This order was cancelled.', 410);
-
-    // Event details: saved on the order; else from the event itself.
-    let ev: any = null;
-    if (!b.eventTitle && b.eventId && !String(b.eventId).startsWith('wp-')) ev = await getDocument(sa, `events/${b.eventId}`).catch(() => null);
-    const t = parseTicket(
-      {
-        to: '',
-        holderName: b.billingName,
-        eventTitle: b.eventTitle || ev?.title || 'Jazba Tickets event',
-        category: ev?.category || '',
-        date: b.eventDate || ev?.fullDate || '',
-        time: b.eventTime || ev?.time || '',
-        venue: b.eventVenue || ev?.location || '',
-        tierName: b.tierName || b.ticketType || 'General admission',
-        quantity: b.quantity,
-        orderId,
-        seat: b.seat || '',
-        code: orderId,
-        amount: '',
-        message: '',
-        image: b.eventImage || ev?.image || '',
-      },
-      false,
-    );
-    const bytes = await buildTicketPdf(t);
+    // Tickets sent on to friends are left out of it.
+    const bytes = await ticketPdf(sa, await openTicket(sa, orderId, '', account));
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="Jazba-Ticket-${orderId}.pdf"`);
     res.status(200).send(Buffer.from(bytes));

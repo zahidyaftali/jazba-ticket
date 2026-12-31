@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -25,26 +25,14 @@ import EventsForYou from './components/EventsForYou';
 import UpcomingRows from './components/UpcomingRows';
 import FaqAccordion from './components/FaqAccordion';
 import Footer from './components/Footer';
-import CheckoutPage from './components/CheckoutPage';
-import CheckoutSuccessPage from './components/CheckoutSuccessPage';
-import EventDetailPage from './components/EventDetailPage';
-import EventsExplorerPage from './components/EventsExplorerPage';
-import ArtistsPage, { ArtistItem, mapArtistProfileToItem } from './components/ArtistsPage';
-import ArtistDetailPage from './components/ArtistDetailPage';
-import LoginPage from './components/LoginPage';
-import SignupPage from './components/SignupPage';
-import UserDashboardPage from './components/UserDashboardPage';
-import HelpPage from './components/HelpPage';
-import RefundPoliciesPage from './components/RefundPoliciesPage';
-import TermsOfUsePage from './components/TermsOfUsePage';
-import AboutPage from './components/AboutPage';
-import ContactPage from './components/ContactPage';
-import AffiliatePage from './components/AffiliatePage';
-import TicketSafetyPage from './components/TicketSafetyPage';
-import PrivacyPolicyPage from './components/PrivacyPolicyPage';
-import OrganizersPage from './components/OrganizersPage';
-import OrganizerDetailPage from './components/OrganizerDetailPage';
-import ForOrganizersPage from './components/ForOrganizersPage';
+import type { ArtistItem } from './components/ArtistsPage';
+import ErrorBoundary from './components/ErrorBoundary';
+import CookieBanner from './components/CookieBanner';
+import { pageView, trackStep } from './analytics';
+import { setPageHead, setStructuredData } from './pageHead';
+import { eventJsonLd, jsonLdText } from '../api/_lib/eventSchema';
+import type { OrderLineInput } from './orderLines';
+import { releaseOwnHold } from './services/seatingService';
 import { EventGridSkeleton, DetailPageSkeleton } from './components/Skeletons';
 import HowItWorks from './components/HowItWorks';
 import { Reveal, TicketDoodles } from './components/Decor';
@@ -52,9 +40,56 @@ import { categories, faqs } from './data';
 import { SEED_LIVE_EVENTS, fixedPrice } from './seedLiveEvents';
 import { eventIdForSlug } from '../api/_lib/codeEvents';
 import { sameOrganizerName } from './organizerLookup';
-import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isListed, isPastEvent, salesClosed, withEventSlugs } from './types';
+import { EventItem, TicketOption, TicketTier, eventPath, getAvailableTiers, isListed, isPastEvent, eventFromPrice, salesClosed, withEventSlugs } from './types';
 import { getEventPreview, getPublishedEvents, getAllArtists, syncAccountProfile } from './services/backendService';
 import { getWordPressEvents } from './services/wordpressEventsService';
+
+// Each page is its own download, so the first one opens quickly. The ones
+// most people go to next are fetched in the background (see AppShell).
+const pages = {
+  CheckoutPage: () => import('./components/CheckoutPage'),
+  CheckoutSuccessPage: () => import('./components/CheckoutSuccessPage'),
+  EventDetailPage: () => import('./components/EventDetailPage'),
+  EventsExplorerPage: () => import('./components/EventsExplorerPage'),
+  ArtistDetailPage: () => import('./components/ArtistDetailPage'),
+  LoginPage: () => import('./components/LoginPage'),
+  SignupPage: () => import('./components/SignupPage'),
+  UserDashboardPage: () => import('./components/UserDashboardPage'),
+  HelpPage: () => import('./components/HelpPage'),
+  RefundPoliciesPage: () => import('./components/RefundPoliciesPage'),
+  TermsOfUsePage: () => import('./components/TermsOfUsePage'),
+  AboutPage: () => import('./components/AboutPage'),
+  ContactPage: () => import('./components/ContactPage'),
+  AffiliatePage: () => import('./components/AffiliatePage'),
+  TicketSafetyPage: () => import('./components/TicketSafetyPage'),
+  PrivacyPolicyPage: () => import('./components/PrivacyPolicyPage'),
+  OrganizersPage: () => import('./components/OrganizersPage'),
+  OrganizerDetailPage: () => import('./components/OrganizerDetailPage'),
+  ForOrganizersPage: () => import('./components/ForOrganizersPage'),
+  ArtistsPage: () => import('./components/ArtistsPage'),
+  TicketPage: () => import('./components/TicketPage'),
+};
+const CheckoutPage = lazy(pages.CheckoutPage);
+const CheckoutSuccessPage = lazy(pages.CheckoutSuccessPage);
+const EventDetailPage = lazy(pages.EventDetailPage);
+const EventsExplorerPage = lazy(pages.EventsExplorerPage);
+const ArtistDetailPage = lazy(pages.ArtistDetailPage);
+const LoginPage = lazy(pages.LoginPage);
+const SignupPage = lazy(pages.SignupPage);
+const UserDashboardPage = lazy(pages.UserDashboardPage);
+const HelpPage = lazy(pages.HelpPage);
+const RefundPoliciesPage = lazy(pages.RefundPoliciesPage);
+const TermsOfUsePage = lazy(pages.TermsOfUsePage);
+const AboutPage = lazy(pages.AboutPage);
+const ContactPage = lazy(pages.ContactPage);
+const AffiliatePage = lazy(pages.AffiliatePage);
+const TicketSafetyPage = lazy(pages.TicketSafetyPage);
+const PrivacyPolicyPage = lazy(pages.PrivacyPolicyPage);
+const OrganizersPage = lazy(pages.OrganizersPage);
+const OrganizerDetailPage = lazy(pages.OrganizerDetailPage);
+const ForOrganizersPage = lazy(pages.ForOrganizersPage);
+const ArtistsPage = lazy(pages.ArtistsPage);
+const TicketPage = lazy(pages.TicketPage);
 
 type AuthUser = { email: string; name: string; profileImage?: string } | null;
 
@@ -92,15 +127,39 @@ const PAGE_TITLES: Array<{ match: (path: string) => boolean; title: string }> = 
   { match: (p) => p === '/organizers', title: 'Event Organisers — Jazba Tickets' },
   { match: (p) => p === '/for-organizers', title: 'Sell Tickets to Your Events — Jazba Tickets' },
   { match: (p) => p.startsWith('/organizers/'), title: 'Organiser Profile — Jazba Tickets' },
+  { match: (p) => p.startsWith('/ticket/'), title: 'Your Ticket — Jazba Tickets' },
   { match: (p) => p === '/login', title: 'Sign In — Jazba Tickets' },
   { match: (p) => p === '/signup', title: 'Sign Up — Jazba Tickets' },
 ];
+
+/** What search engines show under the title. */
+const DESCRIPTIONS: Record<string, string> = {
+  '/events': 'Every upcoming concert, qawwali, mushaira, theatre and comedy night on Jazba Tickets, in the UK, Pakistan and beyond. Search by city, date or artist and book securely.',
+  '/artists': 'Book singers, bands, comedians and hosts for your own event at one flat fee. Send an enquiry to the artist through Jazba Tickets.',
+  '/organizers': 'The organisers behind the shows on Jazba Tickets. Follow them to hear about new events first.',
+  '/for-organizers': 'Sell tickets to your event with Jazba Tickets: your own event page, seat maps, promo codes, door scanning and sales reports.',
+  '/help': 'Help with tickets, refunds, payments and your account on Jazba Tickets.',
+  '/about': 'Who runs Jazba Tickets, and how we bring live music, poetry and theatre to audiences in the UK and Pakistan.',
+  '/contact': 'Get in touch with the Jazba Tickets team about an order, an event or a booking.',
+  '/refund-policies': 'When you can cancel a ticket, what you get back and how long it takes.',
+  '/ticket-safety': 'How to spot a genuine Jazba ticket, send one to a friend safely and avoid scams.',
+};
+/** Personal pages stay out of search engines. */
+const PRIVATE_PAGES = /^\/(checkout|dashboard|login|signup|ticket)(\/|$)/;
 
 function PageTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
     const entry = PAGE_TITLES.find((t) => t.match(pathname));
-    document.title = entry ? entry.title : 'Page Not Found — Jazba Tickets';
+    setPageHead({
+      title: entry ? entry.title : 'Page Not Found — Jazba Tickets',
+      description: DESCRIPTIONS[pathname],
+      path: pathname,
+      hidden: !entry || PRIVATE_PAGES.test(pathname),
+    });
+    // A moment later, so an event's own title is in place.
+    const t = setTimeout(() => void pageView(), 1200);
+    return () => clearTimeout(t);
   }, [pathname]);
   return null;
 }
@@ -354,14 +413,19 @@ function EventDetailView({
 
   useEffect(() => {
     if (!event) return;
-    document.title = `${previewEvent ? 'Preview: ' : ''}${event.title} — Tickets | Jazba Tickets`;
-    // Link-only events and previews stay out of search engines.
-    if (!previewEvent && isListed(event)) return;
-    const tag = document.createElement('meta');
-    tag.name = 'robots';
-    tag.content = 'noindex, nofollow';
-    document.head.appendChild(tag);
-    return () => tag.remove();
+    const url = `https://jazbatickets.com${eventPath(event)}`;
+    const facts = [event.fullDate || [event.date, event.year].filter(Boolean).join(' '), event.location].filter(Boolean).join(' · ');
+    const hidden = !!previewEvent || !isListed(event);
+    setPageHead({
+      title: `${previewEvent ? 'Preview: ' : ''}${event.title} — Tickets | Jazba Tickets`,
+      description: `${facts}. ${(event.description || '').replace(/\*\*/g, '').replace(/\s+/g, ' ')}`.trim().slice(0, 190),
+      path: eventPath(event),
+      // Link-only events and previews stay out of search engines.
+      hidden,
+    });
+    const schema = hidden || isPastEvent(event) ? null : eventJsonLd(event, url);
+    setStructuredData(schema ? jsonLdText(schema) : '');
+    return () => setStructuredData('');
   }, [event, previewEvent]);
 
   // Where this visitor came from (?ref= / utm_source), for the order, and one
@@ -372,6 +436,7 @@ function EventDetailView({
     const ref = rememberRef(liveId, location.search);
     // Events listed from WordPress aren't sold here, so aren't counted.
     if (!liveId.startsWith('wp-')) countVisit(liveId, ref);
+    void trackStep('view_item', found!, eventFromPrice(found!));
     // Counted once per event opened, not again as the address settles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveId]);
@@ -390,7 +455,7 @@ function EventDetailView({
       allEvents={listedEvents}
       preview={!!previewEvent}
       onBack={() => navigate('/events')}
-      onBook={(evt, quantity, tier, promo, seats) => navigate('/checkout', { state: { event: evt, quantity, tier, promo, seats } })}
+      onBook={(evt, quantity, tier, promo, seats, lines) => navigate('/checkout', { state: { event: evt, quantity, tier, promo, seats, lines } })}
       onSelectRelatedEvent={(evt) => navigate(eventPath(evt))}
       onRequireLogin={() => navigate('/login')}
     />
@@ -400,18 +465,16 @@ function EventDetailView({
 function CheckoutView({
   events,
   eventsLoaded,
-  currentUser,
   authChecked,
 }: {
   events: EventItem[];
   eventsLoaded: boolean;
-  currentUser: AuthUser;
   authChecked: boolean;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier; promo?: string; seats?: string[] } | null;
+  const state = location.state as { event?: EventItem; quantity?: number; tier?: TicketTier; promo?: string; seats?: string[]; lines?: OrderLineInput[] } | null;
 
   // Direct links from other sites carry no router state, only the URL:
   // /checkout?event=<slug or id>&qty=1&tier=general
@@ -441,27 +504,24 @@ function CheckoutView({
   // has no numbered places).
   if (event.seating && !Array.isArray(state?.seats)) return <Navigate to={eventPath(event)} replace />;
 
-  // Guest checkout is not allowed: wait for Firebase to resolve the session,
-  // then send signed-out visitors to login and bring them straight back here.
+  // An account is optional. Wait to know whether there is one, so the form
+  // starts with their details.
   if (!authChecked) return <PageLoading />;
-  if (!currentUser) {
-    return (
-      <Navigate
-        to="/login"
-        state={{ redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity, tier, promo: state?.promo, seats: state?.seats } }}
-        replace
-      />
-    );
-  }
 
   return (
     <CheckoutPage
       event={event}
       initialQuantity={quantity}
       initialTier={tier}
+      initialLines={state?.lines}
       initialPromo={state?.promo}
       seats={state?.seats}
       onChangeSeats={() => navigate(eventPath(event), { replace: true })}
+      onSignIn={async (lines, promo) => {
+        // Seats kept for a guest have to be free before the account can take them.
+        if (event.seating) await releaseOwnHold(event.id);
+        navigate('/login', { state: { redirectTo: `/checkout${location.search}`, checkoutState: { event, quantity: lines[0]?.quantity || 1, tier: lines[0]?.tier || tier, promo, seats: state?.seats, lines } } });
+      }}
       onBack={() => navigate(-1)}
     />
   );
@@ -471,7 +531,9 @@ function CheckoutView({
 function CheckoutSuccessView({ events, eventsLoaded }: { events: EventItem[]; eventsLoaded: boolean }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get('session_id') || '';
+  // Once confirmed, the payment session leaves the address (it opens the
+  // order), but a refresh of this tab still finds it.
+  const sessionId = searchParams.get('session_id') || sessionStorage.getItem('jazba-paid') || '';
 
   if (!eventsLoaded) return <PageLoading />;
 
@@ -479,6 +541,12 @@ function CheckoutSuccessView({ events, eventsLoaded }: { events: EventItem[]; ev
     <CheckoutSuccessPage
       sessionId={sessionId}
       events={events}
+      onPaid={() => {
+        try {
+          sessionStorage.setItem('jazba-paid', sessionId);
+          window.history.replaceState(window.history.state, '', '/checkout/success');
+        } catch { /* it stays in the address */ }
+      }}
       onGoToDashboard={() => navigate('/dashboard?tab=passes')}
       onBrowseEvents={() => navigate('/events')}
     />
@@ -515,7 +583,7 @@ function ArtistDetailView({ events }: { events: EventItem[] }) {
       return;
     }
     let cancelled = false;
-    getAllArtists().then((profiles) => {
+    Promise.all([getAllArtists(), import('./components/ArtistsPage')]).then(([profiles, { mapArtistProfileToItem }]) => {
       if (cancelled) return;
       const found = profiles.map(mapArtistProfileToItem).find((a) => a.id === id) || null;
       setArtist(found);
@@ -527,7 +595,7 @@ function ArtistDetailView({ events }: { events: EventItem[] }) {
   }, [id, passed]);
 
   useEffect(() => {
-    if (artist) document.title = `${artist.name} — Book This Artist | Jazba Tickets`;
+    if (artist) setPageHead({ title: `${artist.name} — Book This Artist | Jazba Tickets`, description: `Book ${artist.name} for your event through Jazba Tickets.`, path: `/artists/${id}` });
   }, [artist]);
 
   if (notFound) return <NotFoundView />;
@@ -693,6 +761,16 @@ function AppShell() {
       .finally(() => setEventsLoaded(true));
   }, []);
 
+  useEffect(() => {
+    // Fetch the pages people open next while nothing else is happening.
+    const later = (window as any).requestIdleCallback || ((f: () => void) => setTimeout(f, 2500));
+    const t = setTimeout(() => later(() => {
+      if ((navigator as any).connection?.saveData) return;
+      for (const p of [pages.EventDetailPage, pages.EventsExplorerPage, pages.CheckoutPage]) p().catch(() => undefined);
+    }), 2500);
+    return () => clearTimeout(t);
+  }, []);
+
   // Track Firebase auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -767,6 +845,8 @@ function AppShell() {
         isHome={isHome}
       />
 
+      <ErrorBoundary resetKey={location.pathname}>
+      <Suspense fallback={/^\/(events|artists|organizers)\/./.test(location.pathname) ? <DetailPageSkeleton /> : <PageLoading />}>
       <Routes>
         <Route path="/" element={<HomeView events={listedEvents} eventsLoaded={eventsLoaded} />} />
         <Route path="/events" element={<ExplorerView events={listedEvents} eventsLoaded={eventsLoaded} />} />
@@ -790,8 +870,9 @@ function AppShell() {
         <Route path="/events/shaam-e-jazba-mehak-ali-live-2027" element={<Navigate to="/events?q=Mehak%20Ali" replace />} />
         <Route
           path="/checkout"
-          element={<CheckoutView events={events} eventsLoaded={eventsLoaded} currentUser={currentUser} authChecked={authChecked} />}
+          element={<CheckoutView events={events} eventsLoaded={eventsLoaded} authChecked={authChecked} />}
         />
+        <Route path="/ticket/:id" element={<TicketPage events={events} signedIn={!!currentUser} authChecked={authChecked} />} />
         <Route path="/checkout/success" element={<CheckoutSuccessView events={events} eventsLoaded={eventsLoaded} />} />
         <Route path="/artists" element={<ArtistsView events={listedEvents} />} />
         <Route path="/artists/:id" element={<ArtistDetailView events={listedEvents} />} />
@@ -811,6 +892,8 @@ function AppShell() {
         <Route path="/signup" element={<SignupView />} />
         <Route path="*" element={<NotFoundView />} />
       </Routes>
+      </Suspense>
+      </ErrorBoundary>
 
       <Footer
         onScrollToSection={handleSection}
@@ -818,6 +901,7 @@ function AppShell() {
         onViewRefundPolicies={() => navigate('/refund-policies')}
         onViewTermsOfUse={() => navigate('/terms-of-use')}
       />
+      <CookieBanner />
     </div>
   );
 }

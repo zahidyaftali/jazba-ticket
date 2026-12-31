@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Mail, MessageSquare, MapPin, Phone, Check, AlertCircle, Loader2 } from "lucide-react";
 import { sendFormEmail } from "../services/formEmailService";
+import BotTrap from "./BotTrap";
 
 const CHANNELS = [
   {
@@ -46,6 +47,7 @@ const TOPICS = [
 
 export default function ContactPage() {
   const navigate = useNavigate();
+  const [website, setWebsite] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [topic, setTopic] = useState(TOPICS[0]);
@@ -65,6 +67,7 @@ export default function ContactPage() {
       email,
       subject: topic,
       message,
+      website,
     });
     setSending(false);
     if (!result.ok) {
@@ -168,6 +171,7 @@ export default function ContactPage() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+                  <BotTrap value={website} onChange={setWebsite} />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                       <label className="block text-[10px] font-bold tracking-[0.15em] uppercase text-[#666] mb-2">

@@ -2,6 +2,7 @@
 // Vercel compiles each TS file separately, so Node needs the exact path.
 import { submitEasypaisaOrder } from './_lib/easypaisaOrder.js';
 import { mailConfigFromEnv } from './_lib/sendEmail.js';
+import { limitRequests } from './_lib/guard.js';
 
 // Vercel serverless function: POST /api/easypaisa-order
 // Body: { eventId, tier, quantity, promoCode?, idToken, fullName, email, phone,
@@ -21,6 +22,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    limitRequests(req, 'easypaisa', 10);
     const result = await submitEasypaisaOrder(mail, req.body ?? {});
     res.status(200).json(result);
   } catch (err: any) {

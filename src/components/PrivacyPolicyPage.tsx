@@ -19,7 +19,8 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
         <li>
           <strong className="font-bold">Orders:</strong> the events and tickets
           you book, the name and email the tickets are for, amounts, discount
-          codes, refunds, when you accepted our terms, and when each ticket was
+          codes, refunds, and, if you send a ticket to a friend, their name and
+          email so we can deliver it; when you accepted our terms, and when each ticket was
           scanned at the door.
         </li>
         <li>
@@ -45,8 +46,19 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
           Instagram link, and that page is counted as one visit a day. If you
           book, the link is saved with your order, so the organiser can see
           which links bring sales. Visits are only counted, never linked to
-          you. Clearing your browser&apos;s site data removes the note. We
-          don&apos;t use advertising or tracking cookies.
+          you. Clearing your browser&apos;s site data removes the note.
+        </li>
+        <li>
+          <strong className="font-bold">Cookies:</strong> if you accept cookies,
+          Google Analytics and the Meta Pixel may count your visits and
+          purchases and show whether our adverts work. They are never loaded
+          unless you say yes, and you can change your mind under Cookie
+          settings at the bottom of any page.
+        </li>
+        <li>
+          <strong className="font-bold">Reviews:</strong> if you review an event,
+          your stars and words are shown with your first name and the first
+          letter of your last name.
         </li>
       </ul>
     ),
@@ -105,6 +117,7 @@ const SECTIONS: Array<{ id: string; title: string; body: React.ReactNode }> = [
             parts of the site for us, under contracts that limit what they can do
             with your data: Stripe (card payments), Google Firebase (sign-in and
             database), Vercel (website hosting and image storage), Zoho (email),
+            Google Analytics and Meta (only if you accept cookies),
             and ipapi.co (your country, from your IP address, so prices show in
             your currency).
           </li>

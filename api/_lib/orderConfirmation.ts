@@ -9,6 +9,10 @@ import { afterNewCardOrder } from './saleNotices.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
 import { getDocument } from './firestoreAdmin.js';
 import { confirmSeats } from './seating.js';
+import { isGuestUid } from './guest.js';
+import { lineOrderId } from './orderLines.js';
+import { ticketUrl } from './ticketLink.js';
+import { alertTeam } from './alerts.js';
 
 // Runs when a card buyer lands back on /checkout/success, and when Stripe
 // notifies us of a completed checkout (api/stripe-webhook.ts). Once Stripe
@@ -25,6 +29,10 @@ export interface ConfirmedOrder extends VerifiedCheckoutSession {
   ticketEmailedTo: string;
   /** True once the booking is in the database (saved now or earlier). */
   bookingSaved: boolean;
+  /** Bought without an account: the private page their ticket opens on. */
+  ticketUrl?: string;
+  /** The same for the order's other ticket types, in order. */
+  moreTicketUrls?: string[];
 }
 
 /** Verify a Checkout Session with Stripe and, if it's paid, save the booking
@@ -75,17 +83,24 @@ export async function confirmCheckoutSession(
     }
   } catch (err: any) {
     console.error(`Order ${order.orderId}: booking NOT saved:`, err?.message || err);
+    await alertTeam('Paid order not saved', err, { Order: order.orderId, Event: order.eventId, 'What to do': 'The card payment went through. Check the order in the admin portal; Stripe tries again by itself for up to 3 days.' });
   }
+  const link = serviceAccount && isGuestUid(order.buyerUid)
+    ? {
+        ticketUrl: ticketUrl(serviceAccount, order.orderId),
+        moreTicketUrls: (order.extraLines || []).map((_, i) => ticketUrl(serviceAccount, lineOrderId(order.orderId, i + 1))),
+      }
+    : {};
 
   if (!mail) {
     console.error(`Order ${order.orderId}: emails not sent — ZOHO_SMTP_PASSWORD is not set.`);
-    return { ...order, ticketEmailedTo: '', bookingSaved };
+    return { ...order, ...link, ticketEmailedTo: '', bookingSaved };
   }
   try {
-    return { ...order, ticketEmailedTo: await deliverOrderEmails(stripe, session, order, mail, origin), bookingSaved };
+    return { ...order, ...link, ticketEmailedTo: await deliverOrderEmails(stripe, session, order, mail, origin, link.ticketUrl), bookingSaved };
   } catch (err: any) {
     console.error(`Order ${order.orderId}: order emails failed:`, err?.message || err);
-    return { ...order, ticketEmailedTo: '', bookingSaved };
+    return { ...order, ...link, ticketEmailedTo: '', bookingSaved };
   }
 }
 
@@ -102,7 +117,7 @@ export function paidLabel(amountMinor: number | null | undefined, currency: stri
 }
 
 /** The e-ticket for this order, from the details saved on the session. */
-async function ticketFor(session: Stripe.Checkout.Session, order: VerifiedCheckoutSession, amount: string): Promise<TicketFields> {
+async function ticketFor(session: Stripe.Checkout.Session, order: VerifiedCheckoutSession, amount: string, link = ''): Promise<TicketFields> {
   const m = session.metadata || {};
   let title = m.event_title || '';
   let details = {
@@ -134,7 +149,12 @@ async function ticketFor(session: Stripe.Checkout.Session, order: VerifiedChecko
       amount,
       message:
         `Thanks for booking with Jazba Tickets — your card payment${amount ? ` of ${amount}` : ''} went through. ` +
-        'You can also find this ticket any time under My tickets in your profile at jazbatickets.com.',
+        (order.extraLines?.length
+          ? `Your order has ${order.extraLines.length + 1} ticket types, each with its own QR code: this email shows ${order.quantity} × ${order.tierName}, and the other attached PDFs are for ${order.extraLines.map((l) => `${l.quantity} × ${l.tierName}`).join(' and ')}. `
+          : '') +
+        (link
+          ? `Open, download or send your ticket to a friend any time from your private link (keep it to yourself): ${link}`
+          : 'You can also find this ticket any time under My tickets in your profile at jazbatickets.com.'),
     },
     false,
   );
@@ -154,6 +174,7 @@ export async function deliverOrderEmails(
   order: VerifiedCheckoutSession,
   mail: MailConfig,
   origin: string,
+  link = '',
 ): Promise<string> {
   const pi = session.payment_intent && typeof session.payment_intent === 'object' ? session.payment_intent : null;
   if (!pi) {
@@ -183,12 +204,19 @@ export async function deliverOrderEmails(
   let noticeOk = false;
   try {
     const amount = paidLabel(session.amount_total, session.currency);
-    const ticket = await ticketFor(session, order, amount);
+    const ticket = await ticketFor(session, order, amount, link);
     const { pdf, inline } = await ticketAttachments(ticket);
+    // One PDF for each further ticket type.
+    const more = await Promise.all(
+      (order.extraLines || []).map(async (l, i) => {
+        const id = lineOrderId(order.orderId, i + 1);
+        return (await ticketAttachments({ ...ticket, orderId: id, code: id, tierName: l.tierName, quantity: l.quantity, seat: '', amount: '', message: '' })).pdf;
+      }),
+    );
 
     const ticketEmail = async () => {
       const { subject, html } = buildTicketEmail({ ...ticket, to });
-      await sendEmail(mail, { to, cc, subject, html, attachments: [pdf, ...inline] });
+      await sendEmail(mail, { to, cc, subject, html, attachments: [pdf, ...more, ...inline] });
     };
 
     const adminNotice = async () => {
@@ -198,14 +226,16 @@ export async function deliverOrderEmails(
         row('Event', ticket.eventTitle),
         row('Date', [ticket.date, ticket.time].filter(Boolean).join(' · ')),
         row('Venue', ticket.venue),
-        row('Package', ticket.tierName),
-        row('No. of tickets', String(order.quantity)),
+        ...(order.extraLines?.length
+          ? [row('Tickets', [order, ...order.extraLines].map((l) => `${l.quantity} × ${l.tierName}`).join(', '))]
+          : [row('Package', ticket.tierName), row('No. of tickets', String(order.quantity))]),
         row('Seats', order.seat),
         row('SEAT PROBLEM', order.seatProblem ? `${order.seatProblem} had already gone to another order when this payment arrived. Please give this buyer other seats.` : ''),
         row('Promo code', session.metadata?.promo || ''),
         row('Sale', session.metadata?.sale ? `${session.metadata.sale} off` : ''),
         row('Paid by card', amount),
         row('Buyer', order.buyerName),
+        row('Account', isGuestUid(order.buyerUid) ? 'Bought as a guest' : ''),
         row('Ticket emailed to', recipients || 'NO EMAIL ADDRESS — please send this ticket manually'),
         row('Account email', order.buyerEmail && order.buyerEmail.toLowerCase() !== to.toLowerCase() ? order.buyerEmail : ''),
         row('Stripe payment', pi.id, `https://dashboard.stripe.com/payments/${pi.id}`),
@@ -223,7 +253,7 @@ export async function deliverOrderEmails(
         subject: `${order.seatProblem ? 'SEAT PROBLEM — ' : ''}New card order ${order.orderId} — ${amount} — ${ticket.eventTitle} — ${order.buyerName || recipients || 'buyer'}`,
         html,
         replyTo: to || undefined,
-        attachments: [pdf],
+        attachments: [pdf, ...more],
       });
     };
 

@@ -13,7 +13,9 @@ import { countPromoUse } from './promoCodes.js';
 import { emailOrganizerOfOrder } from './saleNotices.js';
 import { EMAIL_RE, escapeHtml, sendEmail, type MailConfig } from './sendEmail.js';
 import { buildTicketEmail, parseTicket, ticketAttachments } from './ticketEmail.js';
-import { PaymentError, expireStripeSession, priceOrder, seatIds, verifyFirebaseUser } from './stripePayment.js';
+import { PaymentError, expireStripeSession, priceOrder, seatIds, ticketEmailFor, verifyFirebaseUser } from './stripePayment.js';
+import { isGuestUid } from './guest.js';
+import { ticketUrl } from './ticketLink.js';
 import { closeOldCheckouts, releaseSeats, takeSeats, type SeatAssignment } from './seating.js';
 import { readConsent, type MarketingConsent } from './consent.js';
 import { cleanRef } from './refCode.js';
@@ -24,6 +26,8 @@ export interface FreeOrderResult {
   orderId: string;
   /** Who the e-ticket went to ('' when the email couldn't be sent). */
   emailedTo: string;
+  /** Without an account: the private page their ticket opens on. */
+  ticketUrl?: string;
 }
 
 export async function createFreeOrder(
@@ -54,7 +58,7 @@ export async function createFreeOrder(
   // Only a code may make an order free, and only when it covers the whole price.
   if (!discount.code || amountUsd !== 0) throw new PaymentError('This order isn’t free — please pay by card.');
 
-  const ticketEmail = EMAIL_RE.test(typedEmail) ? typedEmail : user.email;
+  const ticketEmail = ticketEmailFor(user, typedEmail);
   const consent: MarketingConsent | null = readConsent(body.marketing, event.organizerId || '', event.organizerName || '');
   const now = new Date();
   let orderId = newOrderId('TT');
@@ -142,9 +146,10 @@ export async function createFreeOrder(
   const info = { orderId, eventId, quantity, tierName: selected.name, buyerName: fullName, ticketEmail };
   await emailOrganizerOfOrder(sa, mail, info, `Free (code ${promoCode})`, promoCode);
 
+  const link = isGuestUid(user.uid) ? { ticketUrl: ticketUrl(sa, orderId) } : {};
   if (!mail) {
     console.error(`Free order ${orderId}: emails not sent — mail isn't set up.`);
-    return { orderId, emailedTo: '' };
+    return { orderId, emailedTo: '', ...link };
   }
   const to = ticketEmail;
   const cc = EMAIL_RE.test(user.email) && user.email.toLowerCase() !== to.toLowerCase() ? user.email : '';
@@ -164,7 +169,9 @@ export async function createFreeOrder(
         amount: 'Free',
         message:
           `Thanks for booking with Jazba Tickets — your code ${promoCode} covered the full price, so there was nothing to pay. ` +
-          'You can also find this ticket any time under My tickets in your profile at jazbatickets.com.',
+          (link.ticketUrl
+            ? `Open, download or send your ticket to a friend any time from your private link (keep it to yourself): ${link.ticketUrl}`
+            : 'You can also find this ticket any time under My tickets in your profile at jazbatickets.com.'),
       },
       true,
     );
@@ -201,5 +208,5 @@ export async function createFreeOrder(
   } catch (err: any) {
     console.error(`Free order ${orderId}: info@ notice failed:`, err?.message || err);
   }
-  return { orderId, emailedTo };
+  return { orderId, emailedTo, ...link };
 }

@@ -17,7 +17,7 @@ const STEPS = [
   {
     icon: QrCode,
     title: 'Show your QR at the door',
-    body: 'Your e-ticket arrives by email and stays in your account. Show it on your phone or print it — either works.',
+    body: 'Your e-ticket arrives by email. Show it on your phone or print it — either works.',
   },
 ];
 

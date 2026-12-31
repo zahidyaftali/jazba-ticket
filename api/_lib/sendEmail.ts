@@ -55,14 +55,23 @@ function addressList(list: string | undefined, field: string): string[] {
   return out;
 }
 
-export async function sendEmail(config: MailConfig, input: SendEmailInput): Promise<void> {
+/** One connection to the mailbox, for sending many emails in a row. */
+export function openMailer(config: MailConfig): { send: (input: SendEmailInput) => Promise<void>; close: () => void } {
+  const transport = nodemailer.createTransport({
+    host: config.host, port: 465, secure: true, auth: { user: config.user, pass: config.pass },
+    pool: true, maxConnections: 3, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
+  });
+  return { send: (input) => sendEmail(config, input, transport), close: () => transport.close() };
+}
+
+export async function sendEmail(config: MailConfig, input: SendEmailInput, open?: { sendMail: (m: any) => Promise<unknown> }): Promise<void> {
   const to = addressList(input.to, 'to');
   if (!to.length) throw new Error('Email not sent: no recipient.');
   const cc = addressList(input.cc, 'cc');
   const bcc = addressList(input.bcc, 'bcc');
   const replyTo = addressList(input.replyTo, 'reply-to')[0];
 
-  const transport = nodemailer.createTransport({
+  const transport = open || nodemailer.createTransport({
     host: config.host,
     port: 465,
     secure: true,

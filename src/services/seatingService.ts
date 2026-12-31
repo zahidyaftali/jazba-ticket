@@ -1,6 +1,7 @@
 // Seat selection: buyers use /api/seats, the team /api/admin-seating
 // (api/_lib/seating.ts decides who gets which seat).
 import { auth } from '../firebase';
+import { buyerToken, existingBuyerToken } from '../buyer';
 import type { SeatMap } from '../../api/_lib/seatMap';
 import type { PublicSeats, SeatAssignment, SeatOrder } from '../../api/_lib/seating';
 
@@ -21,6 +22,10 @@ async function send(url: string, init: RequestInit | undefined): Promise<any> {
 async function post(url: string, body: Record<string, unknown>): Promise<any> {
   const idToken = await auth.currentUser?.getIdToken();
   if (!idToken) throw new Error('Please sign in again.');
+  return postAs(idToken, url, body);
+}
+
+function postAs(idToken: string, url: string, body: Record<string, unknown>): Promise<any> {
   return send(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, idToken }) });
 }
 
@@ -46,7 +51,7 @@ export interface SeatHoldResult {
 const HOLD_KEY = 'jazba-seat-hold';
 
 export async function holdSeats(eventId: string, tier: string, quantity: number, seats: string[]): Promise<SeatHoldResult> {
-  const held: SeatHoldResult = await post('/api/seats', { action: 'hold', eventId, tier, quantity, seats });
+  const held: SeatHoldResult = await postAs(await buyerToken(), '/api/seats', { action: 'hold', eventId, tier, quantity, seats });
   try {
     if (held.expiresAt) sessionStorage.setItem(HOLD_KEY, eventId);
   } catch { /* private browsing: the hold runs out by itself */ }
@@ -58,8 +63,8 @@ export async function releaseOwnHold(eventId: string): Promise<void> {
   try {
     if (sessionStorage.getItem(HOLD_KEY) !== eventId) return;
     sessionStorage.removeItem(HOLD_KEY);
-    await auth.authStateReady();
-    if (auth.currentUser) await post('/api/seats', { action: 'release', eventId });
+    const idToken = await existingBuyerToken();
+    if (idToken) await postAs(idToken, '/api/seats', { action: 'release', eventId });
   } catch { /* they run out by themselves */ }
 }
 

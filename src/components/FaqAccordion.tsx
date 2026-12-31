@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Plus, Minus, Mail, Phone } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { FAQItem } from '../types';
 import { Reveal, SectionHead, SoftBand } from './Decor';
 
@@ -61,19 +60,15 @@ export default function FaqAccordion({
                     {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                   </span>
                 </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.35, ease: 'easeInOut' }}
-                      className="overflow-hidden"
-                    >
+                {/* Opens by growing its one row: no animation library on the home page. */}
+                <div
+                  inert={!isOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+                >
+                    <div className="overflow-hidden min-h-0">
                       <p className="px-5 sm:px-7 pb-4 -mt-1 text-[15px] text-[#444] leading-relaxed max-w-2xl">{faq.answer}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                    </div>
+                </div>
               </div>
             );
           })}

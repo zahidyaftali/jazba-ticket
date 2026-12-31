@@ -70,6 +70,7 @@ const BLANK_EVENT_FORM = {
   mapUrl: "",
   transportText: "",
   parkingText: "",
+  accessText: "",
   galleryText: "",
   faqs: [] as EventFaq[],
   /** Organiser account that runs this event in their portal ("" = Jazba admins). */
@@ -232,6 +233,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
       mapUrl: evt.venueInfo?.mapUrl || "",
       transportText: (evt.venueInfo?.transport || []).join("\n"),
       parkingText: (evt.venueInfo?.parking || []).join("\n"),
+      accessText: (evt.venueInfo?.access || []).join("\n"),
       galleryText: (evt.gallery || []).join("\n"),
       faqs: evt.faqs || [],
       managedBy: organizerLogins.some((o) => o.userId === evt.organizerId) ? evt.organizerId : "",
@@ -347,6 +349,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
       highlightsText: _h,
       transportText: _t,
       parkingText: _p,
+      accessText: _a,
       galleryText: _g,
       mapUrl: _m,
       managedBy: _mb,
@@ -374,6 +377,7 @@ function EventEditor({ eventId }: { eventId?: string }) {
         mapUrl: eventForm.mapUrl.trim(),
         transport: parseLines(eventForm.transportText),
         parking: parseLines(eventForm.parkingText),
+        access: parseLines(eventForm.accessText),
       },
       organizerName: eventForm.organizerName.trim(),
       organizerBio: eventForm.organizerBio.trim(),
@@ -683,12 +687,13 @@ function EventEditor({ eventId }: { eventId?: string }) {
                     <button type="button" onClick={() => addListRow("faqs")} className={smallAdd}><Plus className="w-4 h-4" /> Add a question</button>
                   </OptionalSection>
 
-                  <OptionalSection icon={MapPin} title="Map and directions" note="A live map and how to get there" count={eventForm.mapUrl.trim() || eventForm.transportText.trim() || eventForm.parkingText.trim() ? "Added" : ""} {...section("map")}>
+                  <OptionalSection icon={MapPin} title="Map, directions and access" note="A live map, how to get there and step-free access" count={eventForm.mapUrl.trim() || eventForm.transportText.trim() || eventForm.parkingText.trim() || eventForm.accessText.trim() ? "Added" : ""} {...section("map")}>
                     <F label="Venue address or Google Maps link"><input className={editInput} value={eventForm.mapUrl} onChange={(e) => set("mapUrl", e.target.value)} placeholder="e.g. Alhamra Arts Council, Mall Road, Lahore" /></F>
                     <div className="grid sm:grid-cols-2 gap-4">
                       <F label="By bus or train" hint="One on each line."><textarea className={`${editInput} h-24`} value={eventForm.transportText} onChange={(e) => set("transportText", e.target.value)} placeholder="Bus: routes 24 and 88 stop at the gates" /></F>
                       <F label="By car" hint="One on each line."><textarea className={`${editInput} h-24`} value={eventForm.parkingText} onChange={(e) => set("parkingText", e.target.value)} placeholder="Parking: on site, opens at 6 PM" /></F>
                     </div>
+                    <F label="Access" hint="One on each line. Only what the venue has confirmed."><textarea className={`${editInput} h-24`} value={eventForm.accessText} onChange={(e) => set("accessText", e.target.value)} placeholder={"Step-free entrance on the main road\nWheelchair spaces: email us to book one"} /></F>
                   </OptionalSection>
 
                   <OptionalSection icon={LayoutTemplate} title="Picture of the venue layout" note="A picture only. To let buyers choose seats, use the Seating step" count={eventForm.layoutImage ? "Added" : ""} {...section("layout")}>
