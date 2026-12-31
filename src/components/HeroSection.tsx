@@ -6,6 +6,7 @@ import { eventCities, eventEndDay, eventSortTime, eventStartDay } from '../event
 import { categories } from '../data';
 import { useLocalCurrency } from '../currency';
 import { hasFormattedDescription } from '../../api/_lib/codeEvents';
+import { descriptionText } from '../../api/_lib/descriptionText';
 import { isHeadingLine } from '../descriptionBlocks';
 import BlindsSlider, { BlindsSlide } from './BlindsSlider';
 import { TicketShape } from './Decor';
@@ -30,7 +31,7 @@ const CATEGORY_NAMES = new Map(categories.map((c) => [c.id, c.name]));
 
 /** One or two sentences from the event's description, for the slide. */
 function shortDescription(event: EventItem, max = 170): string {
-  const lines = (event.description || '').split(/\n+/).map((s) => s.trim());
+  const lines = descriptionText(event.description || '', { skipHeadings: true }).split(/\n+/).map((s) => s.trim());
   // A formatted description opens with a heading: use the text under it.
   const first = lines.find((s) => s && !(hasFormattedDescription(event.id) && isHeadingLine(s))) || '';
   const text = first.replace(/\s+/g, ' ');

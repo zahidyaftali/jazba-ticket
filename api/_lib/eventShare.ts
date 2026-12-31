@@ -1,6 +1,7 @@
 // The .js extension is required: Vercel runs these as native ESM.
 import { FALLBACK_IMAGE, fetchWordPressEventBySlug } from './wordpressEvents.js';
 import { SEED_EVENT_PREVIEWS } from './seedEvents.js';
+import { descriptionText } from './descriptionText.js';
 import { CODE_EVENTS, eventIdForSlug, hasFormattedDescription } from './codeEvents.js';
 import { eventJsonLd, jsonLdText } from './eventSchema.js';
 import { fromFirestoreFields } from './firestoreAdmin.js';
@@ -96,7 +97,7 @@ async function fetchFirestorePreview(slug: string): Promise<Omit<SharePreview, '
     const id = String(doc.name).split('/').pop() || '';
     const str = (key: string) => String(doc.fields?.[key]?.stringValue ?? '').trim();
     if (id !== eventIdForSlug(slug) && !firestoreSlugs(id, str('title'), str('slug')).includes(slug)) continue;
-    const about = hasFormattedDescription(id) ? str('description').replace(/\*\*/g, '') : str('description');
+    const about = hasFormattedDescription(id) ? descriptionText(str('description')).replace(/\*\*/g, '') : descriptionText(str('description'));
     // Same fallbacks as normalizeEvent() in src/services/backendService.ts.
     const location = str('location') || [str('venue'), str('city')].filter(Boolean).join(', ');
     return {

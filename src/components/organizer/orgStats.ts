@@ -3,7 +3,7 @@ import type { EventItem } from "../../types";
 import type { OrganizerOrder } from "../../services/organizerService";
 import { fromUsd } from "../admin/ui";
 import { savedPackages } from "../admin/pages/EventPackages";
-import type { SalePoint } from "../admin/pages/SalesTrend";
+import type { SalesPoint } from "../admin/pages/SalesFigures";
 import { useOrg } from "./OrganizerContext";
 
 /** What an order brought in through Jazba (USD): nothing for free tickets,
@@ -11,13 +11,16 @@ import { useOrg } from "./OrganizerContext";
 const jazbaUsd = (o: OrganizerOrder) => (o.complimentary || o.collectedBy === "organizer" ? 0 : Math.max(0, o.amountUsd - (o.refundedUsd || 0)));
 
 /** Paid and free orders as points for the sales chart. */
-export function useSalePoints(orders: OrganizerOrder[]): SalePoint[] {
+export function useSalePoints(orders: OrganizerOrder[]): SalesPoint[] {
   const { currency } = useOrg();
   return useMemo(
-    () => orders.filter((o) => o.status === "paid").map((o) => ({ t: new Date(o.createdAt).getTime(), tickets: o.quantity, sales: fromUsd(jazbaUsd(o), currency) })),
+    () => orders.filter((o) => o.status === "paid").map((o) => ({ t: new Date(o.createdAt).getTime(), tickets: o.quantity, sales: fromUsd(jazbaUsd(o), currency), free: !!o.complimentary || o.collectedBy === "organizer" || !o.amountUsd, source: o.source })).filter((p) => !isNaN(p.t)),
     [orders, currency],
   );
 }
+
+/** What those numbers count, said under them. */
+export const SALES_NOTE = "Paid and free orders, less refunds. Money your own team took at the door isn’t in the sales figures.";
 
 export interface OrgPackageStats {
   id: string;

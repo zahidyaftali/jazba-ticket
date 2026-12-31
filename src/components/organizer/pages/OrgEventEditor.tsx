@@ -18,6 +18,10 @@ import { layoutIssues, useLayout } from "../../admin/seating/useLayout";
 import { useOrg } from "../OrganizerContext";
 import { canDelete, canEdit, phaseOf } from "../orgUi";
 import { useEventActions } from "../useEventActions";
+import { hasFormattedDescription } from "../../../../api/_lib/codeEvents";
+import { descriptionText } from "../../../../api/_lib/descriptionText";
+import { DescriptionView } from "../../../descriptionHtml";
+import DescriptionField from "../../admin/DescriptionField";
 
 // An organiser's event editor: the same steps and cards as the Jazba team's
 // (admin/pages/EventsPage.tsx), with an organiser's limits. They can't publish
@@ -220,7 +224,7 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
   // ---- What the event still needs before it can be reviewed ----
   const missing: { text: string; step: Step; card?: string; blocking: boolean }[] = [
     { ok: !!form.title.trim(), text: "Add the event name.", step: "page" as Step, card: "name", blocking: true },
-    { ok: form.description.trim().length >= 20, text: "Add a description, at least a couple of sentences.", step: "page" as Step, card: "about", blocking: true },
+    { ok: descriptionText(form.description).trim().length >= 20, text: "Add a description, at least a couple of sentences.", step: "page" as Step, card: "about", blocking: true },
     { ok: !!form.bannerImage.trim(), text: "Add a cover picture.", step: "page" as Step, blocking: true },
     { ok: !!form.isoDate, text: "Add the date.", step: "page" as Step, card: "when", blocking: true },
     { ok: !!form.startTime, text: "Add the start time.", step: "page" as Step, card: "when", blocking: true },
@@ -543,11 +547,11 @@ export default function OrgEventEditor({ eventId }: { eventId?: string }) {
                 summary={
                   <>
                     <span className="block font-display font-bold text-lg">About this event</span>
-                    <span className={`block text-[15px] mt-1.5 leading-relaxed whitespace-pre-line line-clamp-4 ${form.description ? "text-[#333]" : "text-[#666]"}`}>{form.description || "Tell people what to expect."}</span>
+                    <span className={`block text-[15px] mt-1.5 leading-relaxed line-clamp-4 ${form.description ? "text-[#333]" : "text-[#666]"}`}>{form.description ? <DescriptionView inline value={form.description} formatted={hasFormattedDescription(eventId || "")} /> : "Tell people what to expect."}</span>
                   </>
                 }
               >
-                <F label="Description"><textarea className={`${editInput} h-56 leading-relaxed`} value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="What’s the event, who’s performing, and why should people come?" /></F>
+                <F label="Description" group><DescriptionField value={form.description} onChange={(html) => set("description", html)} formatted={hasFormattedDescription(eventId || "")} placeholder="What’s the event, who’s performing, and why should people come?" /></F>
               </EditCard>
 
               {!eventId && cover}

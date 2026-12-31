@@ -6,6 +6,8 @@ import {
 import { Link } from 'react-router-dom';
 import { Block, ContentSectionView } from './EventContent';
 import { descriptionBlocks } from '../descriptionBlocks';
+import { DescriptionView } from '../descriptionHtml';
+import { isHtmlDescription } from '../../api/_lib/descriptionText';
 import { eventVideo, hasFormattedDescription } from '../../api/_lib/codeEvents';
 import EventVideoSection from './EventVideo';
 import {
@@ -535,14 +537,15 @@ export default function EventDetailPage({
             {(description || highlights.length > 0) && (
             <section>
               <h2 className="font-display font-bold text-2xl leading-[0.95]">About this event</h2>
-              {description && hasFormattedDescription(event.id) && (
+              {isHtmlDescription(description) && <DescriptionView value={description} className="mt-6" />}
+              {description && !isHtmlDescription(description) && hasFormattedDescription(event.id) && (
                 <div className="space-y-5 mt-6">
                   {descriptionBlocks(description).map((block, idx) => (
                     <Block key={idx} block={block} lineup={null} />
                   ))}
                 </div>
               )}
-              {description && !hasFormattedDescription(event.id) && (
+              {description && !isHtmlDescription(description) && !hasFormattedDescription(event.id) && (
                 <div className="text-base text-[#222] leading-relaxed mt-6 space-y-4">
                   {description.split('\n').filter(Boolean).map((para, idx) => (
                     <p key={idx}>{para}</p>

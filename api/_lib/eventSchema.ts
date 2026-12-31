@@ -2,6 +2,7 @@
 // (schema.org/Event as JSON-LD). Used by the page in the browser and by the
 // version of the page the server gives to crawlers.
 import { clockTime, eventFirstDay, eventLastDay, eventPlace, placeTimeZone, zoneOffset } from './eventDay.js';
+import { descriptionText } from './descriptionText.js';
 
 const SITE = 'https://jazbatickets.com';
 const RATES: Record<string, number> = { USD: 1, GBP: 0.78, PKR: 280 };
@@ -42,7 +43,7 @@ export function eventJsonLd(ev: Record<string, any>, url: string): Record<string
       address: { '@type': 'PostalAddress', ...(parts.length > 1 ? { streetAddress: parts.slice(0, -1).join(', ') } : {}), addressLocality: parts[parts.length - 1], addressCountry: country },
     },
     ...(image ? { image: [image] } : {}),
-    description: String(ev.description || ev.title).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 500),
+    description: descriptionText(String(ev.description || ev.title)).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 500),
     ...(prices.length
       ? { offers: { '@type': 'AggregateOffer', url, priceCurrency: currency, lowPrice: Math.min(...prices), highPrice: Math.max(...prices), availability: 'https://schema.org/InStock' } }
       : {}),

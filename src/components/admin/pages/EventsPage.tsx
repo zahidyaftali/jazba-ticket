@@ -35,6 +35,9 @@ import ManageEventPage from "./ManageEventPage";
 import SeatingStep from "../seating/SeatingStep";
 import { layoutIssues, useLayout } from "../seating/useLayout";
 import { fetchSeating, saveSeating } from "../../../services/seatingService";
+import { hasFormattedDescription } from "../../../../api/_lib/codeEvents";
+import { DescriptionView } from "../../../descriptionHtml";
+import DescriptionField from "../DescriptionField";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -593,11 +596,11 @@ function EventEditor({ eventId }: { eventId?: string }) {
                 summary={
                   <>
                     <span className="block font-display font-bold text-lg">About this event</span>
-                    <span className={`block text-[15px] mt-1.5 leading-relaxed whitespace-pre-line line-clamp-4 ${eventForm.description ? "text-[#333]" : "text-[#666]"}`}>{eventForm.description || "Tell people what to expect."}</span>
+                    <span className={`block text-[15px] mt-1.5 leading-relaxed line-clamp-4 ${eventForm.description ? "text-[#333]" : "text-[#666]"}`}>{eventForm.description ? <DescriptionView inline value={eventForm.description} formatted={hasFormattedDescription(eventId || "")} /> : "Tell people what to expect."}</span>
                   </>
                 }
               >
-                <F label="Description"><textarea className={`${editInput} h-56 leading-relaxed`} value={eventForm.description} onChange={(e) => set("description", e.target.value)} placeholder="What happens, who it’s for, and why people should come." /></F>
+                <F label="Description" group><DescriptionField value={eventForm.description} onChange={(html) => set("description", html)} formatted={hasFormattedDescription(eventId || "")} placeholder="What happens, who it’s for, and why people should come." /></F>
               </EditCard>
 
               {!eventId && cover}

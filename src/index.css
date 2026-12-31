@@ -548,12 +548,12 @@ button:active { transform: scale(0.985); }
 }
 
 /* ---------------------------------------------------------------
-   9. ADMIN PORTAL — a black frame with the page as a soft grey sheet:
+   9. ADMIN AND ORGANISER PORTALS — a black frame with the page as a soft grey sheet:
    rounded white cards with a light shadow in place of outlines. Set on
-   <body> by AdminLayout, so only the admin portal looks like this.
+   <body> by AdminLayout and OrganizerLayout, so only they look like this.
    --------------------------------------------------------------- */
 .jz-soft { --adm-line: #dcdcdc; --adm-card: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08); --adm-pop: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16); }
-.jz-soft #admin-portal-root { background: #111; }
+.jz-soft :is(#admin-portal-root, #organizer-portal-root) { background: #111; }
 .jz-adm-bar { background: #111; }
 .jz-adm-page { background: #f1f1f1; border-radius: 16px 0 0 0; }
 /* Keeps the sheet's round corner in place while the page scrolls under it */
@@ -619,6 +619,27 @@ button:active { transform: scale(0.985); }
 .jz-soft :is(.h-1\.5, .h-1\.5 > div) { border-radius: 9999px; }
 .jz-soft .h-1\.5 > div { border: 0; }
 .jz-soft :is(.divide-y > *, thead, .border-b) { border-color: #f0f0f0; }
+
+.jz-soft main div.bg-\[\#ffed00\].px-4.mb-5, .jz-soft main p.bg-\[\#f7ecec\] { border-radius: 10px; }
+.jz-soft .jz-rich-field { border-radius: 10px; overflow: hidden; }
+
+/* An event's formatted description: on its page, and in the editor */
+.jz-rich { color: #222; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
+.jz-rich > * + * { margin-top: 1em; }
+.jz-rich :is(h3, h4) { color: #000; font-weight: 700; font-size: 18px; line-height: 1.35; }
+.jz-rich h4 { font-size: 16px; }
+.jz-rich :is(h3, h4) + * { margin-top: 0.4em; }
+.jz-rich :is(strong, b) { color: #000; font-weight: 700; }
+.jz-rich :is(em, i) { font-style: italic; }
+.jz-rich :is(ul, ol) { padding-left: 1.4em; list-style: disc; }
+.jz-rich ol { list-style: decimal; }
+.jz-rich li + li { margin-top: 0.35em; }
+.jz-rich a { text-decoration: underline; text-underline-offset: 3px; }
+.jz-rich blockquote { padding-left: 1em; border-left: 3px solid #ffed00; }
+.jz-rich hr { border: 0; height: 1px; background: #e4e4e4; }
+.jz-rich img { max-width: 100%; height: auto; border-radius: 12px; }
+.jz-rich table { width: 100%; font-size: 15px; }
+.jz-rich :is(td, th) { padding: 8px 12px 8px 0; text-align: left; vertical-align: top; }
 
 /* The chart draws itself in from the left */
 .jz-draw { animation: jzDraw 0.9s cubic-bezier(0.65, 0, 0.35, 1) both; }

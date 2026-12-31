@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { createVerify, createPublicKey } from 'node:crypto';
+import { descriptionText } from '../api/_lib/descriptionText';
 import { faultKey } from '../api/_lib/alerts';
 import { sendDailyEmails } from '../api/_lib/dailyEmails';
 import { clockTime, daysUntil, parseDay } from '../api/_lib/eventDay';
@@ -136,4 +137,16 @@ test('signed tokens', () => {
     assert.ok(createVerify('RSA-SHA256').update(`${h}.${b}`).verify(pub, Buffer.from(s, 'base64url')));
   }
   assert.equal(googleWalletUrl(sa, '', {} as any), '');
+});
+
+test('a formatted description reads as plain text in previews', () => {
+  const plain = 'Doors 6pm.\nPrices < £20 & rising <3';
+  assert.equal(descriptionText(plain), plain);
+  const html = '<h3>About</h3><p>A <strong>big</strong> night &amp; <em>more</em>.</p><ul><li>One</li><li>Two</li></ul><script>alert(1)</script>';
+  assert.equal(descriptionText(html), 'About\nA big night & more.\nOne\nTwo');
+  assert.equal(descriptionText(html, { skipHeadings: true }).split('\n')[0], 'A big night & more.');
+  assert.equal(descriptionText('<p>&lt;b&gt; &#8364;5</p>'), '<b> €5');
+  const started = Date.now();
+  descriptionText('<script'.repeat(100000) + '<p>');
+  assert.ok(Date.now() - started < 1000);
 });

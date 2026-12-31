@@ -3,10 +3,10 @@ import { ArrowRight, BellRing, CalendarPlus, Check, CheckCircle2, ChevronRight, 
 import type { EventItem } from "../../../types";
 import { DateBlock, EmptyState, Panel, SoldBar, StatTile, btnOutline, btnPrimary, plural } from "../../admin/ui";
 import { ticketLimit } from "../../admin/pages/EventPackages";
-import SalesTrend from "../../admin/pages/SalesTrend";
+import SalesFigures from "../../admin/pages/SalesFigures";
 import { useOrg } from "../OrganizerContext";
 import { eventInfoOf, phaseOf, useMoney } from "../orgUi";
-import { useSalePoints } from "../orgStats";
+import { SALES_NOTE, useSalePoints } from "../orgStats";
 import { RecentOrders } from "./OrgManageEventPage";
 
 const DAY = 86_400_000;
@@ -42,13 +42,13 @@ export default function OrgDashboardPage() {
   const link = "text-[13px] font-bold underline underline-offset-4 cursor-pointer shrink-0";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display font-bold text-[32px] sm:text-[44px] leading-[1.05]">{firstName ? `Hello, ${firstName}` : "Hello"}</h1>
-          <p className="text-[15px] text-[#555] mt-2">{org.companyName}</p>
+          <h1 className="font-display font-bold text-2xl leading-tight">{firstName ? `Hello, ${firstName}` : "Hello"}</h1>
+          <p className="text-[15px] text-[#555] mt-1">{org.companyName}</p>
         </div>
-        <button type="button" className={`${btnPrimary} h-12 px-5 !text-sm self-start md:self-auto`} onClick={() => navigate("/organizer/events/new")}>
+        <button type="button" className={`${btnPrimary} h-10`} onClick={() => navigate("/organizer/events/new")}>
           <PlusCircle className="w-4 h-4" /> Create event
         </button>
       </div>
@@ -67,7 +67,10 @@ export default function OrgDashboardPage() {
         />
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      {reportError && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{reportError}</p>}
+      {report && <SalesFigures points={points} currency={currency} note={SALES_NOTE} />}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <Panel title="To do" bodyClassName="">
           {todo.length === 0 ? (
             <p className="flex items-center gap-3 px-5 py-8 text-[15px]"><CheckCircle2 className="w-5 h-5 text-[#3f7a26] shrink-0" /> You’re all caught up.</p>
@@ -123,14 +126,11 @@ export default function OrgDashboardPage() {
         </Panel>
       </div>
 
-      {reportError && <p className="text-sm font-bold text-[#7a2f2f] bg-[#f7ecec] px-4 py-3">{reportError}</p>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatTile dark label="Ticket sales" value={t ? show(t.revenueUsd) : reportLoading ? "…" : "—"} sub="Paid orders, before the Jazba fee" onClick={() => navigate("/organizer/payouts")} />
         <StatTile label="Tickets sold" value={t ? t.ticketsSold.toLocaleString() : reportLoading ? "…" : "—"} sub={t ? `${t.checkedIn.toLocaleString()} checked in` : undefined} onClick={() => navigate("/organizer/reports")} />
         <StatTile label="Followers" value={t ? t.followers.toLocaleString() : reportLoading ? "…" : "—"} sub="People following your page" />
       </div>
-
-      <SalesTrend points={points} currency={currency} note="Paid and free orders, less refunds." />
 
       <Panel title="Recent orders" bodyClassName="" action={orders.length > 0 ? <button type="button" onClick={() => navigate("/organizer/orders")} className={link}>All orders</button> : undefined}>
         <RecentOrders orders={orders.slice(0, 6)} loading={reportLoading && !report} showEvent onOpen={() => navigate("/organizer/orders")} />

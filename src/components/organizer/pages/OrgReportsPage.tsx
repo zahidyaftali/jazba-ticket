@@ -3,10 +3,10 @@ import { Download } from "lucide-react";
 import type { EventItem } from "../../../types";
 import { Badge, DataTable, DateBlock, EmptyRow, PageHeader, SoldBar, StatTile, downloadCsv, fromUsd, plural, tdCls, thCls } from "../../admin/ui";
 import { ticketLimit } from "../../admin/pages/EventPackages";
-import SalesTrend from "../../admin/pages/SalesTrend";
+import SalesFigures from "../../admin/pages/SalesFigures";
 import { useOrg } from "../OrganizerContext";
 import { eventInfoOf, phaseOf, useMoney } from "../orgUi";
-import { useSalePoints } from "../orgStats";
+import { SALES_NOTE, useSalePoints } from "../orgStats";
 
 const NO_ORDERS: never[] = [];
 
@@ -35,7 +35,7 @@ export default function OrgReportsPage() {
         <StatTile label="Tickets sold" value={t ? t.ticketsSold.toLocaleString() : "…"} sub={t ? plural(t.orders, "order") : undefined} />
         <StatTile label="Checked in" value={t ? t.checkedIn.toLocaleString() : "…"} sub="tickets" />
       </div>
-      <SalesTrend points={points} currency={currency} note="Paid and free orders, less refunds." />
+      {report && <SalesFigures points={points} currency={currency} start="90" note={SALES_NOTE} />}
       <div className="bg-white border border-[#e4e4e4]">
         <DataTable
           head={
