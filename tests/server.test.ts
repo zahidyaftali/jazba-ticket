@@ -11,7 +11,7 @@ import { limitRequests, overLimit } from '../api/_lib/guard';
 import { guestCustomToken } from '../api/_lib/guest';
 import { linesFromMetadata, linesToMetadata, readLines } from '../api/_lib/orderLines';
 import { toPublicEvents } from '../api/_lib/publicEvents';
-import { cleanConfig } from '../api/_lib/siteConfig';
+import { cleanConfig, withDefaults } from '../api/_lib/siteConfig';
 import { googleWalletUrl } from '../api/_lib/wallet';
 import { PROMO_CODES as SERVER_CODES, SALES as SERVER_SALES, computeTotalUsd, promoRate } from '../api/_lib/stripePayment';
 import { CODE_EVENTS } from '../api/_lib/codeEvents';
@@ -117,6 +117,9 @@ test('settings only accept real ids', () => {
   assert.equal(cleanConfig({ ga4: 'g-ab12cd34' }).ga4, 'G-AB12CD34');
   assert.equal(cleanConfig({ metaPixel: '1"><script>' }).metaPixel, '');
   assert.throws(() => cleanConfig({ ga4: 'UA-1' }, true), /Google Analytics/);
+  assert.match(withDefaults(null).ga4, /^G-/);
+  assert.equal(withDefaults({ ga4: '' }).ga4, '');
+  assert.equal(withDefaults({ ga4: 'G-OTHER123' }).ga4, 'G-OTHER123');
 });
 
 test('limits', () => {
