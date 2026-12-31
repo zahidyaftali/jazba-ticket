@@ -132,6 +132,15 @@ export default function CheckoutPage({
   const [appliedPromo, setAppliedPromo] = useState(() => (findPromo(initialPromo, event.id) ? initialPromo : ''));
   const [promoError, setPromoError] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
+  // After a refresh a code from the event page is no longer known here: check
+  // it again, so the discount isn't lost.
+  useEffect(() => {
+    if (!initialPromo || appliedPromo) return;
+    let on = true;
+    void checkPromoCode(initialPromo, event.id).then((r) => { if (on && r.ok) setAppliedPromo((now) => now || initialPromo); });
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Tickets left per type (site events). The payment server checks again.
   const avail = useAvailability(event);

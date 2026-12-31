@@ -138,9 +138,8 @@ export default function EventDetailPage({
   const discount = orderDiscount(appliedPromo, event.id, selectedTier);
   const promoApplied = priced.usesCode;
 
-  const handleApplyPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = promoCode.trim().toUpperCase();
+  const applyPromo = async (code: string) => {
+    const clean = code.trim().toUpperCase();
     if (!clean) return;
     if (findPromo(clean, event.id)) {
       setAppliedPromo(clean);
@@ -165,6 +164,10 @@ export default function EventDetailPage({
       setPromoError((check as { reason: string }).reason || 'That code isn\'t valid.');
       setAppliedPromo('');
     }
+  };
+  const handleApplyPromo = (e: React.FormEvent) => {
+    e.preventDefault();
+    void applyPromo(promoCode);
   };
 
   const handleShare = async () => {
@@ -871,11 +874,11 @@ export default function EventDetailPage({
               <SaleBanner eventId={event.id} />
               <NewYearBox
                 eventId={event.id}
-                applied={promoApplied && appliedPromo === 'NEWYEAR27'}
+                applied={promoApplied ? appliedPromo : ''}
+                busy={promoChecking}
                 onApply={(code) => {
                   setPromoCode(code);
-                  setAppliedPromo(code);
-                  setPromoError('');
+                  void applyPromo(code);
                 }}
               />
 

@@ -60,14 +60,6 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrO
     tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
     pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
   }],
-  // NEWYEAR27, the New Year offer: 30% off every package of Shaam-e-Jazba:
-  // Mehak Ali Live in all 3 cities, from now until the end of Fri 1 Jan 2027,
-  // Pakistan time.
-  ['NEWYEAR27', {
-    rate: 0.3,
-    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
-    endsAt: '2027-01-02T00:00:00+05:00',
-  }],
 ]);
 
 /** Events where only codes made for them work: a site-wide code (one with

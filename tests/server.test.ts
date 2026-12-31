@@ -12,6 +12,7 @@ import { guestCustomToken } from '../api/_lib/guest';
 import { linesFromMetadata, linesToMetadata, readLines } from '../api/_lib/orderLines';
 import { toPublicEvents } from '../api/_lib/publicEvents';
 import { cleanConfig, withDefaults } from '../api/_lib/siteConfig';
+import { readSiteOffer } from '../api/_lib/siteOffer';
 import { googleWalletUrl } from '../api/_lib/wallet';
 import { PROMO_CODES as SERVER_CODES, SALES as SERVER_SALES, computeTotalUsd, promoRate } from '../api/_lib/stripePayment';
 import { CODE_EVENTS } from '../api/_lib/codeEvents';
@@ -106,13 +107,23 @@ test('site prices match what the server charges', () => {
 });
 
 test('withdrawn codes give nothing', () => {
-  for (const code of ['EVENT18', 'HAMILTON18', 'JAZBA20', 'EARLYBIRD20']) {
+  for (const code of ['EVENT18', 'HAMILTON18', 'JAZBA20', 'EARLYBIRD20', 'NEWYEAR27']) {
     assert.ok(!SERVER_CODES.has(code));
     for (const e of CODE_EVENTS) for (const o of e.ticketOptions!) {
       assert.equal(promoRate(code, e.id, o.id, o.price), 0);
       assert.equal(siteRate(code, e.id, o.id, o.price), 0);
     }
   }
+});
+
+test('the advertised offer follows the code in the portal', async () => {
+  assert.equal(await readSiteOffer(sa), null);
+  const code = { code: 'NEWYEAR27', eventId: 'a', eventIds: ['a'], organizerId: 'admin', off: { type: 'percent', value: 30 }, endsAt: new Date(Date.now() + 60000).toISOString(), active: true };
+  put('promoCodes/a__NEWYEAR27', code);
+  put('promoCodes/b__NEWYEAR27', { ...code, eventId: 'b', eventIds: ['b'], active: false });
+  put('promoCodes/c__NEWYEAR27', { ...code, eventId: 'c', eventIds: ['c'], endsAt: new Date(Date.now() - 1000).toISOString() });
+  put('promoCodes/NEWYEAR27', { ...code, eventId: '', organizerId: 'someone' });
+  assert.deepEqual(await readSiteOffer(sa), { code: 'NEWYEAR27', events: [{ eventId: 'a', off: code.off, endsAt: code.endsAt }] });
 });
 
 test('ticket types in one order survive Stripe', () => {

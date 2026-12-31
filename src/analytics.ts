@@ -2,9 +2,12 @@
 // until the team has entered an id (admin → Marketing) AND the visitor has
 // said yes to cookies. Order numbers and private ticket links never leave the
 // site: page addresses are sent without them.
-import type { EventItem } from './types';
+import type { EventItem, PromoOff } from './types';
 
-export interface PublicSiteConfig { ga4: string; metaPixel: string; walletIssuer: string }
+/** The offer in the yellow bar (api/_lib/siteOffer.ts). */
+export interface SiteOffer { code: string; events: { eventId: string; off: PromoOff | null; endsAt: string }[] }
+/** `offer` is null when there is none, undefined when it couldn't be read. */
+export interface PublicSiteConfig { ga4: string; metaPixel: string; walletIssuer: string; offer?: SiteOffer | null }
 
 const KEY = 'jazba-cookies';
 export type CookieChoice = 'yes' | 'no' | '';

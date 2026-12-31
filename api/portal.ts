@@ -31,7 +31,6 @@ import reviews from './_routes/reviews.js';
 import siteConfig from './_routes/site-config.js';
 import sitemap from './_routes/sitemap.js';
 import ticket from './_routes/ticket.js';
-import addNewYearCode from './_routes/add-newyear-code.js';
 
 const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'admin-artist-drafts': adminArtistDrafts,
@@ -61,7 +60,6 @@ const ROUTES: Record<string, (req: any, res: any) => Promise<void>> = {
   'site-config': siteConfig,
   sitemap,
   ticket,
-  'add-newyear-code': addNewYearCode,
 };
 
 /** The route name from ?route=, or else from the request path (/api/<name>). */
