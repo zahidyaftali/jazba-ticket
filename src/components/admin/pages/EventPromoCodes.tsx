@@ -418,7 +418,7 @@ export function EventPromoCodesPanel({
 
 function OffInput({ label, value, onChange }: { label: string; value: OffDraft; onChange: (v: OffDraft) => void }) {
   return (
-    <div className="flex border border-[#e4e4e4] focus-within:border-black bg-white w-52 max-w-full">
+    <div className="jz-join flex bg-white w-52 max-w-full">
       <input
         type="number"
         min={0}

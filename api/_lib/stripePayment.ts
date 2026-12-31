@@ -44,8 +44,6 @@ const FIREBASE = {
 // and, when set, the only events and ticket packages (tier ids) the code works
 // on. Must stay identical to PROMO_CODES in src/types.ts.
 export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrOffByTier?: Record<string, number>; eventIds?: string[]; tiers?: string[]; startsAt?: string; endsAt?: string }>([
-  ['EVENT18', { rate: 0.18 }],
-  ['HAMILTON18', { rate: 0.18 }],
   // Aa – Tenu Moaj Karawan Live: Islamabad (wp-607) and Lahore (wp-700),
   // Standard (PKR 3,000) and Standard Group (PKR 11,000) only.
   ['DAKHLAY26', { rate: 0.4, eventIds: ['wp-607', 'wp-700'], tiers: ['standard', 'standard-group'] }],
@@ -62,21 +60,6 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrO
     tiers: ['standard-girls', 'duo-couple', 'vip-girl-balcony', 'vip-duo-balcony'],
     pkrOffByTier: { 'standard-girls': 500, 'duo-couple': 500, 'vip-girl-balcony': 1000, 'vip-duo-balcony': 1000 },
   }],
-  // JAZBA20, the student discount: 20% off every package of Shaam-e-Jazba:
-  // Mehak Ali Live in Karachi, Islamabad and Lahore, and no other event.
-  ['JAZBA20', {
-    rate: 0.2,
-    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
-  }],
-  // EARLYBIRD20, the early-bird offer: 20% off every package of Shaam-e-Jazba:
-  // Mehak Ali Live in all 3 cities, from Fri 18 Dec 2026 00:00 until the end
-  // of Mon 28 Dec 2026, Pakistan time.
-  ['EARLYBIRD20', {
-    rate: 0.2,
-    eventIds: ['shaam-e-jazba-mehak-ali-karachi-2027', 'shaam-e-jazba-mehak-ali-islamabad-2027', 'shaam-e-jazba-mehak-ali-lahore-2027'],
-    startsAt: '2026-12-18T00:00:00+05:00',
-    endsAt: '2026-12-29T00:00:00+05:00',
-  }],
   // NEWYEAR27, the New Year offer: 30% off every package of Shaam-e-Jazba:
   // Mehak Ali Live in all 3 cities, from now until the end of Fri 1 Jan 2027,
   // Pakistan time.
@@ -87,8 +70,8 @@ export const PROMO_CODES = new Map<string, { rate: number; pkrOff?: number; pkrO
   }],
 ]);
 
-/** Events where only codes made for them work: the site-wide codes above
- *  (EVENT18, HAMILTON18) give nothing here. Must stay identical to
+/** Events where only codes made for them work: a site-wide code (one with
+ *  no eventIds; there are none now) gives nothing here. Must stay identical to
  *  OWN_CODES_ONLY in src/types.ts. */
 export const OWN_CODES_ONLY = ['tyot-ten-years-of-toshi-karachi-2026'];
 

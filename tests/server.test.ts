@@ -105,6 +105,16 @@ test('site prices match what the server charges', () => {
   assert.equal(computeTotalUsd(8.39, 3, 0.3), computeOrderTotals(8.39, 3, 0.3).total);
 });
 
+test('withdrawn codes give nothing', () => {
+  for (const code of ['EVENT18', 'HAMILTON18', 'JAZBA20', 'EARLYBIRD20']) {
+    assert.ok(!SERVER_CODES.has(code));
+    for (const e of CODE_EVENTS) for (const o of e.ticketOptions!) {
+      assert.equal(promoRate(code, e.id, o.id, o.price), 0);
+      assert.equal(siteRate(code, e.id, o.id, o.price), 0);
+    }
+  }
+});
+
 test('ticket types in one order survive Stripe', () => {
   const lines = [{ tier: 'gold', tierName: 'Gold “VIP”', quantity: 2, amountUsd: 12.3457, amountMinor: 963, promo: true }];
   assert.deepEqual(linesFromMetadata(linesToMetadata(lines)), lines);

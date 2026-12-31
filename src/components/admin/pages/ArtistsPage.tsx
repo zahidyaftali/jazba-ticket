@@ -492,7 +492,7 @@ Type DELETE to confirm.`);
             <button type="button" onClick={exportCsv} className="text-xs font-bold flex items-center gap-1.5 hover:underline cursor-pointer">
               <Download className="w-3.5 h-3.5" /> Export
             </button>
-            <div className="flex border border-[#e4e4e4]">
+            <div className="flex border border-[#e4e4e4]" role="group" aria-label="How to show artists">
               <button
                 type="button"
                 onClick={() => chooseView("table")}

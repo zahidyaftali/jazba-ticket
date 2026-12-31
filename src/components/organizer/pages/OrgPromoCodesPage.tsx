@@ -353,9 +353,9 @@ export default function OrgPromoCodesPage({ eventId }: { eventId?: string }) {
                 />
               </Field>
               <Field label="Discount *">
-                <div className="flex">
+                <div className="jz-join flex bg-white">
                   <select
-                    className="border border-[#e4e4e4] border-r-0 bg-white px-2 text-sm font-bold cursor-pointer outline-none"
+                    className="shrink-0 bg-white px-2 text-sm font-bold cursor-pointer outline-none"
                     value={editing.draft.kind === "percent" ? "percent" : editing.draft.currency}
                     onChange={(e) =>
                       e.target.value === "percent"
