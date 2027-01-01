@@ -52,7 +52,7 @@
       "destination": "/api/event-share?slug=barakha-birmingham"
     },
     {
-      "source": "/api/:route(admin-artist-drafts|admin-media|admin-orders|admin-payments|admin-promos|admin-seating|admin-security-rules|admin-users|availability|client-error|door|door-staff|free-order|guest-session|my-settings|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|reviews|seats|site-config|sync-code-events|ticket|track)",
+      "source": "/api/:route(admin-announce|unsubscribe|admin-artist-drafts|admin-media|admin-orders|admin-payments|admin-promos|admin-seating|admin-security-rules|admin-users|availability|client-error|door|door-staff|free-order|guest-session|my-settings|my-ticket|organizer-notify|organizer-portal|organizer-tools|promo-check|reviews|seats|site-config|sync-code-events|ticket|track)",
       "destination": "/api/portal?route=:route"
     },
     { "source": "/sitemap.xml", "destination": "/api/portal?route=sitemap" },

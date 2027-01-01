@@ -3,6 +3,7 @@ import { Tag } from "lucide-react";
 import { useAdmin } from "../AdminContext";
 import { DateBlock, EmptyState, PageHeader, btnOutline, btnPrimary } from "../ui";
 import { ShareButtons } from "./EventLinkBar";
+import BuyerEmail from "./BuyerEmail";
 import SiteTracking from "./SiteTracking";
 import { eventPhase } from "./eventStats";
 
@@ -47,6 +48,7 @@ export default function MarketingPage() {
         </ul>
       )}
       {/* Full admins only, like Finance */}
+      {canOpen("payments") && <BuyerEmail />}
       {canOpen("payments") && <SiteTracking />}
     </div>
   );

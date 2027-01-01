@@ -15,6 +15,8 @@ export interface SendEmailInput {
   html: string;
   /** Lets the admin hit "Reply" and land straight in the sender's inbox. */
   replyTo?: string;
+  /** Extra mail headers, e.g. List-Unsubscribe. */
+  headers?: Record<string, string>;
   /** Files to attach — content is the file's bytes as a base64 string.
    *  Give a `cid` to show an image inline: <img src="cid:that-id">. */
   attachments?: { filename: string; content: string; contentType?: string; cid?: string }[];
@@ -91,6 +93,7 @@ export async function sendEmail(config: MailConfig, input: SendEmailInput, open?
     replyTo,
     subject: input.subject,
     html: input.html,
+    headers: input.headers,
     attachments: input.attachments?.map((a) => ({
       filename: a.filename,
       content: a.content,
