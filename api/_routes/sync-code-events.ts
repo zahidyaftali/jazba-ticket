@@ -3,14 +3,15 @@
 // code (CODE_EVENTS in api/_lib/codeEvents.ts) that has none yet, the copy an
 // admin's first "Save changes" would make, then takes the events those replace
 // (RETIRED_EVENTS) off sale, puts the events in RELISTED_EVENTS back on the
-// site, once each, and saves the URLs in EVENT_SLUGS. Checkout, the door
+// site, once each, saves the URLs in EVENT_SLUGS, and replaces the texts of
+// the events in REWRITTEN_EVENTS, once each. Checkout, the door
 // scanner and the admin read that copy. A copy that exists is never changed
 // otherwise, so admins' edits stay and calling this again does nothing.
 // Artists in CODE_ARTISTS are added to the roster the same way, once each.
 import { HttpError } from '../_lib/adminAuth.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
 import { createDocuments, getDocument, patchDocument } from '../_lib/firestoreAdmin.js';
-import { CODE_EVENTS, EVENT_SLUGS, RELISTED_EVENTS, RETIRED_EVENTS } from '../_lib/codeEvents.js';
+import { CODE_EVENTS, EVENT_SLUGS, RELISTED_EVENTS, RETIRED_EVENTS, REWRITTEN_EVENTS } from '../_lib/codeEvents.js';
 import { CODE_ARTISTS } from '../_lib/codeArtists.js';
 import type { EventItem } from '../../src/types';
 
@@ -114,6 +115,24 @@ export default async function handler(req: any, res: any) {
       renamed.push(e.slug);
     }
 
+    // New texts, once: the copy is marked with the entry's key.
+    const rewritten: string[] = [];
+    for (const { event, key } of REWRITTEN_EVENTS) {
+      const doc = await getDocument(sa, `events/${event.id}`);
+      if (!doc || doc.rewrittenBy === key) continue;
+      const codeFaqs = event.faqs || [];
+      const ownFaqs = (Array.isArray(doc.faqs) ? doc.faqs : []).filter((f: any) => !codeFaqs.some((c) => c.question === f?.question));
+      await patchDocument(sa, `events/${event.id}`, {
+        description: event.description || '',
+        lineup: event.lineup || [],
+        faqs: [...codeFaqs, ...ownFaqs],
+        rewrittenBy: key,
+        updatedAt: now,
+      }, { mustExist: true });
+      rewritten.push(event.id);
+    }
+    if (rewritten.length) console.log(`Event texts replaced: ${rewritten.join(', ')}.`);
+
     // The marker is saved with the artist, all or nothing: an artist an admin
     // deletes later isn't added again.
     const artists: string[] = [];
@@ -129,7 +148,7 @@ export default async function handler(req: any, res: any) {
     if (created.length || retired.length || relisted.length || renamed.length) {
       console.log(`Code events saved: ${created.join(', ') || 'none'}; taken off sale: ${retired.join(', ') || 'none'}; back on the site: ${relisted.map((r) => `${r.id} (was ${r.was || 'no status'})`).join(', ') || 'none'}; new URLs: ${renamed.join(', ') || 'none'}.`);
     }
-    res.status(200).json({ ok: true, created, existing, retired, relisted, renamed, artists });
+    res.status(200).json({ ok: true, created, existing, retired, relisted, renamed, rewritten, artists });
   } catch (err: any) {
     if (!(err instanceof HttpError)) console.error('sync-code-events failed:', err?.message || err);
     res.status(err instanceof HttpError ? err.status : 502).json({ error: err instanceof HttpError ? err.message : 'Could not save the events.' });

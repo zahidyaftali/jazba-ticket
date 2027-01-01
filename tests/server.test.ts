@@ -15,7 +15,9 @@ import { cleanConfig, withDefaults } from '../api/_lib/siteConfig';
 import { readSiteOffer } from '../api/_lib/siteOffer';
 import { googleWalletUrl } from '../api/_lib/wallet';
 import { PROMO_CODES as SERVER_CODES, SALES as SERVER_SALES, computeTotalUsd, promoRate } from '../api/_lib/stripePayment';
-import { CODE_EVENTS } from '../api/_lib/codeEvents';
+import { CODE_EVENTS, MEHAK_ALI_EVENTS } from '../api/_lib/codeEvents';
+import syncCodeEvents from '../api/_routes/sync-code-events';
+import { eventSchedule } from '../src/eventDates';
 import { SALES, computeOrderTotals, promoRate as siteRate } from '../src/types';
 import { docs, list, put, sa, startFakes } from './fakes';
 
@@ -82,7 +84,8 @@ test('a reminder that failed goes out on the next run', async () => {
 
 test('event details for Google', () => {
   const ld: any = eventJsonLd(CODE_EVENTS[0], 'https://jazbatickets.com/events/x');
-  assert.equal(ld.startDate, '2027-01-16'); // no made-up time
+  assert.equal(ld.startDate, '2027-01-16T19:30:00+05:00');
+  assert.equal((eventJsonLd({ ...CODE_EVENTS[0], time: 'Time to be announced' }, '') as any).startDate, '2027-01-16'); // no made-up time
   assert.equal(ld.offers.priceCurrency, 'PKR');
   assert.equal(ld.offers.lowPrice, 2350);
   assert.equal(ld.location.address.addressCountry, 'PK');
@@ -173,4 +176,40 @@ test('a formatted description reads as plain text in previews', () => {
   const started = Date.now();
   descriptionText('<script'.repeat(100000) + '<p>');
   assert.ok(Date.now() - started < 1000);
+});
+
+test('Mehak Ali events start at 7:30 PM everywhere the time is read', () => {
+  for (const e of MEHAK_ALI_EVENTS) {
+    assert.match(String((eventJsonLd(e as any, '') as any).startDate), /T19:30:00\+05:00$/);
+    const s = eventSchedule(e)!;
+    assert.deepEqual([s.allDay, s.start.h, s.start.min, s.end.h, s.end.min], [false, 19, 30, 22, 30]);
+  }
+});
+
+test('the sync replaces an event\'s texts once and leaves the rest', async () => {
+  const before = process.env.FIREBASE_SERVICE_ACCOUNT;
+  process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify(sa);
+  const sync = async () => {
+    const out: any = {};
+    const res: any = { setHeader() {}, status: (n: number) => ((out.status = n), res), json: (b: any) => void Object.assign(out, b) };
+    await syncCodeEvents({ method: 'POST' }, res);
+    return out;
+  };
+  try {
+    const { id } = MEHAK_ALI_EVENTS[0];
+    put(`events/${id}`, { title: 'Kept', status: 'published', capacity: 250, description: 'Old', faqs: [{ question: 'Ours?', answer: 'Yes' }] });
+    const first = await sync();
+    assert.equal(first.status, 200, JSON.stringify(first));
+    assert.ok(first.rewritten.includes(id));
+    const doc = list('events').find((e) => e.id === id);
+    assert.deepEqual([doc.title, doc.capacity, doc.status], ['Kept', 250, 'published']);
+    assert.match(doc.description, /About Mehak Ali/);
+    assert.ok(doc.faqs.some((f: any) => f.question === 'Ours?'));
+    put(`events/${id}`, { ...doc, description: 'Edited later' });
+    assert.deepEqual((await sync()).rewritten, []);
+    assert.equal(list('events').find((e) => e.id === id).description, 'Edited later');
+  } finally {
+    if (before === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT;
+    else process.env.FIREBASE_SERVICE_ACCOUNT = before;
+  }
 });

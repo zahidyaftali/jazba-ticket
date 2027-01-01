@@ -26,6 +26,44 @@ const MEHAK_ALI_BANNER =
 
 const MULTI_DATE_OFFER = 'To attend 2 or all 3 venues, just pay 50% extra: book your first date here, then DM us to book another date at 50% off.';
 
+// The start comes first and is the only clock time: calendars, search engines
+// and tickets read the first one as the start and a second as the end.
+const MEHAK_ALI_TIME = '7:30 PM · Doors open 45 min before';
+const MEHAK_ALI_DOORS = 'Doors open at 6:45 PM, 45 minutes before the show. The show starts at 7:30 PM.';
+
+const MEHAK_ALI_BIO =
+  'Pakistani Sufi, folk and playback singer, known for Kameez Teri Kaali on Nescafé Basement and Lahore Terey Tay from Jawani Phir Nahi Ani 2.';
+
+/** Songs she is known for, and where each is from. Not a set list. */
+const MEHAK_ALI_SONGS = [
+  ['Lahore Terey Tay', 'from the film Jawani Phir Nahi Ani 2 (2018)'],
+  ['Kameez Teri Kaali', 'Nescafé Basement, Season 4'],
+  ['Kaala Dooriya', 'from the film Dekh Magar Pyaar Say (2015)'],
+  ['Baandi', 'her first original song'],
+  ['Saleh Ala Nabi Yena', 'kalaam (2022)'],
+  ['Tu Zindagi Hai', 'single (2019)'],
+  ['Akhiyan Nu Rehn De', 'from her EP Tribute (2020)'],
+  ['Naina', 'from her album Jag Mag Taaray'],
+];
+
+/** The description as the event editor saves one: HTML with the tags
+ *  src/descriptionHtml.tsx shows. Link previews and the home page slider use
+ *  its opening lines, so it starts with a paragraph, not a heading. */
+function mehakAliDescription(show: (typeof MEHAK_ALI_DATES)[number], others: string[]): string {
+  return [
+    `<p><strong>Jazba Entertainment</strong> presents <strong><em>Shaam-e-Jazba</em></strong>, an evening of live music with <strong>Mehak Ali</strong> in <strong>${show.city}</strong>. Join us at ${show.short} on Saturday ${show.day} January 2027 for a night of Sufi, folk and film songs from one of Pakistan’s most distinctive voices.</p>`,
+    '<h3>About Mehak Ali</h3>',
+    '<p>Born in Nankana Sahib, Mehak Ali entered her first singing competition at the age of eight and won Music Talent Hunt in 2012. Her breakthrough came on <strong>Nescafé Basement</strong>, where her rock take on the Attaullah Khan Esakhelvi classic <em>Kameez Teri Kaali</em> became one of the most popular songs of Season 4.</p>',
+    '<p>She went on to sing for the big screen, from <em>Dekh Magar Pyaar Say</em> to the wedding favourite <em>Lahore Terey Tay</em> in <em>Jawani Phir Nahi Ani 2</em>. <em>Baab E Rehmat</em> brought her a Mirchi Music Award nomination, and in 2022 she lit up New York’s Times Square as Spotify’s EQUAL Pakistan ambassador.</p>',
+    '<h3>Songs you know her for</h3>',
+    `<ul>${MEHAK_ALI_SONGS.map(([song, from]) => `<li><strong>${song}</strong> – ${from}</li>`).join('')}</ul>`,
+    '<h3>Date, time and venue</h3>',
+    `<ul><li><strong>Date:</strong> Saturday ${show.day} January 2027</li><li><strong>Doors open:</strong> 6:45 PM (45 minutes before the show)</li><li><strong>Show starts:</strong> 7:30 PM</li><li><strong>Venue:</strong> ${show.venue}, ${show.city}</li></ul>`,
+    '<h3>More than one city</h3>',
+    `<p>Shaam-e-Jazba also plays ${others.join(' and ')}. If you miss your date, you can attend another venue and date. ${MULTI_DATE_OFFER}</p>`,
+  ].join('\n');
+}
+
 function mehakAliEvent(show: (typeof MEHAK_ALI_DATES)[number]): EventItem {
   const others = MEHAK_ALI_DATES.filter((d) => d !== show).map((d) => `${d.city} on ${d.day} January`);
   const allDates = MEHAK_ALI_DATES.map((d) => `${d.city} (Sat ${d.day} Jan)`).join(', ');
@@ -41,12 +79,10 @@ function mehakAliEvent(show: (typeof MEHAK_ALI_DATES)[number]): EventItem {
     year: '2027',
     fullDate: `${show.day} January 2027`,
     location,
-    time: 'Time to be announced',
+    time: MEHAK_ALI_TIME,
     price: 2350 / 280,
     type: 'top',
-    description:
-      `Jazba Entertainment presents Shaam-e-Jazba, an evening of live music with Mehak Ali at ${location}, on Saturday ${show.day} January 2027. ` +
-      `Shaam-e-Jazba also plays ${others.join(' and ')}. If you miss your date, you can attend another venue and date. ${MULTI_DATE_OFFER}`,
+    description: mehakAliDescription(show, others),
     highlights: [
       `Mehak Ali live at ${show.short}, ${show.city}`,
       'Silver PKR 2,350 · Gold (VIP) PKR 5,050 · Groups of 4 from PKR 8,200',
@@ -54,10 +90,11 @@ function mehakAliEvent(show: (typeof MEHAK_ALI_DATES)[number]): EventItem {
       'Attend 2 or all 3 venues for just 50% extra per date',
       'Tickets sold on Jazba Tickets',
     ],
-    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '', bio: 'Shaam-e-Jazba, live on tour.' }],
+    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '', bio: MEHAK_ALI_BIO }],
     venueInfo: { mapUrl: location, transport: [], parking: [] },
     gallery: ['/images/events/shaam-e-jazba-poster.jpg'],
     faqs: [
+      { question: 'What time do doors open?', answer: MEHAK_ALI_DOORS },
       { question: 'How much are tickets?', answer: 'Silver (STD) PKR 2,350, Group of 4 (STD) PKR 8,200, Gold (VIP) PKR 5,050 and Group of 4 (VIP) PKR 18,010. A Group of 4 ticket lets in 4 people.' },
       { question: 'What if I miss my date?', answer: `You can attend another Shaam-e-Jazba venue and date instead: ${allDates} 2027.` },
       { question: 'Can I attend more than one date?', answer: `Yes. ${MULTI_DATE_OFFER}` },
@@ -77,6 +114,11 @@ export const MEHAK_ALI_EVENTS: EventItem[] = MEHAK_ALI_DATES.map(mehakAliEvent);
  *  api/_routes/sync-code-events.ts), so checkout, the door scanner and the
  *  admin all find them. */
 export const CODE_EVENTS: EventItem[] = [...MEHAK_ALI_EVENTS];
+
+/** Events whose description, performers and FAQs in code replace the saved
+ *  ones, once per `key`, by the same sync: later edits in the admin stand.
+ *  FAQs the team added are kept. */
+export const REWRITTEN_EVENTS: { event: EventItem; key: string }[] = MEHAK_ALI_EVENTS.map((event) => ({ event, key: 'mehak-ali-intro-2027-01-01' }));
 
 /** Events replaced in code: their database copy is taken off sale (status
  *  draft) by the same sync. `heirs` are the code events that replace it: a

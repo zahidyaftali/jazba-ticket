@@ -71,7 +71,7 @@ function splitDate(date: string) {
 /** "18:00 to 21:00" → "18:00" and "to 21:00"; null when no time is set yet. */
 function splitTime(time: string) {
   const m = time.trim().match(/^(\d{1,2}(?:[:.]\d{2})?)\s*([ap]\.?m\.?)?(.*)$/i);
-  return m && { big: m[1], half: (m[2] || '').toUpperCase(), small: m[3].trim().replace(/^[-–—]\s*/, 'to ') || 'Start' };
+  return m && { big: m[1], half: (m[2] || '').toUpperCase(), small: m[3].trim().replace(/^[-–—]\s*/, 'to ').replace(/^·\s*/, '') || 'Start' };
 }
 
 function Field({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
