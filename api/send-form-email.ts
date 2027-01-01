@@ -5,6 +5,7 @@ import { mailConfigFromEnv } from './_lib/sendEmail.js';
 import { HttpError } from './_lib/adminAuth.js';
 import { serviceAccountFromEnv } from './_lib/firebaseAuthUsers.js';
 import { limitShared } from './_lib/guard.js';
+import { addressesIn, saveSubscribers } from './_lib/announcement.js';
 
 // Vercel serverless function: POST /api/send-form-email
 // Body: { formName, name?, email, phone?, subject?, message? }
@@ -29,8 +30,13 @@ export default async function handler(req: any, res: any) {
       res.status(200).json({ ok: true });
       return;
     }
-    await limitShared(serviceAccountFromEnv(process.env), req, 'form', 15);
+    const sa = serviceAccountFromEnv(process.env);
+    await limitShared(sa, req, 'form', 15);
     await sendFormEmail(mail, req.body ?? {});
+    // Also kept on the newsletter list. The team has the email either way.
+    if (sa && req.body?.formName === 'newsletter') {
+      await saveSubscribers(sa, addressesIn(String(req.body.email)).slice(0, 1), 'footer').catch((err) => console.error('Newsletter sign-up not saved:', err?.message || err));
+    }
     res.status(200).json({ ok: true });
   } catch (err: any) {
     console.error('send-form-email failed:', err?.message || err);

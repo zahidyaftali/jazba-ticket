@@ -1,7 +1,7 @@
 // The email to past buyers: who gets it, once each, and unsubscribing.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
-import { DAILY_LIMIT, announcementEmail, audience, readCampaign, sendAnnouncement, unsubscribeUrl } from '../api/_lib/announcement';
+import { DAILY_LIMIT, addressesIn, announcementEmail, audience, readCampaign, saveSubscribers, sendAnnouncement, unsubscribeUrl } from '../api/_lib/announcement';
 import { MEHAK_ALI_EVENTS } from '../api/_lib/codeEvents';
 import adminAnnounce from '../api/_routes/admin-announce';
 import unsubscribe from '../api/_routes/unsubscribe';
@@ -65,7 +65,7 @@ test('unsubscribing: asks first, then stops; a made-up link does nothing', async
 test('shows that have passed are dropped, and only admins can send', async () => {
   const later = await readCampaign(sa, new Date('2027-01-17T08:00:00Z'));
   assert.deepEqual(later.shows.map((e) => e.date), ['23 Jan', '30 Jan']);
-  const mail = announcementEmail(sa, { email: 'a@example.com', name: '<b>x</b>' }, later);
+  const mail = announcementEmail(sa, { email: 'a@example.com', name: '<b>x</b>', source: 'buyer' }, later);
   assert.ok(!mail.html.includes('<b>x</b>') && !mail.html.includes('Karachi</p>') && /Unsubscribe/.test(mail.html));
   assert.equal((await sendAnnouncement(sa, async () => assert.fail('too late'), { now: new Date('2027-02-01T08:00:00Z') })).sent, 0);
   for (const idToken of ['', 'buyer']) {
@@ -73,4 +73,29 @@ test('shows that have passed are dropped, and only admins can send', async () =>
     await adminAnnounce({ method: 'POST', body: { idToken, action: 'send' } }, res);
     assert.ok([401, 403].includes(out.status), String(out.status));
   }
+});
+
+test('newsletter and followers join buyers, one email each, opt-outs respected', async () => {
+  assert.deepEqual(addressesIn('New newsletter subscriber — N@example.com\nFrom: <info@jazbatickets.com>, a@example.com; not-an@email. n@example.com.'), ['n@example.com', 'a@example.com']);
+  buy('a');
+  buy('has', { eventId: MEHAK_ALI_EVENTS[0].id });
+  await saveSubscribers(sa, ['n@example.com', 'a@example.com', 'has@example.com', 'gone@example.com'], 'admin');
+  put(`events/${MEHAK_ALI_EVENTS[0].id}`, { organizerId: 'org1' });
+  const follow = (uid: string, targetId = 'org1') => {
+    put(`follows/${uid}`, { followerId: uid, targetType: 'organizer', targetId });
+    put(`users/${uid}`, { email: `${uid}@example.com`, name: 'Fan' });
+  };
+  follow('f');
+  follow('n');
+  follow('quiet');
+  follow('elsewhere', 'org2');
+  put('userPrefs/quiet', { followedEvents: false });
+  const gone = new URL(unsubscribeUrl(sa, 'gone@example.com'));
+  await unsubscribe({ method: 'POST', url: gone.pathname + gone.search }, reply().res);
+  assert.deepEqual((await audience(sa, now)).groups, { buyer: 1, newsletter: 1, follower: 1 });
+  const sent: any[] = [];
+  await sendAnnouncement(sa, async (m) => void sent.push(m), { now });
+  assert.deepEqual(sent.map((m) => m.to), ['a@example.com', 'n@example.com', 'f@example.com']);
+  assert.match(sent[1].html, /signed up to the Jazba Tickets newsletter/);
+  assert.ok(!/bought/.test(sent[1].html + sent[2].html));
 });

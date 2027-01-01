@@ -1,5 +1,6 @@
 // One email about Shaam-e-Jazba: Mehak Ali Live to everyone who has bought a
-// ticket on the site, sent by a full admin from Admin → Marketing. Each
+// ticket on the site, signed up to the newsletter or follows the shows'
+// organiser, sent by a full admin from Admin → Marketing. Each
 // address gets it once: it is claimed in the database (mailLog) before it is
 // sent, like the daily emails. Left out: people who unsubscribed or turned
 // off event news in their settings, cancelled orders, free and complimentary
@@ -7,7 +8,7 @@
 import { MEHAK_ALI_EVENTS } from './codeEvents.js';
 import { daysUntil, eventFirstDay, eventPlace, placeTimeZone } from './eventDay.js';
 import type { ServiceAccount } from './firebaseAuthUsers.js';
-import { createDocuments, deleteDocument, getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
+import { commitWrites, createDocuments, deleteDocument, getDocument, queryDocuments, type DocData } from './firestoreAdmin.js';
 import { hashed } from './guard.js';
 import { ADMIN_INBOX, SITE, layout, para } from './organizerEmails.js';
 import { escapeHtml, isValidEmail, type SendEmailInput } from './sendEmail.js';
@@ -18,7 +19,26 @@ const CAMPAIGN = 'mehak-ali-2027-01';
 /** Ticket emails use the same mailbox: never fill its daily allowance. */
 export const DAILY_LIMIT = 200;
 
-export interface Recipient { email: string; name: string }
+/** Why someone is on the list. In more than one group: the first of these. */
+export type Source = 'buyer' | 'newsletter' | 'follower';
+export interface Recipient { email: string; name: string; source: Source }
+
+// ── Newsletter sign-ups ────────────────────────────────────────────────────
+// Saved when someone signs up in the footer; older ones, which only arrived
+// by email, are pasted in by an admin. An unsubscribe always wins over these.
+
+/** Every address in a pasted text, once each. */
+export function addressesIn(text: string): string[] {
+  const found = text.slice(0, 300_000).split(/[\s,;:<>"'()[\]|]+/).map((w) => w.replace(/^[.–—-]+|[.–—-]+$/g, '').toLowerCase());
+  return [...new Set(found.filter((w) => w.includes('@') && isValidEmail(w) && w !== ADMIN_INBOX))].slice(0, 5000);
+}
+
+export async function saveSubscribers(sa: ServiceAccount, emails: string[], from: 'footer' | 'admin'): Promise<void> {
+  const at = new Date().toISOString();
+  for (let i = 0; i < emails.length; i += 200) {
+    await commitWrites(sa, emails.slice(i, i + 200).map((email) => ({ set: { path: `newsletter/${hashed(email)}`, data: { email, from, at } } })));
+  }
+}
 
 // ── Unsubscribing ──────────────────────────────────────────────────────────
 // The link carries a hash of the address and a key only the server can make.
@@ -39,7 +59,8 @@ export async function optOut(sa: ServiceAccount, hash: string): Promise<void> {
 
 // ── Who gets it ────────────────────────────────────────────────────────────
 
-export function buyersOf(bookings: DocData[], turnedOff: Set<string>): Recipient[] {
+/** Buyers, and the addresses that must be left out whatever group they're in. */
+export function buyersOf(bookings: DocData[], turnedOff: Set<string>): { buyers: Recipient[]; skip: Set<string> } {
   const shows = new Set(MEHAK_ALI_EVENTS.map((e) => e.id));
   const skip = new Set<string>();
   const buyers = new Map<string, Recipient>();
@@ -48,29 +69,62 @@ export function buyersOf(bookings: DocData[], turnedOff: Set<string>): Recipient
     if (!isValidEmail(email) || b.bookingStatus === 'cancelled') continue;
     if (shows.has(String(b.eventId)) || turnedOff.has(String(b.userId || ''))) skip.add(email);
     if (b.paymentStatus !== 'paid' || b.paymentMethod === 'free' || b.paymentMethod === 'complimentary') continue;
-    if (!buyers.has(email)) buyers.set(email, { email, name: String(b.billingName || '') });
+    if (!buyers.has(email)) buyers.set(email, { email, name: String(b.billingName || ''), source: 'buyer' });
   }
-  return [...buyers.values()].filter((r) => !skip.has(r.email));
+  return { buyers: [...buyers.values()], skip };
 }
 
-export interface Audience { total: number; sent: number; left: Recipient[]; today: number }
+/** People who follow the organiser of these shows and kept its emails on. */
+async function followersOf(sa: ServiceAccount, turnedOff: Set<string>): Promise<Recipient[]> {
+  const events = await Promise.all(MEHAK_ALI_EVENTS.map((e) => getDocument(sa, `events/${e.id}`)));
+  const organizers = [...new Set(events.map((e) => String(e?.organizerId || '')).filter(Boolean))];
+  const follows = await queryDocuments(sa, 'follows', [
+    { field: 'targetType', op: 'EQUAL', value: 'organizer' },
+    { field: 'targetId', op: 'IN', value: organizers },
+  ]);
+  const uids = [...new Set(follows.map((f) => String(f.followerId || '')))].filter((u) => u && !turnedOff.has(u));
+  const out: Recipient[] = [];
+  for (let i = 0; i < uids.length; i += 50) {
+    const people = await Promise.all(uids.slice(i, i + 50).map((u) => getDocument(sa, `users/${u}`)));
+    for (const p of people) {
+      const email = String(p?.email || '').trim().toLowerCase();
+      if (isValidEmail(email)) out.push({ email, name: String(p?.name || ''), source: 'follower' });
+    }
+  }
+  return out;
+}
+
+export interface Audience { total: number; sent: number; left: Recipient[]; today: number; groups: Record<Source, number> }
 
 export async function audience(sa: ServiceAccount, now = new Date()): Promise<Audience> {
-  const [bookings, prefs, optOuts, log] = await Promise.all([
+  const [bookings, prefs, optOuts, log, subscribers] = await Promise.all([
     queryDocuments(sa, 'bookings', [{ field: 'paymentStatus', op: 'IN', value: ['paid'] }]),
     queryDocuments(sa, 'userPrefs', [{ field: 'followedEvents', op: 'EQUAL', value: false }]),
     queryDocuments(sa, 'mailOptOuts', []),
     queryDocuments(sa, 'mailLog', [{ field: 'campaign', op: 'EQUAL', value: CAMPAIGN }]),
+    queryDocuments(sa, 'newsletter', []),
   ]);
   const out = new Set(optOuts.map((d) => d.id));
   const done = new Set(log.map((d) => d.id));
-  const all = buyersOf(bookings, new Set(prefs.map((p) => p.id))).filter((r) => !out.has(hashed(r.email)));
+  const turnedOff = new Set(prefs.map((p) => p.id));
+  const { buyers, skip } = buyersOf(bookings, turnedOff);
+  const people = new Map<string, Recipient>();
+  for (const r of [
+    ...buyers,
+    ...subscribers.map((s): Recipient => ({ email: String(s.email || ''), name: '', source: 'newsletter' })),
+    ...(await followersOf(sa, turnedOff)),
+  ]) {
+    if (isValidEmail(r.email) && !people.has(r.email) && !skip.has(r.email) && !out.has(hashed(r.email))) people.set(r.email, r);
+  }
+  const all = [...people.values()];
+  const count = (s: Source) => all.filter((r) => r.source === s).length;
   const dayAgo = new Date(now.getTime() - 86400000).toISOString();
   return {
     total: all.length,
     sent: log.length,
     left: all.filter((r) => !done.has(logId(r.email))),
     today: log.filter((d) => String(d.at) > dayAgo).length,
+    groups: { buyer: count('buyer'), newsletter: count('newsletter'), follower: count('follower') },
   };
 }
 
@@ -89,6 +143,17 @@ export async function readCampaign(sa: ServiceAccount, now = new Date()) {
   return { shows, offer: same ? { code: offer!.code, percent: first!.off!.value, endsAt: first!.endsAt } : null };
 }
 type Campaign = Awaited<ReturnType<typeof readCampaign>>;
+
+const OPENING: Record<Source, string> = {
+  buyer: 'You have bought tickets with us before, so we wanted you to know about our next shows.',
+  newsletter: 'You asked to hear about new shows first, so here are our next ones.',
+  follower: 'You follow Jazba Entertainment, so we wanted you to know about our next shows.',
+};
+const REASON: Record<Source, string> = {
+  buyer: 'you bought a ticket on Jazba Tickets',
+  newsletter: 'you signed up to the Jazba Tickets newsletter',
+  follower: 'you follow Jazba Entertainment on Jazba Tickets',
+};
 
 export function announcementEmail(sa: ServiceAccount, to: Recipient, { shows, offer }: Campaign): SendEmailInput {
   const stop = unsubscribeUrl(sa, to.email);
@@ -114,14 +179,14 @@ export function announcementEmail(sa: ServiceAccount, to: Recipient, { shows, of
       'Shaam-e-Jazba: Mehak Ali Live',
       `<img src="${SITE}/images/events/shaam-e-jazba-poster.jpg" width="526" alt="Shaam-e-Jazba: Mehak Ali Live" style="display:block;width:100%;height:auto;margin:0 0 18px"/>` +
         para(`Hi ${to.name.trim().split(/\s+/)[0] || 'there'},`) +
-        para('You have bought tickets with us before, so we wanted you to know about our next shows. Mehak Ali, the voice of Lahore Terey Tay, Kameez Teri Kaali and Baandi, is performing live for an evening of Sufi, folk and film songs.') +
+        para(OPENING[to.source] + ' Mehak Ali, the voice of Lahore Terey Tay, Kameez Teri Kaali and Baandi, is performing live for an evening of Sufi, folk and film songs.') +
         (offer
           ? `<div style="background:#000;color:#fff;padding:14px 16px;margin:0 0 14px;font-size:14px;line-height:1.55"><strong style="color:#ffed00;font-size:16px">${offer.percent}% off every package</strong><br/>Use code <strong>${escapeHtml(offer.code)}</strong> at checkout${ends ? `. Ends ${escapeHtml(ends)}` : ''}.</div>`
           : '') +
         showRows +
         para('Tickets start from PKR 2,350. Groups of 4 start from PKR 8,200.'),
       undefined,
-      `You get this because you bought a ticket on Jazba Tickets. <a href="${escapeHtml(stop)}" style="color:#666">Unsubscribe from event news</a>`,
+      `You get this because ${REASON[to.source]}. <a href="${escapeHtml(stop)}" style="color:#666">Unsubscribe from event news</a>`,
     ),
   };
 }
