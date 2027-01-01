@@ -37,7 +37,7 @@ export default function SiteTracking() {
     }
   };
   return (
-    <form onSubmit={save} className="bg-white border border-[#e4e4e4] p-5 sm:p-6 mt-6">
+    <form onSubmit={save} className="bg-white border border-[#e4e4e4] p-5 sm:p-6">
       <h2 className="font-display font-bold text-lg">Visitor statistics and Google Wallet</h2>
       <p className="text-[15px] text-[#555] mt-1.5 max-w-3xl">Leave a box empty to keep it off. Visitors are asked about cookies first, and are only counted if they accept.</p>
       <div className="grid md:grid-cols-3 gap-4 mt-5">

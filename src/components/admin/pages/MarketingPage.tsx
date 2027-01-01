@@ -1,5 +1,5 @@
 import React from "react";
-import { Tag } from "lucide-react";
+import { BarChart3, Mail, Share2, Tag } from "lucide-react";
 import { useAdmin } from "../AdminContext";
 import { DateBlock, EmptyState, PageHeader, btnOutline, btnPrimary } from "../ui";
 import { ShareButtons } from "./EventLinkBar";
@@ -7,9 +7,19 @@ import BuyerEmail from "./BuyerEmail";
 import SiteTracking from "./SiteTracking";
 import { eventPhase } from "./eventStats";
 
-/** Every event on sale, ready to share, with its codes and tracking links. */
+const TABS = [
+  { id: "share", label: "Share events", icon: Share2 },
+  { id: "email", label: "Email", icon: Mail },
+  { id: "tracking", label: "Tracking", icon: BarChart3 },
+] as const;
+
+/** Every event on sale, ready to share, with its codes and tracking links;
+ *  the email to everyone, and the tracking ids. */
 export default function MarketingPage() {
-  const { allEvents, eventInfo, navigate, data, canOpen } = useAdmin();
+  const { allEvents, eventInfo, navigate, data, canOpen, route } = useAdmin();
+  // Email and tracking are for full admins only, like Finance.
+  const full = canOpen("payments");
+  const tab = (full && TABS.find((t) => t.id === route.query.get("tab"))?.id) || "share";
   const live = allEvents
     .map((e) => ({ e, info: eventInfo(e.id) }))
     .filter(({ e, info }) => eventPhase(e, info).id === "live")
@@ -18,7 +28,19 @@ export default function MarketingPage() {
   return (
     <div>
       <PageHeader title="Marketing" sub="Share your upcoming events, set up promo codes, and see which links bring sales." />
-      {live.length === 0 ? (
+      {full && (
+        <nav aria-label="Marketing" className="flex gap-1 border-b border-[#dcdcdc] mb-6 overflow-x-auto">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => navigate(`/admin/marketing${id === "share" ? "" : `?tab=${id}`}`)} className={`relative flex items-center gap-2 px-3.5 py-3 text-sm font-bold whitespace-nowrap cursor-pointer transition-colors ${tab === id ? "text-black" : "text-[#666] hover:text-black"}`}>
+              <Icon className="w-4 h-4" /> {label}
+              {tab === id && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black" />}
+            </button>
+          ))}
+        </nav>
+      )}
+      {tab === "email" && <BuyerEmail />}
+      {tab === "tracking" && <SiteTracking />}
+      {tab === "share" && (live.length === 0 ? (
         <div className="bg-white border border-[#e4e4e4] py-16 px-4">
           <EmptyState title="No events on sale" sub="Publish an event, then share it from here." action={<button type="button" className={btnPrimary} onClick={() => navigate("/admin/events/new")}>Create event</button>} />
         </div>
@@ -46,10 +68,7 @@ export default function MarketingPage() {
             </li>
           ))}
         </ul>
-      )}
-      {/* Full admins only, like Finance */}
-      {canOpen("payments") && <BuyerEmail />}
-      {canOpen("payments") && <SiteTracking />}
+      ))}
     </div>
   );
 }
