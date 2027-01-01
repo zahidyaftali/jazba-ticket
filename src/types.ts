@@ -13,6 +13,8 @@ export interface LineupEntry {
   role: string;
   avatar: string;
   bio: string;
+  /** Their page on the site (/artists/<id>), when they have one. */
+  artistId?: string;
 }
 
 export interface EventReview {

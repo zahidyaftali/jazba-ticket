@@ -186,7 +186,7 @@ test('Mehak Ali events start at 7:30 PM everywhere the time is read', () => {
   }
 });
 
-test('the sync replaces an event\'s texts once and leaves the rest', async () => {
+test('the sync replaces an event\'s performers once and leaves the rest', async () => {
   const before = process.env.FIREBASE_SERVICE_ACCOUNT;
   process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify(sa);
   const sync = async () => {
@@ -203,11 +203,13 @@ test('the sync replaces an event\'s texts once and leaves the rest', async () =>
     assert.ok(first.rewritten.includes(id));
     const doc = list('events').find((e) => e.id === id);
     assert.deepEqual([doc.title, doc.capacity, doc.status], ['Kept', 250, 'published']);
-    assert.match(doc.description, /About Mehak Ali/);
+    assert.equal(doc.description, 'Old');
+    assert.equal(doc.lineup[0].artistId, 'mehak-ali');
+    assert.ok(list('artists').some((a) => a.id === 'mehak-ali'));
     assert.ok(doc.faqs.some((f: any) => f.question === 'Ours?'));
-    put(`events/${id}`, { ...doc, description: 'Edited later' });
+    put(`events/${id}`, { ...doc, lineup: [] });
     assert.deepEqual((await sync()).rewritten, []);
-    assert.equal(list('events').find((e) => e.id === id).description, 'Edited later');
+    assert.deepEqual(list('events').find((e) => e.id === id).lineup, []);
   } finally {
     if (before === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT;
     else process.env.FIREBASE_SERVICE_ACCOUNT = before;

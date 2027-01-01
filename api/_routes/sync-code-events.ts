@@ -3,7 +3,7 @@
 // code (CODE_EVENTS in api/_lib/codeEvents.ts) that has none yet, the copy an
 // admin's first "Save changes" would make, then takes the events those replace
 // (RETIRED_EVENTS) off sale, puts the events in RELISTED_EVENTS back on the
-// site, once each, saves the URLs in EVENT_SLUGS, and replaces the texts of
+// site, once each, saves the URLs in EVENT_SLUGS, and replaces the performers of
 // the events in REWRITTEN_EVENTS, once each. Checkout, the door
 // scanner and the admin read that copy. A copy that exists is never changed
 // otherwise, so admins' edits stay and calling this again does nothing.
@@ -115,23 +115,15 @@ export default async function handler(req: any, res: any) {
       renamed.push(e.slug);
     }
 
-    // New texts, once: the copy is marked with the entry's key.
+    // New performers, once: the copy is marked with the entry's key.
     const rewritten: string[] = [];
     for (const { event, key } of REWRITTEN_EVENTS) {
       const doc = await getDocument(sa, `events/${event.id}`);
       if (!doc || doc.rewrittenBy === key) continue;
-      const codeFaqs = event.faqs || [];
-      const ownFaqs = (Array.isArray(doc.faqs) ? doc.faqs : []).filter((f: any) => !codeFaqs.some((c) => c.question === f?.question));
-      await patchDocument(sa, `events/${event.id}`, {
-        description: event.description || '',
-        lineup: event.lineup || [],
-        faqs: [...codeFaqs, ...ownFaqs],
-        rewrittenBy: key,
-        updatedAt: now,
-      }, { mustExist: true });
+      await patchDocument(sa, `events/${event.id}`, { lineup: event.lineup || [], rewrittenBy: key, updatedAt: now }, { mustExist: true });
       rewritten.push(event.id);
     }
-    if (rewritten.length) console.log(`Event texts replaced: ${rewritten.join(', ')}.`);
+    if (rewritten.length) console.log(`Event performers replaced: ${rewritten.join(', ')}.`);
 
     // The marker is saved with the artist, all or nothing: an artist an admin
     // deletes later isn't added again.

@@ -501,6 +501,20 @@ button:active { transform: scale(0.985); }
 #jazbaticket-root :is(button, a).bg-white[class*="rounded"]:not(.border) { border: 0; }
 #jazbaticket-root div.cursor-pointer.bg-white[class*="rounded"]:hover { transform: none; }
 
+/* Every other filled or outlined box, chip, icon tile, photo and loading
+   block. :where() keeps these weaker than the rules above, and anything with
+   a rounded-* class of its own is left alone. */
+:where(#jazbaticket-root) :where(div, p, form, aside, article, li, ul, label):where([class*=" p-"], [class^="p-"], [class*=" px-"]):where(.bg-black, .bg-white, .border, .border-2, [class*=" bg-["], [class^="bg-["], [class*=" bg-white/"]):where(:not([class*="rounded"], [class*="min-h-"], .jz-page, .jz-bar, .fixed, .sticky, .inset-0, .border-l-2, .gap-px > *, #print-ticket, #print-ticket *)) { border-radius: 12px; }
+:where(#jazbaticket-root) :where(span)[class*="px-"]:where(.bg-black, .bg-white, .border, [class*="bg-["]):where(:not([class*="rounded"], #print-ticket *)) { border-radius: 6px; }
+:where(#jazbaticket-root) :where(span, div):where(.w-7, .w-8, .w-9, .w-10, .w-12, .w-14, .w-16, .w-20):where(.h-7, .h-8, .h-9, .h-10, .h-12, .h-14, .h-16, .h-20):where([class*="bg-"]):where(:not([class*="rounded"], #print-ticket *)) { border-radius: 10px; overflow: hidden; }
+:where(#jazbaticket-root) :where(img.object-cover.border) { border-radius: 8px; }
+:where(#jazbaticket-root) :where(span.p-0\.5[class*="bg-["]) { border-radius: 4px; }
+:where(#jazbaticket-root) :where(.aspect-video, .aspect-\[4\/3\], .aspect-\[4\/5\], .aspect-\[9\/16\], .gap-px.border):where(:not([class*="rounded"], .inset-0)) { border-radius: 12px; overflow: hidden; }
+:where(#jazbaticket-root) :where(.bg-neutral-100, .bg-neutral-200, .animate-pulse[class*="bg-"]):where(:not([class*="rounded"], .h-80, .aspect-\[4\/3\], .aspect-\[4\/5\], .aspect-video)) { border-radius: 8px; }
+
+/* The glow behind a card stays inside the card's corners */
+.jz-glow.-inset-6 { border-radius: 12px; }
+
 /* Fields: a soft grey box; a dark outline only while typing */
 #jazbaticket-root :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) {
   background-color: #f4f4f4;

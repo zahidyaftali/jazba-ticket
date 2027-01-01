@@ -310,7 +310,25 @@ export default function EventDetailPage({
   const ticketsAfter = content.findIndex((section) => section.blocks.some((b) => b.type === 'tickets'));
   const lineupInContent = content.some((section) => section.blocks.some((b) => b.type === 'lineup'));
 
-  const lineupGrid = artistsList.length > 0 ? (
+  const solo = artistsList.length === 1 ? artistsList[0] : null;
+  const lineupGrid = solo ? (
+    // One performer: a wide card with a large photo
+    <div className="bg-[#f7f7f7] rounded-xl overflow-hidden flex flex-col sm:flex-row">
+      {solo.avatar && (
+        <img src={solo.avatar} alt={solo.name} referrerPolicy="no-referrer" loading="lazy" className="w-full sm:w-56 h-72 sm:h-auto sm:min-h-56 object-cover object-top shrink-0" />
+      )}
+      <div className="p-6 sm:p-7 flex flex-col justify-center min-w-0">
+        {solo.role && <span className={`${overline} text-[#666]`}>{solo.role}</span>}
+        <h3 className="font-display font-bold text-2xl leading-tight mt-1.5">{solo.name}</h3>
+        {solo.bio && <p className="text-[15px] text-[#444] leading-relaxed mt-3">{solo.bio}</p>}
+        {solo.artistId && (
+          <Link to={`/artists/${encodeURIComponent(solo.artistId)}`} className="inline-flex items-center gap-2 w-fit bg-black text-white text-sm font-bold px-5 py-3 mt-5 hover:bg-neutral-800 transition-colors">
+            View artist <ArrowRight className="w-4 h-4" />
+          </Link>
+        )}
+      </div>
+    </div>
+  ) : artistsList.length > 1 ? (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 jz-tiles">
       {artistsList.map((artist, idx) => (
         <div key={idx} className="bg-white p-6 text-center">

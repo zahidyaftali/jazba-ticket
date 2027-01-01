@@ -90,7 +90,7 @@ function mehakAliEvent(show: (typeof MEHAK_ALI_DATES)[number]): EventItem {
       'Attend 2 or all 3 venues for just 50% extra per date',
       'Tickets sold on Jazba Tickets',
     ],
-    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '', bio: MEHAK_ALI_BIO }],
+    lineup: [{ name: 'Mehak Ali', role: 'Live', avatar: '/images/artists/mehak-ali.jpg', bio: MEHAK_ALI_BIO, artistId: 'mehak-ali' }],
     venueInfo: { mapUrl: location, transport: [], parking: [] },
     gallery: ['/images/events/shaam-e-jazba-poster.jpg'],
     faqs: [
@@ -115,10 +115,9 @@ export const MEHAK_ALI_EVENTS: EventItem[] = MEHAK_ALI_DATES.map(mehakAliEvent);
  *  admin all find them. */
 export const CODE_EVENTS: EventItem[] = [...MEHAK_ALI_EVENTS];
 
-/** Events whose description, performers and FAQs in code replace the saved
- *  ones, once per `key`, by the same sync: later edits in the admin stand.
- *  FAQs the team added are kept. */
-export const REWRITTEN_EVENTS: { event: EventItem; key: string }[] = MEHAK_ALI_EVENTS.map((event) => ({ event, key: 'mehak-ali-intro-2027-01-01' }));
+/** Events whose performers in code replace the saved ones, once per `key`,
+ *  by the same sync: later edits in the admin stand. */
+export const REWRITTEN_EVENTS: { event: EventItem; key: string }[] = MEHAK_ALI_EVENTS.map((event) => ({ event, key: 'mehak-ali-photo-2027-01-01' }));
 
 /** Events replaced in code: their database copy is taken off sale (status
  *  draft) by the same sync. `heirs` are the code events that replace it: a
