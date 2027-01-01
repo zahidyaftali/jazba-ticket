@@ -1,6 +1,6 @@
 // One email about Shaam-e-Jazba: Mehak Ali Live to everyone who has bought a
-// ticket on the site, signed up to the newsletter or follows the shows'
-// organiser, sent by a full admin from Admin → Marketing. Each
+// ticket on the site, signed up to the newsletter, follows the shows'
+// organiser or has an account on the site, sent by a full admin from Admin → Marketing. Each
 // address gets it once: it is claimed in the database (mailLog) before it is
 // sent, like the daily emails. Left out: people who unsubscribed or turned
 // off event news in their settings, cancelled orders, free and complimentary
@@ -20,7 +20,7 @@ const CAMPAIGN = 'mehak-ali-2027-01';
 export const DAILY_LIMIT = 200;
 
 /** Why someone is on the list. In more than one group: the first of these. */
-export type Source = 'buyer' | 'newsletter' | 'follower';
+export type Source = 'buyer' | 'newsletter' | 'follower' | 'account';
 export interface Recipient { email: string; name: string; source: Source }
 
 // ── Newsletter sign-ups ────────────────────────────────────────────────────
@@ -75,44 +75,42 @@ export function buyersOf(bookings: DocData[], turnedOff: Set<string>): { buyers:
 }
 
 /** People who follow the organiser of these shows and kept its emails on. */
-async function followersOf(sa: ServiceAccount, turnedOff: Set<string>): Promise<Recipient[]> {
+async function followersOf(sa: ServiceAccount, accounts: (Recipient & { uid: string })[]): Promise<Recipient[]> {
   const events = await Promise.all(MEHAK_ALI_EVENTS.map((e) => getDocument(sa, `events/${e.id}`)));
   const organizers = [...new Set(events.map((e) => String(e?.organizerId || '')).filter(Boolean))];
   const follows = await queryDocuments(sa, 'follows', [
     { field: 'targetType', op: 'EQUAL', value: 'organizer' },
     { field: 'targetId', op: 'IN', value: organizers },
   ]);
-  const uids = [...new Set(follows.map((f) => String(f.followerId || '')))].filter((u) => u && !turnedOff.has(u));
-  const out: Recipient[] = [];
-  for (let i = 0; i < uids.length; i += 50) {
-    const people = await Promise.all(uids.slice(i, i + 50).map((u) => getDocument(sa, `users/${u}`)));
-    for (const p of people) {
-      const email = String(p?.email || '').trim().toLowerCase();
-      if (isValidEmail(email)) out.push({ email, name: String(p?.name || ''), source: 'follower' });
-    }
-  }
-  return out;
+  const uids = new Set(follows.map((f) => String(f.followerId || '')));
+  return accounts.filter((a) => uids.has(a.uid)).map((a) => ({ ...a, source: 'follower' }));
 }
 
 export interface Audience { total: number; sent: number; left: Recipient[]; today: number; groups: Record<Source, number> }
 
 export async function audience(sa: ServiceAccount, now = new Date()): Promise<Audience> {
-  const [bookings, prefs, optOuts, log, subscribers] = await Promise.all([
+  const [bookings, prefs, optOuts, log, subscribers, users] = await Promise.all([
     queryDocuments(sa, 'bookings', [{ field: 'paymentStatus', op: 'IN', value: ['paid'] }]),
     queryDocuments(sa, 'userPrefs', [{ field: 'followedEvents', op: 'EQUAL', value: false }]),
     queryDocuments(sa, 'mailOptOuts', []),
     queryDocuments(sa, 'mailLog', [{ field: 'campaign', op: 'EQUAL', value: CAMPAIGN }]),
     queryDocuments(sa, 'newsletter', []),
+    queryDocuments(sa, 'users', []),
   ]);
   const out = new Set(optOuts.map((d) => d.id));
   const done = new Set(log.map((d) => d.id));
   const turnedOff = new Set(prefs.map((p) => p.id));
   const { buyers, skip } = buyersOf(bookings, turnedOff);
+  // Everyone with an account, unless it's suspended or has event news off.
+  const accounts = users
+    .filter((u) => u.status !== 'suspended' && !turnedOff.has(u.id))
+    .map((u) => ({ uid: u.id, email: String(u.email || '').trim().toLowerCase(), name: String(u.name || ''), source: 'account' as const }));
   const people = new Map<string, Recipient>();
   for (const r of [
     ...buyers,
     ...subscribers.map((s): Recipient => ({ email: String(s.email || ''), name: '', source: 'newsletter' })),
-    ...(await followersOf(sa, turnedOff)),
+    ...(await followersOf(sa, accounts)),
+    ...accounts,
   ]) {
     if (isValidEmail(r.email) && !people.has(r.email) && !skip.has(r.email) && !out.has(hashed(r.email))) people.set(r.email, r);
   }
@@ -124,7 +122,7 @@ export async function audience(sa: ServiceAccount, now = new Date()): Promise<Au
     sent: log.length,
     left: all.filter((r) => !done.has(logId(r.email))),
     today: log.filter((d) => String(d.at) > dayAgo).length,
-    groups: { buyer: count('buyer'), newsletter: count('newsletter'), follower: count('follower') },
+    groups: { buyer: count('buyer'), newsletter: count('newsletter'), follower: count('follower'), account: count('account') },
   };
 }
 
@@ -148,11 +146,13 @@ const OPENING: Record<Source, string> = {
   buyer: 'You have bought tickets with us before, so we wanted you to know about our next shows.',
   newsletter: 'You asked to hear about new shows first, so here are our next ones.',
   follower: 'You follow Jazba Entertainment, so we wanted you to know about our next shows.',
+  account: 'You have an account with Jazba Tickets, so we wanted you to know about our next shows.',
 };
 const REASON: Record<Source, string> = {
   buyer: 'you bought a ticket on Jazba Tickets',
   newsletter: 'you signed up to the Jazba Tickets newsletter',
   follower: 'you follow Jazba Entertainment on Jazba Tickets',
+  account: 'you have an account on Jazba Tickets',
 };
 
 export function announcementEmail(sa: ServiceAccount, to: Recipient, { shows, offer }: Campaign): SendEmailInput {

@@ -3,7 +3,7 @@ import { auth } from "../../../firebase";
 import { useAdmin } from "../AdminContext";
 import { btnOutline, btnPrimary, inputCls, plural } from "../ui";
 
-interface Status { total: number; groups: { buyer: number; newsletter: number; follower: number }; sent: number; left: number; today: number; dailyLimit: number; subject: string; html: string; testTo: string }
+interface Status { total: number; groups: { buyer: number; newsletter: number; follower: number; account: number }; sent: number; left: number; today: number; dailyLimit: number; subject: string; html: string; testTo: string }
 
 const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString()} people`);
 
@@ -15,7 +15,7 @@ async function call<T>(action: string, extra: Record<string, unknown> = {}): Pro
   return data;
 }
 
-/** The Mehak Ali email to buyers, newsletter subscribers and followers: look, test, send. */
+/** The Mehak Ali email to everyone on the site's lists: look, test, send. */
 export default function BuyerEmail() {
   const { notify, fail } = useAdmin();
   const [status, setStatus] = useState<Status | null>(null);
@@ -24,14 +24,15 @@ export default function BuyerEmail() {
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState(0);
   const [pasted, setPasted] = useState("");
+  const [testTo, setTestTo] = useState("");
   const load = () => call<Status>("status").then(setStatus, (e) => setError(e.message));
   useEffect(() => void load(), []);
 
   const test = async () => {
     setBusy("test");
     try {
-      await call("test");
-      notify(`Test sent to ${status?.testTo}.`);
+      const r = await call<{ to: string }>("test", { to: testTo });
+      notify(`Test sent to ${r.to}. Check spam too.`);
     } catch (e: any) {
       fail(e.message);
     } finally {
@@ -83,14 +84,14 @@ export default function BuyerEmail() {
     <section className="bg-white border border-[#e4e4e4] p-5 sm:p-6 mt-6">
       <h2 className="font-display font-bold text-lg">Email everyone: Mehak Ali Live</h2>
       <p className="text-[15px] text-[#555] mt-1.5 max-w-3xl">
-        One email each to past buyers, newsletter subscribers and Jazba Entertainment’s followers. People who unsubscribed, or already have a Mehak Ali ticket, are left out.
+        One email each to past buyers, newsletter subscribers, Jazba Entertainment’s followers and everyone else with an account. People who unsubscribed, or already have a Mehak Ali ticket, are left out.
       </p>
       {error && <p className="text-[15px] text-[#a33] mt-4">{error}</p>}
       {!status && !error && <p className="text-[15px] text-[#555] mt-4">Counting people…</p>}
       {status && (
         <>
-          <dl className="grid grid-cols-3 gap-3 mt-4 max-w-[620px]">
-            {([["Past buyers", status.groups.buyer], ["Newsletter", status.groups.newsletter], ["Followers", status.groups.follower]] as const).map(([label, n]) => (
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 max-w-[620px]">
+            {([["Past buyers", status.groups.buyer], ["Newsletter", status.groups.newsletter], ["Followers", status.groups.follower], ["Other accounts", status.groups.account]] as const).map(([label, n]) => (
               <div key={label} className="bg-[#f7f7f7] p-3">
                 <dt className="text-[13px] text-[#555]">{label}</dt>
                 <dd className="font-bold text-xl">{n.toLocaleString()}</dd>
@@ -107,8 +108,12 @@ export default function BuyerEmail() {
           <p className="text-[15px] mt-5"><strong>{people(status.left)}</strong> still to email{status.sent > 0 && <>, {status.sent} already sent</>}. Up to {status.dailyLimit} go out in 24 hours, so ticket emails keep arriving.</p>
           <p className="text-[15px] mt-1">Subject: <strong>{status.subject}</strong></p>
           <iframe title="Email preview" srcDoc={status.html} sandbox="" className="w-full max-w-[620px] h-[520px] border border-[#e4e4e4] mt-4 bg-white" />
-          <div className="flex flex-wrap gap-2 mt-5">
-            <button type="button" className={btnOutline} disabled={!!busy} onClick={test}>{busy === "test" ? "Sending test…" : "Send me a test"}</button>
+          <label className="block mt-5 max-w-[620px]">
+            <span className="text-sm font-bold block mb-1.5">Send the test to</span>
+            <input type="email" className={inputCls} value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={status.testTo} />
+          </label>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button type="button" className={btnOutline} disabled={!!busy} onClick={test}>{busy === "test" ? "Sending test…" : "Send test"}</button>
             {!asking && (
               <button type="button" className={btnPrimary} disabled={!!busy || !status.left} onClick={() => setAsking(true)}>
                 {busy === "send" ? `Sending… ${progress} sent` : "Send to everyone"}

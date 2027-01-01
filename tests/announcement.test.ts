@@ -89,13 +89,15 @@ test('newsletter and followers join buyers, one email each, opt-outs respected',
   follow('n');
   follow('quiet');
   follow('elsewhere', 'org2');
+  put('users/banned', { email: 'banned@example.com', status: 'suspended' });
   put('userPrefs/quiet', { followedEvents: false });
   const gone = new URL(unsubscribeUrl(sa, 'gone@example.com'));
   await unsubscribe({ method: 'POST', url: gone.pathname + gone.search }, reply().res);
-  assert.deepEqual((await audience(sa, now)).groups, { buyer: 1, newsletter: 1, follower: 1 });
+  assert.deepEqual((await audience(sa, now)).groups, { buyer: 1, newsletter: 1, follower: 1, account: 1 });
   const sent: any[] = [];
   await sendAnnouncement(sa, async (m) => void sent.push(m), { now });
-  assert.deepEqual(sent.map((m) => m.to), ['a@example.com', 'n@example.com', 'f@example.com']);
+  assert.deepEqual(sent.map((m) => m.to), ['a@example.com', 'n@example.com', 'f@example.com', 'elsewhere@example.com']);
   assert.match(sent[1].html, /signed up to the Jazba Tickets newsletter/);
-  assert.ok(!/bought/.test(sent[1].html + sent[2].html));
+  assert.ok(!/bought/.test(sent[1].html + sent[2].html + sent[3].html));
+  assert.match(sent[3].html, /you have an account on Jazba Tickets/);
 });

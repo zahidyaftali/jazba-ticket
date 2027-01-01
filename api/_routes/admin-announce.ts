@@ -1,15 +1,15 @@
 // POST /api/admin-announce  { idToken, action }
-// The Mehak Ali email to buyers, newsletter subscribers and followers
-// (api/_lib/announcement.ts). Full admins only.
+// The Mehak Ali email to buyers, newsletter subscribers, followers
+// and account holders (api/_lib/announcement.ts). Full admins only.
 //   import  { text }  adds the newsletter addresses found in a pasted text
 //   status  how many people get it, and the email as they will see it
-//   test    sends it to the signed-in admin only
+//   test    { to }  sends it to one address: the admin's own when empty
 //   send    sends the next batch; the page repeats it until none are left
 import { logActivity } from '../_lib/activityLog.js';
 import { HttpError, verifyAdmin } from '../_lib/adminAuth.js';
 import { DAILY_LIMIT, addressesIn, announcementEmail, audience, readCampaign, saveSubscribers, sendAnnouncement } from '../_lib/announcement.js';
 import { serviceAccountFromEnv } from '../_lib/firebaseAuthUsers.js';
-import { mailConfigFromEnv, openMailer } from '../_lib/sendEmail.js';
+import { isValidEmail, mailConfigFromEnv, openMailer } from '../_lib/sendEmail.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -44,8 +44,16 @@ export default async function handler(req: any, res: any) {
     const mailer = openMailer(mail);
     try {
       if (body.action === 'test') {
-        await mailer.send(announcementEmail(sa, { email: admin.email, name: '', source: 'buyer' }, campaign));
-        res.status(200).json({ ok: true });
+        const to = (typeof body.to === 'string' && body.to.trim().toLowerCase()) || admin.email;
+        if (!isValidEmail(to)) throw new HttpError('That email address doesn’t look right.');
+        try {
+          await mailer.send(announcementEmail(sa, { email: to, name: '', source: 'buyer' }, campaign));
+        } catch (err: any) {
+          console.error('Announcement test failed:', err?.message || err);
+          // An admin needs the mailbox's own reason to fix it.
+          throw new HttpError(`The mailbox refused it: ${String(err?.response || err?.message || 'no reason given').slice(0, 300)}`, 502);
+        }
+        res.status(200).json({ to });
         return;
       }
       const out = await sendAnnouncement(sa, mailer.send, { deadline });
