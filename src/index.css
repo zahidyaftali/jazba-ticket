@@ -510,7 +510,7 @@ button:active { transform: scale(0.985); }
 :where(#jazbaticket-root) :where(img.object-cover.border) { border-radius: 8px; }
 :where(#jazbaticket-root) :where(span.p-0\.5[class*="bg-["]) { border-radius: 4px; }
 :where(#jazbaticket-root) :where(.aspect-video, .aspect-\[4\/3\], .aspect-\[4\/5\], .aspect-\[9\/16\], .gap-px.border):where(:not([class*="rounded"], .inset-0)) { border-radius: 12px; overflow: hidden; }
-:where(#jazbaticket-root) :where(.bg-neutral-100, .bg-neutral-200, .animate-pulse[class*="bg-"]):where(:not([class*="rounded"], .h-80, .aspect-\[4\/3\], .aspect-\[4\/5\], .aspect-video)) { border-radius: 8px; }
+:where(#jazbaticket-root) :where(.bg-neutral-100, .bg-neutral-200, .animate-pulse[class*="bg-"]):where(:not([class*="rounded"], .sm\:h-80, .aspect-\[4\/3\], .aspect-\[4\/5\], .aspect-video)) { border-radius: 8px; }
 
 /* The glow behind a card stays inside the card's corners */
 .jz-glow.-inset-6 { border-radius: 12px; }
